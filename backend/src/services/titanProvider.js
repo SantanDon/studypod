@@ -248,11 +248,11 @@ function getChatOutputTokenLimit(titan, messages, priority) {
 }
 
 async function fetchWithTimeout(url, options, timeoutMs = FETCH_TIMEOUT_MS) {
-  if (options.signal) return fetch(url, options);
+  if (options.signal) return fetch(url, { ...options, redirect: "error" });
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { ...options, redirect: "error", signal: controller.signal });
   } finally {
     clearTimeout(timeoutId);
   }

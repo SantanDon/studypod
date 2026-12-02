@@ -29,6 +29,7 @@ describe("Groq brief rate-window recovery", () => {
     const fetchMock = vi.fn().mockResolvedValue(success());
     vi.stubGlobal("fetch", fetchMock);
     await dispatchToTitan({ ...request, maxOutputTokens: 4096, jsonMode: true });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ max_tokens: 4096, response_format: { type: "json_object" } });
   });
 

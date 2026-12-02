@@ -43,7 +43,7 @@ const negative = /\b(?:not|never|except|neither|without|no|none)\b|n['’]t\b/i;
 
 // During a provider outage, a single matching source line can still be opened.
 // Ambiguous, contextual, or oversized searches keep the normal retry response.
-export function recoverStandalonePassage(error, message, sources) {
+function findStandaloneCitation(error, message, sources) {
   if (error?.code !== "PROVIDER_UNAVAILABLE" || typeof message !== "string" ||
       message.length > 240 || !/^(what|which|where|when|who|how (?:many|long|does|do|did))\b[^?!\n]*\?\s*$/i.test(message) ||
       negative.test(message) || /\b(it|its|this|that|these|those|they|their|his|her|them|he|she|above|previous|earlier|and|or|compare|summarize|chapter|section)\b/i.test(message)) throw error;
@@ -63,6 +63,8 @@ export function recoverStandalonePassage(error, message, sources) {
   const usable = sources.filter(isSourceUsableForGroundedChat);
   if (usable.reduce((total, source) => total + source.content.length, 0) > 250_000) throw error;
 
+  const queryForms = terms.map(forms);
+  let hasMatchingTerm = false;
   let citation;
   for (const source of usable) {
     const lines = source.content.split("\n");
@@ -71,7 +73,9 @@ export function recoverStandalonePassage(error, message, sources) {
       const rawTokens = words(excerpt);
       const tokens = rawTokens.map(normalized);
       const vocabulary = new Set(rawTokens.flatMap(forms));
-      if (!terms.every(word => forms(word).some(term => vocabulary.has(term)))) continue;
+      const matches = variants => variants.some(term => vocabulary.has(term));
+      hasMatchingTerm ||= queryForms.some(matches);
+      if (!queryForms.every(matches)) continue;
       if (property && !property.evidence.test(excerpt)) continue;
       if (negative.test(excerpt) || /[.!?]\s+\p{Lu}/u.test(excerpt)) throw error;
       if (countPhrase.length) {
@@ -87,9 +91,31 @@ export function recoverStandalonePassage(error, message, sources) {
         source_title: source.title || source.id, excerpt, chunk_lines_from: offset + 1, chunk_lines_to: offset + 1 };
     }
   }
+  if (!hasMatchingTerm && usable.length && usable.length === sources.length) return null;
   if (!citation) throw error;
+  return citation;
+}
+
+export function recoverStandalonePassage(error, message, sources) {
+  if (typeof message !== "string" || message.length > 240) throw error;
+  const parts = message.split(/,?\s+and\s+(?=(?:who|what|which|where|when|how)\b)/i);
+  if (parts.length > 2) throw error;
+  const matches = parts.map((part, index) =>
+    findStandaloneCitation(error, index === parts.length - 1 ? part : part + "?", sources));
+  if (matches.includes(null)) {
+    if (parts.length > 1) throw error;
+    return {
+      answer: "AI is temporarily unavailable. A word search found no matching keywords in your selected sources. Try another phrase or ask again when AI is available.",
+      citations: [], groundedSources: [], tokensUsed: 0,
+    };
+  }
+  const citations = matches.map((match, index) => ({ ...match, citation_id: index + 1 }));
+  const groundedSources = citations.map(citation => citation.source_id);
+  if (new Set(groundedSources).size !== citations.length) throw error;
+  const intro = citations.length === 1 ? "Your source contains this matching passage" : "Your sources contain these matching passages";
+  const quotes = citations.map(citation => `“${citation.excerpt}” [${citation.citation_id}]`).join("\n\n");
   return {
-    answer: `AI is temporarily unavailable. Your source contains this matching passage:\n\n“${citation.excerpt}” [1]`,
-    citations: [citation], groundedSources: [citation.source_id], tokensUsed: 0,
+    answer: `AI is temporarily unavailable. ${intro}:\n\n${quotes}`,
+    citations, groundedSources, tokensUsed: 0,
   };
 }

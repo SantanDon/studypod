@@ -43,8 +43,6 @@ interface StudioSidebarProps {
   activeSourceId?: string | null;
 }
 
-const AudiobookGlyph = () => <StudyGlyph kind="audiobook" className="h-8 w-8" />;
-
 type StudioIcon = React.ComponentType<{ className?: string }>;
 
 interface StudioSectionHeadingProps {
@@ -109,7 +107,6 @@ interface StudioActionCardProps {
   onClick: () => void;
   testId: string;
   badge?: string;
-  actionLabel?: string;
 }
 
 const StudioActionCard = ({
@@ -119,7 +116,6 @@ const StudioActionCard = ({
   onClick,
   testId,
   badge,
-  actionLabel = 'Open',
 }: StudioActionCardProps) => (
   <button
     type="button"
@@ -144,7 +140,7 @@ const StudioActionCard = ({
       </span>
     </div>
     <span className="shrink-0 text-xs font-semibold text-muted-foreground transition-colors group-hover:text-foreground">
-      {actionLabel}
+      Open
     </span>
   </button>
 );
@@ -196,7 +192,7 @@ const StudioSidebar = ({
     };
     return {
       label,
-      detail: `Only ready sources are included.${usableSourceCount < sourceCount ? " Sources that aren't ready are skipped." : ''}`,
+      detail: usableSourceCount < sourceCount ? "Sources that aren't ready are skipped." : '',
     };
   })();
   const hasOnlyTweets = sources && sources.length > 0 && sources.every(s => s.type === 'tweet');
@@ -303,9 +299,9 @@ const StudioSidebar = ({
           <p className="mt-1 text-xs font-medium leading-5 text-foreground">
             {sourceReadiness.label}
           </p>
-          <p className="text-sm leading-5 text-foreground/80">
-            {sourceReadiness.detail}
-          </p>
+          {sourceReadiness.detail && (
+            <p className="text-sm leading-5 text-foreground/80">{sourceReadiness.detail}</p>
+          )}
         </div>
         {hasOnlyTweets && (
           <span className="shrink-0 rounded-full border border-border bg-muted/45 px-2 py-1 text-xs font-medium text-muted-foreground">
@@ -332,16 +328,24 @@ const StudioSidebar = ({
                   description="Make a podcast from your sources or narrate a book by chapter."
                 />
               </div>
-            {!hasOnlyTweets && (
-              <StudioActionCard
-                icon={AudiobookGlyph}
-                title="Audiobook"
-                actionLabel="Read chapters"
-                description="Listen to a source by chapter, or import a full book locally."
-                onClick={() => setActiveWorkspace('audiobook')}
-                testId="audiobook-studio-card"
-              />
-            )}
+              {!hasOnlyTweets && (
+                <section className="space-y-3 rounded-2xl border border-border bg-card p-3" aria-labelledby="studio-audiobook-title">
+                  <div className="flex items-center gap-2">
+                    <StudyGlyph kind="audiobook" className="h-10 w-10 shrink-0" />
+                    <h3 id="studio-audiobook-title" className="studio-audio-title text-foreground">Create an audiobook</h3>
+                  </div>
+                  <p className="text-sm leading-5 text-foreground/80">Choose a source and listen one chapter at a time.</p>
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="w-full rounded-lg font-semibold dark:bg-[#245cc4] dark:text-white dark:hover:bg-[#204fa8]"
+                    data-testid="audiobook-studio-card"
+                    onClick={() => setActiveWorkspace('audiobook')}
+                  >
+                    Set up audiobook
+                  </Button>
+                </section>
+              )}
               <div data-testid="audio-overview-studio-card">
                 <PodcastView notebookId={notebookId} onOpenSource={onCitationClick} />
               </div>

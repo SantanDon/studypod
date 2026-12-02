@@ -201,11 +201,12 @@ describe('StudioSidebar', () => {
     const audioStudio = screen.getByRole('region', { name: 'Audio studio' });
     expect(within(audioStudio).getByRole('heading', { name: 'Audio studio' })).toBeVisible();
     expect(screen.getByText('2 of 3 sources ready')).toBeInTheDocument();
-    expect(screen.getByText("Only ready sources are included. Sources that aren't ready are skipped.")).toBeInTheDocument();
+    expect(screen.getByText("Sources that aren't ready are skipped.")).toBeInTheDocument();
     expect(screen.getByText('Create from sources')).toBeInTheDocument();
     expect(screen.getByText('Research workflows')).toBeInTheDocument();
     expect(screen.getByText('Study and review')).toBeInTheDocument();
-    expect(screen.getAllByText('Audiobook')).toHaveLength(1);
+    expect(within(audioStudio).getByRole('heading', { name: 'Create an audiobook' })).toBeVisible();
+    expect(within(audioStudio).getByRole('button', { name: 'Set up audiobook' })).toBeVisible();
     expect(screen.queryByText('Quiz settings panel (2)')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Quiz/i }));

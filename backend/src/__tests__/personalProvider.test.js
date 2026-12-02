@@ -19,6 +19,7 @@ describe('personal cloud provider request isolation', () => {
     const fetchMock = vi.fn(async () => response({ choices: [{ message: { content: '{}' } }] }));
     vi.stubGlobal('fetch', fetchMock);
     await generateWithPersonalProvider(groq, { ...request, maxOutputTokens: 4096, jsonMode: true });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe('error');
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ max_tokens: 4096, response_format: { type: 'json_object' } });
     await generateWithPersonalProvider(groq, request);
     const defaults = JSON.parse(fetchMock.mock.calls[1][1].body);

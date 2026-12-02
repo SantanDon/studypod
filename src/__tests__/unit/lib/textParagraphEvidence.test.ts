@@ -7,8 +7,8 @@ import { chatCompletion } from '@/lib/ai/ollamaService';
 vi.mock('@/lib/ai/ollamaService', () => ({ chatCompletion: vi.fn() }));
 vi.mock('@/config/ollamaModels', () => ({ getModelForTask: () => 'mock-model' }));
 
-function textFile(content: string): File {
-  const file = new File([content], 'lesson.txt', { type: 'text/plain' });
+function textFile(content: string, name = 'lesson.txt'): File {
+  const file = new File([content], name);
   Object.defineProperty(file, 'text', { value: async () => content });
   return file;
 }
@@ -16,14 +16,16 @@ function textFile(content: string): File {
 describe('TXT paragraph preservation', () => {
   it.each(['\n', '\r\n', '\r'])('preserves paragraphs and wrapped lines for %j line endings', async (newline) => {
     const result = await extractContent(textFile(`First paragraph.${newline}Still the first paragraph.${newline}   ${newline}Second paragraph.${newline}${newline}${newline}Third paragraph.`));
-    expect(result.content).toBe('First paragraph.\nStill the first paragraph.\n\nSecond paragraph.\n\nThird paragraph.');
+    expect(result.content).toBe('First paragraph.\nStill the first paragraph.\n   \nSecond paragraph.\n\n\nThird paragraph.');
     expect(result.metadata.paragraphCount).toBe(3);
   });
 
-  it('preserves existing cleanup while retaining its paragraph separators', async () => {
-    const result = await extractContent(textFile('“First”\t paragraph.\u200B\n\n12\n\nSecond — paragraph.'));
-    expect(result.content).toBe('"First" paragraph.\n\nSecond - paragraph.');
-    expect(result.metadata.paragraphCount).toBe(2);
+  it.each(['readings.txt', 'readings.md', 'readings.markdown'])('preserves source facts and exact line coordinates for %s', async (name) => {
+    const lines = ['', '\u201cObserved count\u201d', '42', '', '', '    rate = count \u2014 adjustment', '---', 'A family: \u{1F469}\u200D\u{1F467}', ''];
+    const result = await extractContent(textFile('\uFEFF' + lines.join('\r\n'), name));
+    expect(result.content.split('\n')).toEqual(lines);
+    expect(result.metadata.lineCount).toBe(lines.length);
+    expect(result.metadata.charCount).toBe(result.content.length);
   });
 
   it('extracts a 13k TXT upload through the actual podcast chain using complete evidence only', async () => {

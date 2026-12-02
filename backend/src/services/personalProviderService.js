@@ -44,6 +44,7 @@ async function providerRequest(context, path, { body, signal, timeoutMs = 30_000
   const timeout = setTimeout(abort, Math.max(1, Math.min(60_000, Number.isFinite(timeoutMs) ? timeoutMs : 30_000)));
   try {
     const response = await fetch(`${providers[context.provider].base}${path}`, {
+      redirect: 'error',
       method: body ? 'POST' : 'GET',
       headers: { Authorization: `Bearer ${context.key}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),

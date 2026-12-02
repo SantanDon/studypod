@@ -83,6 +83,7 @@ afterAll(async () => {
 
 async function request(path, options = {}) {
   const res = await fetch(`${baseUrl}${path}`, {
+    redirect: "error",
     method: options.method || "POST",
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -96,7 +97,7 @@ async function request(path, options = {}) {
       body = text;
     }
   }
-  return { status: res.status, body };
+  return { status: res.status, body, headers: res.headers };
 }
 
 beforeEach(() => {
@@ -352,7 +353,9 @@ describe("POST /api/auth/signin", () => {
     expect(bcryptMock.compare).not.toHaveBeenCalled();
   });
 
-  it("issues tokens for valid email + password (no MFA)", async () => {
+  it("issues tokens for valid email + password (no MFA)", async ({ onTestFinished }) => {
+    vi.stubEnv("NODE_ENV", "production");
+    onTestFinished(() => vi.unstubAllEnvs());
     mockDb.getUserByEmail.mockResolvedValue({
       id: "u-1",
       email: "a@b.c",
@@ -366,11 +369,22 @@ describe("POST /api/auth/signin", () => {
     });
     bcryptMock.compare.mockResolvedValue(true);
 
-    const { status, body } = await request("/api/auth/signin", {
+    const { status, body, headers } = await request("/api/auth/signin", {
       body: { email: "a@b.c", password: "correct-horse" },
     });
 
     expect(status).toBe(200);
+    const cookies = headers.getSetCookie().map((cookie) => {
+      const [pair, ...attributes] = cookie.split("; ");
+      return { name: pair.split("=")[0], attributes };
+    });
+    expect(cookies.map(({ name }) => name).sort()).toEqual(["accessToken", "refreshToken"]);
+    for (const { attributes } of cookies) {
+      expect(attributes).toEqual(expect.arrayContaining(["HttpOnly", "Secure", "SameSite=Lax"]));
+      expect(attributes.some((attribute) => /^domain=/i.test(attribute))).toBe(false);
+    }
+    expect(body).not.toHaveProperty("accessToken");
+    expect(body).not.toHaveProperty("refreshToken");
     expect(body.message).toMatch(/successful/i);
     expect(body.user.id).toBe("u-1");
     expect(body.user.email).toBe("a@b.c");

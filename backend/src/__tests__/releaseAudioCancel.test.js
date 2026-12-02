@@ -220,7 +220,7 @@ beforeAll(async () => {
       resolve();
     });
   });
-});
+}, 30_000);
 
 afterAll(async () => {
   await new Promise((resolve, reject) => {

@@ -25,6 +25,32 @@ vi.mock("../services/aiChatService.js", async (load) => ({
 vi.mock("../services/webhookDispatcher.js", () => ({ WebhookDispatcher: { recordActivityAndNotify: vi.fn() } }));
 
 describe("standalone chat during a provider outage", () => {
+  const menu = { ...source, id: "menu", content: "Service notes\nOlivia updates the seasonal menu." };
+  const keys = { ...source, id: "keys", content: "The storage keys are kept in a locked cabinet." };
+  const both = "Who updates the seasonal menu and where are the storage keys kept?";
+  it("describes an empty keyword search without asserting factual absence", () => {
+    const result = recoverStandalonePassage(error, "What is the captain's favorite pastry?", [source, keys]);
+    expect(result).toMatchObject({ answer: expect.stringContaining("A word search found no matching keywords"), citations: [], groundedSources: [], tokensUsed: 0 });
+  });
+  it.each([ { sources: [] }, { sources: [source, { ...keys, processingStatus: "failed" }] } ])("keeps retry available for incomplete searches", ({ sources }) => {
+    expect(() => recoverStandalonePassage(error, "Where is the museum entrance?", sources)).toThrow(error);
+  });
+  it("quotes the independently matched lines in question order", () => {
+    const result = recoverStandalonePassage(error, both, [keys, menu]);
+    expect(result.groundedSources).toEqual(["menu", "keys"]);
+    expect(result.citations.map(c => [c.citation_id, c.source_id, c.chunk_lines_from])).toEqual([[1, "menu", 2], [2, "keys", 1]]);
+    expect(result.answer).toContain("Olivia updates the seasonal menu.” [1]");
+    expect(result.answer).toContain("The storage keys are kept in a locked cabinet.” [2]");
+  });
+  it.each([
+    [both, [keys]],
+    [both, [menu, keys, { ...keys, id: "duplicate" }]],
+    [both, [{ ...menu, content: menu.content + "\n" + keys.content }]],
+    ["Who updates the seasonal menu and where are they kept?", [menu, keys]],
+    ["Who updates the seasonal menu and where are the storage keys kept and who holds the key?", [menu, keys]],
+  ])("declines incomplete, contextual or ambiguous compound evidence", (prompt, sources) => {
+    expect(() => recoverStandalonePassage(error, prompt, sources)).toThrow(error);
+  });
   it("uses the selected source and saves its line coordinates through the standalone route", async () => {
     mocks.chat.mockRejectedValueOnce(error);
     mocks.db.getSourcesByNotebookId.mockResolvedValueOnce([source, { ...source, id: "unselected" }]);

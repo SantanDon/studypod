@@ -20,17 +20,24 @@ const html = await readFile(new URL('./index.html', import.meta.url));
 let cached;
 let loading;
 
-async function getJson(url) {
-  const result = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'StudyPod-Passage-Finder' } });
-  if (!result.ok) throw new GuideError('Connector HTTP ' + result.status);
-  return result.json();
+async function getJson(url, stage) {
+  try {
+    const result = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'StudyPod-Passage-Finder' } });
+    if (!result.ok) throw new GuideError(stage + ': Connector HTTP ' + result.status);
+    return await result.json();
+  } catch (error) {
+    if (error instanceof GuideError) throw error;
+    const reason = error?.name === 'TimeoutError' ? 'Connector timed out'
+      : error instanceof SyntaxError ? 'Invalid connector JSON' : 'Connector request failed';
+    throw new GuideError(stage + ': ' + reason);
+  }
 }
 
 async function loadGuide() {
   const base = repositoryBase();
-  const [commit] = await getJson(base + '/commits?per_page=1&sha=' + encodeURIComponent(branch) + '&path=' + encodeURIComponent(path));
+  const [commit] = await getJson(base + '/commits?per_page=1&sha=' + encodeURIComponent(branch) + '&path=' + encodeURIComponent(path), 'Revision lookup');
   if (!/^[a-f0-9]{40}$/.test(commit?.sha)) throw new GuideError('Missing revision');
-  const file = await getJson(base + '/contents/' + path + '?ref=' + commit.sha);
+  const file = await getJson(base + '/contents/' + path + '?ref=' + commit.sha, 'Guide read');
   if (file?.encoding !== 'base64' || typeof file.content !== 'string' ||
       !Number.isInteger(file.size) || file.size < 1 || file.size > 65536) {
     throw new GuideError('Invalid guide');
@@ -49,9 +56,7 @@ async function loadGuide() {
 async function answer(question) {
   if (!cached || cached.expires < Date.now()) {
     loading ??= loadGuide().catch(error => {
-      const reason = error instanceof GuideError ? error.message
-        : error.name === 'TimeoutError' ? 'Connector timed out'
-        : error instanceof SyntaxError ? 'Invalid connector JSON' : 'Connector request failed';
+      const reason = error instanceof GuideError ? error.message : 'Guide load failed';
       console.warn('[Passage Finder] ' + reason);
       throw error;
     }).finally(() => { loading = undefined; });

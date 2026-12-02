@@ -200,15 +200,13 @@ export async function extractText(file: File): Promise<ExtractionResult> {
   console.log("📝 Reading text file...");
 
   try {
-    const content = await file.text();
-
-    // Enhanced text processing
-    const processedContent = processTextContent(content);
+    // Keep authored text intact so source facts and citation lines match the file.
+    const processedContent = (await file.text()).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 
     console.log(`✅ Extracted ${processedContent.length} chars from text file`);
 
     return {
-      content: processedContent.trim(),
+      content: processedContent,
       metadata: {
         wordCount: processedContent.split(/\s+/).filter(word => word.length > 0).length,
         charCount: processedContent.length,
@@ -222,62 +220,6 @@ export async function extractText(file: File): Promise<ExtractionResult> {
     console.error("Text extraction error:", error);
     throw new Error(`Failed to extract text: ${error}`);
   }
-}
-
-/**
- * Enhanced text processing to clean and structure text content
- */
-function processTextContent(content: string): string {
-  // Remove excessive whitespace while preserving paragraph structure
-  let processed = content;
-
-  // Remove control characters that are not line breaks, tabs, or other common whitespace
-  // eslint-disable-next-line no-control-regex
-  processed = processed.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
-
-  // Normalize line endings
-  processed = processed.replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n');
-
-  // Remove excessive blank lines (keep max 2 consecutive newlines)
-  processed = processed.replace(/\n{3,}/g, '\n\n');
-
-  // Remove leading/trailing whitespace from each line
-  processed = processed
-    .split('\n')
-    .map(line => line.trimEnd())
-    .join('\n');
-
-  // Remove page numbers that appear alone on lines (often artifacts)
-  processed = processed.replace(/^\d+\s*$/gm, '');
-
-  // Remove common PDF artifacts like hyphenated line breaks
-  processed = processed.replace(/([a-zA-Z])- \n([a-zA-Z])/g, '$1$2'); // Fix hyphenated words across lines
-
-  // Clean up extra spaces within lines
-  processed = processed.replace(/[ \t]+/g, ' ');
-
-  // Remove zero-width characters and other invisible characters that might cause issues
-  processed = processed.replace(/[\u200B-\u200D\uFEFF]/g, '');
-
-  // Replace special quotes and dashes with standard ones
-  processed = processed.replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/[–—]/g, '-');
-
-  // Remove excessive punctuation or special character sequences that might indicate low-quality content
-  processed = processed.replace(/[!@#$%^&*()_+=[\]{}|\\:";?/<>]{10,}/g, '');
-
-  // Clean up multiple consecutive hyphens or special characters
-  processed = processed.replace(/[-_]{3,}/g, '');
-
-  // Clean up common OCR artifacts (repeated characters)
-  processed = processed.replace(/([A-Za-z])\1{4,}/g, '$1$1'); // Replace repeated letters (like "aaaaa" with "aa")
-
-  // Retain paragraph boundaries, including those exposed by artifact cleanup.
-  processed = processed.replace(/\n{3,}/g, '\n\n');
-
-  return processed;
 }
 
 /**
@@ -352,6 +294,10 @@ export async function extractContent(file: File): Promise<ExtractionResult> {
     // Images
     if (fileType.startsWith("image/") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".png") || fileName.endsWith(".webp")) {
       throw new Error("Image text extraction is unavailable. Upload a text transcript or try again after signing in.");
+    }
+
+    if (fileType.startsWith("text/") || /\.(txt|md|markdown)$/.test(fileName)) {
+      return await extractText(file);
     }
 
     // Fallback: try as text

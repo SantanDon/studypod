@@ -13,12 +13,14 @@ test('HTTP answers cite the exact revision and line returned by the connector', 
   const guide = await readFile(new URL('./guide.md', import.meta.url), 'utf8');
   const calls = [];
   let available = false;
+  let invalidGuideJson = false;
   const warning = t.mock.method(console, 'warn', () => {});
   t.mock.method(globalThis, 'fetch', async url => {
     const path = new URL(url);
     assert.equal(path.origin, 'https://api.sprites.dev');
     assert.ok(path.pathname.startsWith('/v1/gateway/github/test-connector/repos/SantanDon/studypod/'));
     if (!available) return new Response(null, { status: 429 });
+    if (invalidGuideJson && path.pathname.includes('/contents/')) return new Response('private upstream detail');
     calls.push(path);
     return Response.json(path.pathname.includes('/commits')
       ? [{ sha }]
@@ -48,8 +50,15 @@ test('HTTP answers cite the exact revision and line returned by the connector', 
   const unavailable = await request(base + '/answer?q=Friday');
   assert.equal(unavailable.status, 503);
   assert.equal(await unavailable.text(), '');
-  assert.deepEqual(warning.mock.calls[0].arguments, ['[Passage Finder] Connector HTTP 429']);
+  assert.deepEqual(warning.mock.calls[0].arguments, ['[Passage Finder] Revision lookup: Connector HTTP 429']);
   available = true;
+  invalidGuideJson = true;
+  const invalid = await request(base + '/answer?q=Friday');
+  assert.equal(invalid.status, 503);
+  assert.equal(await invalid.text(), '');
+  assert.deepEqual(warning.mock.calls[1].arguments, ['[Passage Finder] Guide read: Invalid connector JSON']);
+  calls.length = 0;
+  invalidGuideJson = false;
   const response = await request(base + '/answer?q=Friday');
   assert.equal(response.status, 200);
   const { passage } = await response.json();

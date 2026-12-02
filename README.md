@@ -16,6 +16,8 @@ StudyPod lets you ask questions about your sources, check the passage behind an 
 
 ## Try a notebook
 
+If you're running StudyPod on your own computer, [connect a model](#connect-a-model-for-podcasts) before creating your first podcast.
+
 1. Sign in, create a notebook, and add a text source. You can use this sample field note.
 
    ```text
@@ -65,15 +67,15 @@ studylm/
 
 ### 1. Initialize the Workspace
 
-Install Node.js 22 and npm, then clone the repository.
+Install Node.js 22 LTS with npm. Clone the repository and install its locked dependencies from the project root.
 
 ```bash
 git clone https://github.com/SantanDon/studypod.git
 cd studypod
-npm install
+npm ci
 ```
 
-The install hook installs the Express backend dependencies. If CI mode is enabled, run `npm --prefix backend ci` explicitly.
+The install hook runs `npm ci` for the Express backend. If CI mode is enabled, run `npm --prefix backend ci` explicitly.
 
 Create an untracked `.env` in the repository root with the following local database and proxy settings.
 
@@ -89,7 +91,16 @@ Generate a local signing secret using the command below and add its output as `J
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-After saving the secret in `.env`, start the frontend and backend.
+#### Connect a model for podcasts
+
+StudyPod needs a language model to prepare an episode. To use a local Ollama model, start Ollama and run `ollama list`. Copy an installed model name, including its tag, into the following settings in your root `.env`.
+
+```dotenv
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=<name from ollama list>
+```
+
+Start the frontend and backend after saving `.env`. Restart them if you change those settings later.
 
 ```bash
 npm run dev
@@ -103,11 +114,14 @@ Open [the local app](http://127.0.0.1:5173). Sign in with a local account before
 npm run typecheck
 npm run lint
 npm test -- --run
+npx playwright install chromium
 npm run test:gate:unit
 npm run build
 ```
 
-For browser changes, install Chromium with `npx playwright install chromium`, then run `npm run test:e2e` and `npm run test:auth:local` as applicable. The [quality workflow](.github/workflows/quality.yml) lists the full CI checks. Include reproduction steps and verification results when opening an issue or pull request.
+Vitest runs the application suites. The Node gate discovers tests that import `node:test` in the frontend, backend, scripts, browser support, Passage Finder and MCP directories. Browser scenarios use Playwright.
+
+For browser changes, run `npm run test:e2e` and `npm run test:auth:local` as applicable. The [quality workflow](.github/workflows/quality.yml) lists the full CI checks. Include reproduction steps and verification results when opening an issue or pull request.
 
 ### 2. Connect Your First CLI Agent
 

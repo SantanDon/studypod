@@ -199,7 +199,7 @@ export function ProfileMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" aria-label="Open profile menu" className="relative h-10 w-10 rounded-full">
+          <Button variant="ghost" aria-label={`${userInitials}, open profile menu`} className="relative h-10 w-10 rounded-full">
             <Avatar className="h-10 w-10">
               <AvatarFallback className="bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900">
                 {userInitials}

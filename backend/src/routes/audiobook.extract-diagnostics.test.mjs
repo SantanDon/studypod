@@ -27,13 +27,15 @@ test("extract failure reports safe error categories without upload content or pa
         name: fixture.name,
         code: fixture.code,
       });
+      const filename = "a".repeat(32);
+      fs.writeFileSync(path.join(scratch, "temp", filename), "synthetic data");
       fs.copyFileSync = () => { throw failure; };
       let logged;
       logger.error = (...args) => { logged = args; };
       let status = 200;
       let body;
       await handler(
-        { file: { path: path.join(scratch, "not-created"), originalname: "private-book-text.epub" }, query: {}, user: { userId: "synthetic-owner" } },
+        { file: { filename, originalname: "private-book-text.epub" }, query: {}, user: { userId: "synthetic-owner" } },
         { status(value) { status = value; return this; }, json(value) { body = value; return this; } },
       );
       assert.equal(status, 500);
