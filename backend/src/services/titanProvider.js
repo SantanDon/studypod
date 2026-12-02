@@ -6,7 +6,7 @@
  */
 
 import "dotenv/config";
-import { getPersonalProvider, generateWithPersonalProvider } from './personalProviderService.js';
+import { getPersonalProvider, generateWithPersonalProvider, registerProviderDeadline } from './personalProviderService.js';
 import { logger } from "../utils/logger.js";
 import { readProviderJson, readProviderText } from "../utils/providerResponse.js";
 
@@ -594,14 +594,15 @@ export async function dispatchToTitan({
   signal?.throwIfAborted();
   const budget = Number.isFinite(timeoutMs) ? Math.max(0, Math.min(TOTAL_TIMEOUT_MS, timeoutMs)) : TOTAL_TIMEOUT_MS;
   const controller = new AbortController();
+  const releaseDeadline = registerProviderDeadline(controller, budget);
+  if (!releaseDeadline) throw new ProviderUnavailableError();
   const abort = () => controller.abort(signal?.reason);
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
-  const timer = setTimeout(() => controller.abort(), budget);
   try {
-  return await dispatchWithinDeadline({ messages, priority, temperature, deadline: Date.now() + budget, signal: controller.signal, maxOutputTokens, jsonMode });
+    return await dispatchWithinDeadline({ messages, priority, temperature, deadline: Date.now() + budget, signal: controller.signal, maxOutputTokens, jsonMode });
   } finally {
-    clearTimeout(timer);
+    releaseDeadline();
     signal?.removeEventListener("abort", abort);
   }
 }

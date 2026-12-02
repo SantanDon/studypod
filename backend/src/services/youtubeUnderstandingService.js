@@ -1,3 +1,5 @@
+import { parseManualYouTubeTranscript } from '../utils/manualYouTubeTranscript.js';
+
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 export function extractYouTubeVideoId(input) {
@@ -302,8 +304,29 @@ export function findYouTubeTimestampForExcerpt(source, excerpt = '') {
   const metadata = typeof source?.metadata === 'string'
     ? (() => { try { return JSON.parse(source.metadata); } catch { return {}; } })()
     : (source?.metadata || {});
-  const segments = normalizeTranscriptSegments(metadata.transcriptSegments || []);
   const needle = normalizedComparisonText(excerpt);
+  if (metadata.transcriptProvider === 'manual') {
+    if (!needle || /[\r\n]/.test(excerpt.trim()) || typeof source?.content !== 'string') return null;
+    const lines = source.content.split(/\r?\n/).map(normalizedComparisonText);
+    const segments = parseManualYouTubeTranscript(source.content);
+    const rawMatch = segments.find(segment => lines[segment.lineIndex] === needle);
+    const passage = rawMatch ? normalizedComparisonText(rawMatch.text) : needle;
+    if (!passage) return null;
+    const matchingLines = lines.flatMap((line, index) => line.includes(passage) ? [index] : []);
+    if (matchingLines.length !== 1) return null;
+    const timedLine = segments.find(segment =>
+      segment.lineIndex === matchingLines[0] && normalizedComparisonText(segment.text).includes(passage)
+    );
+    const videoId = extractYouTubeVideoId(source.url);
+    if (!timedLine || !videoId) return null;
+    const timestampSeconds = Math.floor(timedLine.offset / 1000);
+    return {
+      timestampSeconds,
+      timestampLabel: formatYouTubeTimestamp(timestampSeconds),
+      seekUrl: `https://www.youtube.com/watch?v=${videoId}&t=${timestampSeconds}s`,
+    };
+  }
+  const segments = normalizeTranscriptSegments(metadata.transcriptSegments || []);
   if (!needle || segments.length === 0) return null;
   for (const segment of segments) {
     const normalizedSegment = normalizedComparisonText(segment.text);

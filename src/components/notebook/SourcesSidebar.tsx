@@ -40,6 +40,7 @@ import { useGuest } from "@/hooks/useGuest";
 import { clearUploadInterruption, ownsUploadInterruptionSource, readRecoverableUploadInterruptions, reconcileUploadInterruptions, subscribeUploadInterruptions, type UploadInterruption, type UploadInterruptionScope } from "@/lib/sources/sourceUploadInterruption";
 
 import AddSourcesDialog from './AddSourcesDialog';
+import CopiedTextDialog from './CopiedTextDialog';
 const SourceContentViewer = React.lazy(() => import('@/components/chat/SourceContentViewer'));
 
 type Source = LocalSource;
@@ -90,6 +91,7 @@ const SourcesSidebar = ({
 }: SourcesSidebarProps) => {
   const viewerHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const [showAddSourcesDialog, setShowAddSourcesDialog] = useState(false);
+  const [transcriptSource, setTranscriptSource] = useState<{ id: string; title: string; url: string } | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
@@ -676,7 +678,8 @@ const SourcesSidebar = ({
             filteredSources.length > 0 ? (
               <div className="space-y-4">
                 {filteredSources.map((source) => (
-                  <ContextMenu key={source.id}>
+                  <div key={source.id} className="space-y-1">
+                  <ContextMenu>
                     <ContextMenuTrigger asChild>
                       <Card
                         role="button"
@@ -750,6 +753,19 @@ const SourcesSidebar = ({
                       </ContextMenuItem>
                     </ContextMenuContent>
                   </ContextMenu>
+                  {notebookId && source.type === "youtube" && source.url && parseSourceMetadata(source).transcriptStatus === "metadata_only" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11"
+                      onClick={() => source.url && setTranscriptSource({ id: source.id, title: formatDisplayTitle(source.title, 'YouTube video'), url: source.url })}
+                      aria-label={`Paste transcript for ${formatDisplayTitle(source.title, 'YouTube video')}`}
+                    >
+                      Paste transcript
+                    </Button>
+                  )}
+                  </div>
                 ))}
               </div>
             ) : (
@@ -821,6 +837,15 @@ const SourcesSidebar = ({
             onOpenChange={setShowAddSourcesDialog}
             notebookId={notebookId}
           />
+      )}
+
+      {transcriptSource !== null && (
+        <CopiedTextDialog
+          open
+          onOpenChange={(open) => { if (!open) setTranscriptSource(null); }}
+          notebookId={notebookId}
+          transcriptSource={transcriptSource}
+        />
       )}
 
       <RenameSourceDialog

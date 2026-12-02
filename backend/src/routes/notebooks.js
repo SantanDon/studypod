@@ -1532,6 +1532,31 @@ router.post(
   },
 );
 
+router.post(
+  "/:id/goals/synthesize",
+  requireScope("notes:create"),
+  requireNotebookAccess,
+  withPersonalProvider,
+  async (req, res) => {
+    const notebookId = req.params.id;
+    const userId = req.user.userId;
+    try {
+      const goals = await dbHelpers.getGoalsByNotebookId(notebookId, { includeArchived: false });
+      if (!goals.length) return res.status(422).json({ error: "Add a research goal before creating a synthesis." });
+      const sources = await dbHelpers.getSourcesByNotebookId(notebookId, userId);
+      const ready = sources.filter(source => source.content?.trim() &&
+        (source.processingStatus ?? source.processing_status) === "completed");
+      if (!ready.length) return res.status(422).json({ error: "Add a source and wait for it to finish processing." });
+      const result = await brokerResearchGoals(notebookId, userId, ready.map(source => source.id));
+      if (!result) return res.status(503).json({ error: "The synthesis could not be saved. Try again later." });
+      res.json({ noteId: result.noteId });
+    } catch (error) {
+      logger.error("Research goal synthesis failed:", error);
+      res.status(500).json({ error: "Research goal synthesis failed." });
+    }
+  },
+);
+
 /**
  * POST /api/notebooks/:id/chat
  * Human/Agent conversation endpoint powered by notebook context
@@ -1560,7 +1585,7 @@ router.post("/:id/chat", requireScope("chat:all"), withPersonalProvider, async (
       responseStyle = "dense",
       sourceIds = [],
     } = req.body;
-    if (!message) return res.status(400).json({ error: "message is required" });
+    if (typeof message !== "string" || !message.trim()) return res.status(400).json({ error: "message is required" });
 
     const notebookId = req.params.id;
     const userId = req.user.userId;
@@ -1603,208 +1628,6 @@ router.post("/:id/chat", requireScope("chat:all"), withPersonalProvider, async (
     const userMsgId = uuidv4();
     const callerIsAgent = isAgentRequest(req, agentId);
 
-    // Closed-Loop Interceptors
-    const normalizedMsg = message.toLowerCase().trim();
-    let interceptedResponse = null;
-
-    if (
-      normalizedMsg.includes("closed-loop synthesis") ||
-      normalizedMsg.includes("synthesize bookmarks and align")
-    ) {
-      const goals = await dbHelpers.getGoalsByNotebookId(notebookId, {
-        includeArchived: false,
-      });
-      if (!goals || goals.length === 0) {
-        interceptedResponse = `⚠️ **No Active Research Goals**\n\nI couldn't run the Goal Broker synthesis because there are no active research goals defined in this notebook. Please go to the **Research Goals** panel in the Studio sidebar to add your target objectives first.`;
-      } else {
-        const readySources = sources.filter(
-          (s) =>
-            s.processingStatus === "completed" ||
-            s.processing_status === "completed",
-        );
-        if (readySources.length === 0) {
-          interceptedResponse = `⚠️ **No Ready Sources**\n\nThere are no completed bookmark or document sources in this notebook yet to synthesize against your goals.`;
-        } else {
-          const sourceIds = readySources.map((s) => s.id);
-          const brokerResult = await brokerResearchGoals(
-            notebookId,
-            userId,
-            sourceIds,
-          );
-          if (brokerResult) {
-            interceptedResponse = `🎯 **Goal Broker Synthesis Executed Successfully**\n\nI've matched your bookmark sources against your active Research Goals:\n\n1. **Research Synthesis & Recommendations Note**: Updated/created in your notebook memory.\n2. **Autonomous Agent Tasks**: Stage populated with **${brokerResult.tasksCount}** new action items assigned to agents.\n3. **Outreach Hooks**: **${brokerResult.outreachDrafts}** drafts generated and saved in the synthesis note. The **Signal Queue is currently dormant**, so these drafts were not staged for publishing.\n\nThis completes the closed loop from crawled bookmarks to actionable workspace intelligence.`;
-          } else {
-            interceptedResponse = `⚠️ **Synthesis Synthesis Interrupted**\n\nSomething went wrong while running the Goal Broker synthesis. Check the server logs for details.`;
-          }
-        }
-      }
-    } else if (
-      normalizedMsg.includes("mine bookmarks") ||
-      normalizedMsg.includes("mine replies")
-    ) {
-      const tweetSources = sources.filter((s) => s.type === "tweet");
-      if (tweetSources.length === 0) {
-        interceptedResponse = `⚠️ **No Tweet/Bookmark Sources**\n\nThis notebook does not contain any Twitter bookmark sources. Add Twitter bookmarks to use the recursive crawler.`;
-      } else {
-        const urls = tweetSources.map((s) => s.url).filter(Boolean);
-        const deepDiveResult = await deepDiveBookmarks(
-          urls,
-          notebookId,
-          userId,
-        );
-        interceptedResponse = `🔗 **Recursive Link Crawler & Comment Miner Executed**\n\nI've scanned **${tweetSources.length}** bookmark source(s) and mined their threads for external links:\n\n- **Sources Processed**: ${deepDiveResult.processed} bookmark seeds verified.\n- **Discovered Resources Crawled**: Created **${deepDiveResult.totalSources}** new notebook sources from discovered URLs.\n- **Errors/Warnings**: ${deepDiveResult.errors.length > 0 ? deepDiveResult.errors.join(", ") : "None."}\n\n*All extracted contents have been synchronized to StudyPod memory. The Goal Broker has also automatically updated your synthesis note against active research goals.*`;
-      }
-    } else if (
-      normalizedMsg.includes("extract github repositories") ||
-      normalizedMsg.includes("extract repositories") ||
-      normalizedMsg.includes("extract github")
-    ) {
-      const gitHubRegex =
-        /https?:\/\/(www\.)?github\.com\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_.-]+)/gi;
-      const repos = [];
-      const crawledSources = sources.filter((s) => s.content);
-
-      for (const src of crawledSources) {
-        const text = src.content + " " + (src.metadata || "");
-        let match;
-        while ((match = gitHubRegex.exec(text)) !== null) {
-          const repoUrl = match[0].replace(/[.,;:)]$/, "");
-          if (!repos.includes(repoUrl)) {
-            repos.push(repoUrl);
-          }
-        }
-      }
-
-      if (repos.length === 0) {
-        interceptedResponse = `📋 **GitHub Repository Extraction**\n\nI scanned all sources and comments, but could not find any GitHub repository links. Please add bookmarks containing GitHub URLs or paste them in a note.`;
-      } else {
-        let tasksCreated = 0;
-        const existingTasks = await dbHelpers.getTasksByNotebookId(
-          notebookId,
-          userId,
-        );
-        const existingTaskContents = (existingTasks || []).map((t) =>
-          t.content.toLowerCase(),
-        );
-
-        for (const repo of repos) {
-          const taskContent = `Perform deep-dive analysis on GitHub repository: ${repo}`;
-          if (
-            !existingTaskContents.some((c) => c.includes(repo.toLowerCase()))
-          ) {
-            await dbHelpers.createTask(
-              userId,
-              notebookId,
-              taskContent,
-              "agent",
-              "medium",
-              null,
-              null,
-            );
-            tasksCreated++;
-          }
-        }
-
-        interceptedResponse = `📋 **GitHub Repositories Extracted & Tasks Assigned**\n\nI discovered **${repos.length}** distinct GitHub repositories across your notebook sources:\n\n${repos.map((r) => `- [${r.split("/").slice(-2).join("/")}](${r})`).join("\n")}\n\n- **Auto-Assigned Agent Tasks**: Created **${tasksCreated}** new analysis tasks for your autonomous agents to process.`;
-      }
-    } else if (
-      normalizedMsg.includes("draft social media updates") ||
-      normalizedMsg.includes("stage to signal queue") ||
-      normalizedMsg.includes("draft updates")
-    ) {
-      const readySources = sources.filter(
-        (s) =>
-          s.processingStatus === "completed" ||
-          s.processing_status === "completed",
-      );
-      if (readySources.length === 0) {
-        interceptedResponse = `📢 **Outreach Hooks Drafting**\n\nThere are no completed sources in this notebook yet to draft social updates from.`;
-      } else {
-        let signalsCreated = 0;
-        for (const src of readySources) {
-          const content = src.content || "";
-          if (content.length > 50) {
-            try {
-              const hooks = await generateSovereignHooks(content, src.title);
-              if (hooks.linkedin) {
-                await dbHelpers.createSignalQueueItem(
-                  uuidv4(),
-                  userId,
-                  notebookId,
-                  "linkedin",
-                  hooks.linkedin,
-                  src.id,
-                  null,
-                  null,
-                  null,
-                );
-                signalsCreated++;
-              }
-              if (hooks.twitter) {
-                await dbHelpers.createSignalQueueItem(
-                  uuidv4(),
-                  userId,
-                  notebookId,
-                  "twitter",
-                  hooks.twitter,
-                  src.id,
-                  null,
-                  null,
-                  null,
-                );
-                signalsCreated++;
-              }
-            } catch (err) {
-              logger.warn(
-                `Failed to auto-generate hooks during chat action: ${err.message}`,
-              );
-            }
-          }
-        }
-        interceptedResponse = `📢 **Social Media Updates Drafted & Staged**\n\nI processed all ready notebook sources using the Titan growth copywriter:\n\n- **Signals Generated**: Drafted and staged **${signalsCreated}** posts in the **Signal Queue** (Twitter/X and LinkedIn formats).\n- **Next Steps**: You can review, edit, schedule, or approve these posts directly in the **Signal Queue** tab in the Studio sidebar.`;
-      }
-    }
-
-    if (interceptedResponse) {
-      const aiMsgId = uuidv4();
-      await dbHelpers.createChatTurn(notebookId, userId, {
-        questionId: userMsgId, answerId: aiMsgId,
-        role: callerIsAgent ? "agent" : "user", question: message,
-        answer: interceptedResponse, groundedSources: null,
-      });
-
-      let noteId = null;
-      if (saveAsNote) {
-        noteId = uuidv4();
-        const noteContent = `**Q:** ${message}\n\n**A:** ${interceptedResponse}`;
-        await dbHelpers.createNote(
-          noteId,
-          notebookId,
-          userId,
-          noteContent,
-          userId,
-        );
-      }
-
-      await notifyChatActivity(
-        notebookId,
-        userId,
-        callerIsAgent ? getActorName(req) : "human",
-        "chat.message",
-        message.substring(0, 100),
-      );
-
-      return res.json({
-        answer: interceptedResponse,
-        groundedSources: [],
-        tokensUsed: 0,
-        messageId: aiMsgId,
-        noteId,
-        joinCode: notebook.joinCode,
-        sourceScope: requestedSourceIds,
-      });
-    }
-
     try {
       const chatResult = await requestBudget.run(() => chatWithNotebook({
         notebook,
@@ -1814,7 +1637,7 @@ router.post("/:id/chat", requireScope("chat:all"), withPersonalProvider, async (
         history: messages,
         callerType: callerIsAgent ? "agent" : "human",
         responseStyle,
-        allowWebFallback: requestedSourceIds.length === 0,
+        allowWebFallback: false,
         requestBudget,
       }).catch((error) => {
         if (callerIsAgent || requestBudget.signal.aborted || parseExplicitDocumentSection(message)) throw error;

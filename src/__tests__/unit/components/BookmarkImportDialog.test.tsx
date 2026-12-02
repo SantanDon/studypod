@@ -101,6 +101,14 @@ describe('bookmark import returns to the notebook', () => {
     expect(mocks.importTweets).toHaveBeenCalledOnce();
   });
 
+  it('reports saved sources and partial import warnings together', async () => {
+    mocks.importTweets.mockResolvedValue({ totalSources: 2, processed: 1, errors: ['Linked article unavailable'] });
+    await userEvent.click(await openBookmarkImport('urls'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({
+      title: 'Import finished with issues', description: 'Added 2 sources to your notebook. 1 import warning.',
+    }));
+  });
+
   it.each(['urls', 'archive'] as const)('keeps the %s editor and its input when no sources were imported', async (kind) => {
     mocks.importTweets.mockResolvedValue({ totalSources: 0, processed: 0, errors: ['Tweet could not be extracted'] });
     await userEvent.click(await openBookmarkImport(kind));

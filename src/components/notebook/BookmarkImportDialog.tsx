@@ -120,7 +120,6 @@ const BookmarkImportDialog = ({
     if (!isAuthenticated || !canSubmit || isReadingFile) return;
     try {
       let result: { totalSources?: number; errors?: string[] };
-      let successMessage: { title: string; description: string };
       if (activeTab === 'paste') {
         const urls = urlValidation.urls;
         if (urls.length === 0) {
@@ -133,10 +132,6 @@ const BookmarkImportDialog = ({
         }
 
         result = await importTweets({ notebookId, urls });
-        successMessage = {
-          title: "Importing bookmarks",
-          description: `Successfully started import of ${urls.length} tweet(s). Finding referenced resources & replies in background...`,
-        };
       } else {
         if (!fileContent) {
           toast({
@@ -148,15 +143,17 @@ const BookmarkImportDialog = ({
         }
 
         result = await importTweets({ notebookId, fileContent });
-        successMessage = {
-          title: "Importing archive",
-          description: `Successfully loaded bookmarks archive. Scraping and crawler active.`,
-        };
       }
       if (!result || !result.totalSources || result.totalSources < 1) {
         throw new Error(result?.errors?.[0] || "No sources were imported. Check the links or archive and try again.");
       }
-      toast(successMessage);
+      const count = result.totalSources;
+      const issues = result.errors?.length ?? 0;
+      toast({
+        title: issues ? "Import finished with issues" : "Import complete",
+        description: `Added ${count} ${count === 1 ? "source" : "sources"} to your notebook.` +
+          (issues ? ` ${issues} ${issues === 1 ? "import warning" : "import warnings"}.` : ""),
+      });
       handleClose();
       onSuccess?.();
     } catch (err: unknown) {

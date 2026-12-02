@@ -13,6 +13,7 @@ interface CopiedTextDialogProps {
   onOpenChange: (open: boolean) => void;
   notebookId?: string; // Add notebook ID to allow direct text paste
   onSuccess?: () => void;
+  transcriptSource?: { id: string; title: string; url: string };
 }
 
 const CopiedTextDialog = ({
@@ -20,8 +21,9 @@ const CopiedTextDialog = ({
   onOpenChange,
   notebookId,
   onSuccess,
+  transcriptSource,
 }: CopiedTextDialogProps) => {
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(transcriptSource ? `${transcriptSource.title} transcript` : '');
   const [content, setContent] = useState('');
   const { pasteTextAsSource, isProcessing } = useTextPaste();
   const [validationWarning, setValidationWarning] = useState<string | null>(null);
@@ -47,6 +49,7 @@ const CopiedTextDialog = ({
         notebookId,
         title.trim(),
         acknowledgePersistence,
+        transcriptSource,
       );
       if (success) acknowledgePersistence();
     } catch (error) {
@@ -92,18 +95,20 @@ const CopiedTextDialog = ({
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
             <i className="fi fi-rr-copy h-5 w-5 text-purple-600"></i>
-            <span>Add Copied Text</span>
+            <span>{transcriptSource ? 'Paste transcript' : 'Add Copied Text'}</span>
           </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
           <div>
             <p className="text-sm text-gray-600 mb-4">
-              Paste your own text or try a short sample to explore your notebook.
+              {transcriptSource
+                ? 'Paste the transcript and keep any timestamps it includes. StudyPod saves it alongside the video. Lines with supplied timestamps link to those moments.'
+                : 'Paste your own text or try a short sample to explore your notebook.'}
             </p>
           </div>
 
-          {!content && !title && (
+          {!transcriptSource && !content && !title && (
             <Button variant="outline" onClick={() => {
               setTitle('School garden experiment');
               setContent('In a fictional school garden, students planted twelve bean seedlings in two equal groups. Both groups received the same amount of water. One group grew in full sun and the other in partial shade. After four weeks, the full-sun group averaged 18 cm tall and the partial-shade group averaged 14 cm. The students planned to repeat the experiment before drawing a conclusion.');
@@ -169,7 +174,7 @@ const CopiedTextDialog = ({
               onClick={handleSubmit}
               disabled={!isValid || isProcessing}
             >
-              {isProcessing ? 'Adding...' : 'Add Copied Text'}
+              {isProcessing ? 'Adding...' : transcriptSource ? 'Add transcript' : 'Add Copied Text'}
             </Button>
           </div>
         </div>

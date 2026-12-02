@@ -43,7 +43,7 @@ test('guest notebook persists and exposes sources, chat, studio, and honest audi
     await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
   }
   await expect(page.getByRole('heading', { name: 'Studio', exact: true })).toBeVisible();
-  const audiobook = page.getByRole('button', { name: /^Audiobook\b/ });
+  const audiobook = page.getByRole('button', { name: 'Set up audiobook', exact: true });
   await expect(audiobook).toBeVisible();
   if (testInfo.project.name === 'mobile-390') {
     const target = await audiobook.boundingBox();

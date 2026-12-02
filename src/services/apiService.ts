@@ -627,6 +627,19 @@ export const ApiService = {
     return response.json() as Promise<{ answer: string; messages: unknown[] }>;
   },
 
+  async synthesizeResearchGoals(notebookId: string, token: string) {
+    const response = await fetch(`${API_BASE_URL}/notebooks/${notebookId}/goals/synthesize`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, ...getPersonalProviderRequestHeaders() },
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "Research goal synthesis failed.");
+    }
+    return response.json() as Promise<{ noteId: string }>;
+  },
+
   async sendChatMessage(
     notebookId: string,
     params: {

@@ -48,8 +48,8 @@ export function parseTweetId(url) {
  * Fetch tweet text via oEmbed — no auth required, public tweets only.
  */
 async function fetchViaOEmbed(tweetId) {
-  const oembedUrl = new URL("https://publish.twitter.com/oembed?omit_script=true&hide_thread=false");
-  oembedUrl.searchParams.set("url", `https://twitter.com/i/web/status/${tweetId}`);
+  const oembedUrl = new URL("https://publish.x.com/oembed?omit_script=true&hide_thread=false");
+  oembedUrl.searchParams.set("url", `https://x.com/i/status/${tweetId}`);
 
   const response = await fetch(oembedUrl, {
     headers: { "User-Agent": "StudyPodLM-Research/1.0" },
@@ -58,7 +58,10 @@ async function fetchViaOEmbed(tweetId) {
   });
 
   if (!response.ok) {
-    throw new Error(`oEmbed request failed: HTTP ${response.status}`);
+    if (response.status === 404 || response.status === 403) {
+      throw new Error("X could not share this post. Check that it is public, or paste its text instead.");
+    }
+    throw new Error(`X could not load this post (HTTP ${response.status}). Try again later.`);
   }
 
   const data = await response.json();

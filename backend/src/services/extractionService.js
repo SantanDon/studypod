@@ -29,38 +29,53 @@ export async function fetchPublicUrl(url, { headers, timeout = 15000 } = {}, fet
     try {
       target = parseExternalHttpsUrl(currentUrl);
       const host = target.hostname.replace(/^\[|\]$/g, "");
-      if (!isIP(host)) {
-        const addresses = await lookupExternalHost(host, signal);
-        if (!addresses.length || addresses.some(({ address }) => !isPublicIpAddress(address))) {
-          throw new Error("Hostname must resolve exclusively to public addresses.");
-        }
-        // Keep the original HTTPS name for TLS and use exactly the vetted DNS answers.
-        agent = new Agent({
-          keepAlive: false,
-          lookup(hostname, options, callback) {
-            if (hostname !== host) return callback(new Error("Unexpected destination hostname."));
-            const candidates = addresses.filter(({ family }) => !options.family || family === options.family);
-            if (!candidates.length) return callback(new Error("No public address for this address family."));
-            if (options.all) return callback(null, candidates);
-            callback(null, candidates[0].address, candidates[0].family);
-          },
-        });
+      const family = isIP(host);
+      const addresses = family ? [{ address: host, family }] : await lookupExternalHost(host, signal);
+      if (!addresses.length || addresses.some(({ address, family }) => isIP(address) !== family || !isPublicIpAddress(address))) {
+        throw new Error("Hostname must resolve exclusively to public addresses.");
       }
+      // Keep TLS verification on the original host. Use a dedicated direct agent even
+      // for literals, so the shared global HTTPS agent cannot supply a different route.
+      agent = new Agent({
+        keepAlive: false,
+        lookup(hostname, options, callback) {
+          if (hostname !== host) return callback(new Error("Unexpected destination hostname."));
+          const candidates = addresses.filter(({ family }) => !options.family || family === options.family);
+          if (!candidates.length) return callback(new Error("No public address for this address family."));
+          if (options.all) return callback(null, candidates);
+          callback(null, candidates[0].address, candidates[0].family);
+        },
+      });
     } catch (cause) {
       throw new ExternalDestinationError(cause.message, { cause });
     }
-    const response = await fetchImpl(target.toString(), { headers, agent, redirect: "manual", signal, size: MAX_SOURCE_BYTES });
+    let response;
+    try {
+      response = await fetchImpl(target.toString(), { headers, agent, redirect: "manual", signal, size: MAX_SOURCE_BYTES });
+    } catch (error) {
+      agent.destroy();
+      throw error;
+    }
     if (!REDIRECT_STATUSES.has(response.status)) return response;
 
     const location = response.headers.get("location");
     if (!location) return response;
     response.body?.destroy?.();
+    agent.destroy();
     if (redirectCount === MAX_SAFE_REDIRECTS) {
       throw new ExternalDestinationError("External URL exceeded the redirect limit.");
     }
 
     try {
-      currentUrl = new URL(location, target).toString();
+      const next = new URL(location, target);
+      if (next.origin !== target.origin && headers) {
+        const previous = new Headers(headers);
+        headers = new Headers();
+        for (const name of ["user-agent", "accept", "accept-language", "cache-control", "pragma"]) {
+          if (previous.has(name)) headers.set(name, previous.get(name));
+        }
+      }
+      currentUrl = next.toString();
     } catch (cause) {
       throw new ExternalDestinationError("Invalid external redirect.", { cause });
     }

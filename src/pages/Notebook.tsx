@@ -97,6 +97,9 @@ const Notebook = () => {
 
   return (
     <div className="h-dvh bg-background flex flex-col overflow-hidden text-foreground">
+      <div role="status" className="sr-only">
+        {sources && `${sources.length} ${sources.length === 1 ? 'source' : 'sources'} in this notebook.`}
+      </div>
       <NotebookHeader 
         title={notebook?.title || 'Untitled Notebook'} 
         notebookId={notebookId} 

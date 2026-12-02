@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recoverStandalonePassage } from "../services/standaloneChatPassage.js";
 
 const error = Object.assign(new Error("Unavailable"), { code: "PROVIDER_UNAVAILABLE" });
@@ -8,21 +8,65 @@ const quote = "The spare spectrometer is stored in the amber cabinet.";
 const source = { id: "inventory", title: "Inventory", type: "text", content: ["Inventory", "", "Bench supplies are stored in the blue cupboard.", quote].join("\r\n") };
 
 const mocks = vi.hoisted(() => ({
+  broker: vi.fn(),
   chat: vi.fn(),
   db: {
     isNotebookExplicitlyDeleted: vi.fn().mockResolvedValue(false),
     getNotebookById: vi.fn().mockResolvedValue({ id: "book" }),
+    getGoalsByNotebookId: vi.fn(),
     getSourcesByNotebookId: vi.fn(),
     getNotesByNotebookId: vi.fn().mockResolvedValue([]),
     getChatMessagesByNotebookId: vi.fn().mockResolvedValue([]),
     createChatTurn: vi.fn(),
   },
 }));
+vi.mock("../services/goalBrokerService.js", () => ({ brokerResearchGoals: mocks.broker }));
 vi.mock("../db/database.js", () => ({ dbHelpers: mocks.db }));
 vi.mock("../services/aiChatService.js", async (load) => ({
   ...await load(), chatWithNotebook: mocks.chat,
 }));
 vi.mock("../services/webhookDispatcher.js", () => ({ WebhookDispatcher: { recordActivityAndNotify: vi.fn() } }));
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("notebook questions and explicit actions", () => {
+  it.each([
+    ["What does 'mine replies' mean in my selected source?", ["inventory"]],
+    ["How did the author extract GitHub repositories?", ["inventory"]],
+    ["Why does the author draft social media updates?", ["inventory"]],
+    ["closed-loop synthesis", ["inventory"]],
+    ["Does this notebook describe closed-loop synthesis?", []],
+  ])("sends %s to grounded chat without performing an action", async (message, sourceIds) => {
+    const other = { ...source, id: "other", type: "tweet" };
+    mocks.db.getSourcesByNotebookId.mockResolvedValueOnce([source, other]);
+    mocks.chat.mockResolvedValueOnce({ answer: "A grounded answer", citations: [], groundedSources: [] });
+    const { default: router } = await import("../routes/notebooks.js");
+    const route = router.stack.find(layer => layer.route?.path === "/:id/chat").route;
+    const req = { params: { id: "book" }, user: { userId: "owner" }, body: { message, sourceIds } };
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await route.stack.at(-1).handle(req, res);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(mocks.chat).toHaveBeenLastCalledWith(expect.objectContaining({
+      message, sources: sourceIds.length ? [source] : [source, other], allowWebFallback: false,
+    }));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ answer: "A grounded answer" }));
+  });
+
+  it("runs explicitly requested synthesis on ready notebook sources", async () => {
+    mocks.db.getGoalsByNotebookId.mockResolvedValueOnce([{ id: "goal" }]);
+    mocks.db.getSourcesByNotebookId.mockResolvedValueOnce([
+      { ...source, processingStatus: "completed" }, { ...source, id: "pending", processingStatus: "pending" },
+    ]);
+    mocks.broker.mockResolvedValueOnce({ noteId: "synthesis" });
+    const { default: router } = await import("../routes/notebooks.js");
+    const route = router.stack.find(layer => layer.route?.path === "/:id/goals/synthesize").route;
+    const req = { params: { id: "book" }, user: { userId: "owner" } };
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await route.stack.at(-1).handle(req, res);
+    expect(mocks.broker).toHaveBeenCalledWith("book", "owner", ["inventory"]);
+    expect(res.json).toHaveBeenCalledWith({ noteId: "synthesis" });
+  });
+});
 
 describe("standalone chat during a provider outage", () => {
   const menu = { ...source, id: "menu", content: "Service notes\nOlivia updates the seasonal menu." };

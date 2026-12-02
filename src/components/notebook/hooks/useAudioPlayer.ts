@@ -78,8 +78,8 @@ export function useAudioPlayer({
   }, []);
 
   const persistPlayback = useCallback(
-    (time = currentTimeRef.current, nativeSnapshot?: { duration: number; playbackRate: number }) => {
-      if (nativeReleasedRef.current || !resolvedMediaId || time <= 0) return;
+    (time = currentTimeRef.current, nativeSnapshot?: { duration: number; playbackRate: number }, rateSelected = false) => {
+      if (nativeReleasedRef.current || !resolvedMediaId || (time <= 0 && !rateSelected)) return;
       savePlaybackCheckpoint({
         mediaId: resolvedMediaId,
         kind: mediaKind,
@@ -221,13 +221,14 @@ export function useAudioPlayer({
         restoredMediaRef.current = resolvedMediaId;
         const checkpoint = loadPlaybackCheckpoint(resolvedMediaId);
         const time = getResumableTime(checkpoint, audio.duration);
+        const rate = checkpoint?.playbackRate ?? 1;
+        audio.playbackRate = rate;
+        playbackRateRef.current = rate;
+        setPlaybackRate(rate);
         if (time > 0) {
           audio.currentTime = time;
-          audio.playbackRate = checkpoint?.playbackRate || 1;
           currentTimeRef.current = time;
-          playbackRateRef.current = checkpoint?.playbackRate || 1;
           setCurrentTime(time);
-          setPlaybackRate(checkpoint?.playbackRate || 1);
           setResumedFrom(time);
         }
       }
@@ -416,7 +417,7 @@ export function useAudioPlayer({
     audio.playbackRate = rate;
     playbackRateRef.current = rate;
     setPlaybackRate(rate);
-    persistPlayback(audio.currentTime);
+    persistPlayback(audio.currentTime, { duration: audio.duration, playbackRate: rate }, true);
   };
 
   const retryLoad = () => {

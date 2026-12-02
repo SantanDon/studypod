@@ -37,7 +37,7 @@ import aiRoutes from "./routes/ai.js";
 import { initializeDatabase } from "./db/database.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { authenticateToken, requireScope } from "./middleware/auth.js";
-import { isAllowedBrowserOrigin, protectBrowserWrites } from "./middleware/browserWrites.js";
+import { isAllowedBrowserOrigin, issueBrowserWriteProof, protectBrowserWrites } from "./middleware/browserWrites.js";
 import { normalizeBodyKeys } from "./middleware/normalizeKeys.js";
 import { logger, requestLogger } from "./utils/logger.js";
 
@@ -214,6 +214,7 @@ app.use(apiLimiter);
 
 app.use(cookieParser());
 app.use(protectBrowserWrites(allowedOrigins, process.env.NODE_ENV !== "production"));
+app.get("/api/auth/csrf", issueBrowserWriteProof);
 
 // Extracted documents and their chunk metadata can exceed Express's 100 KB
 // default. Keep a bounded, configurable limit so normal research PDFs can be

@@ -3,6 +3,31 @@ import { readProviderJson } from '../utils/providerResponse.js';
 
 // Credentials live only for this request. Never write this context to logs or storage.
 const requestContext = new AsyncLocalStorage();
+const activeDeadlines = new Map();
+const MAX_PENDING_PROVIDER_REQUESTS = 256;
+let deadlineClock;
+
+// Both provider paths share a fixed-rate clock and bounded admission. A caller's
+// budget sets its deadline without allocating a timer of its chosen duration.
+export function registerProviderDeadline(controller, durationMs) {
+  if (activeDeadlines.size >= MAX_PENDING_PROVIDER_REQUESTS) return null;
+  activeDeadlines.set(controller, performance.now() + durationMs);
+  if (!deadlineClock) {
+    deadlineClock = setInterval(() => {
+      const now = performance.now();
+      for (const [pending, deadline] of activeDeadlines) {
+        if (deadline <= now && !pending.signal.aborted) pending.abort();
+      }
+    }, 10);
+  }
+  return () => {
+    activeDeadlines.delete(controller);
+    if (activeDeadlines.size === 0) {
+      clearInterval(deadlineClock);
+      deadlineClock = undefined;
+    }
+  };
+}
 const providers = {
   groq: { base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
   gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
@@ -38,10 +63,12 @@ export function withPersonalProvider(req, res, next) {
 
 async function providerRequest(context, path, { body, signal, timeoutMs = 30_000 } = {}) {
   const controller = new AbortController();
+  const budget = Math.max(1, Math.min(60_000, Number.isFinite(timeoutMs) ? timeoutMs : 30_000));
+  const releaseDeadline = registerProviderDeadline(controller, budget);
+  if (!releaseDeadline) throw personalProviderError('BUSY', 'Too many provider requests are running. Please retry shortly.', 503);
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  const timeout = setTimeout(abort, Math.max(1, Math.min(60_000, Number.isFinite(timeoutMs) ? timeoutMs : 30_000)));
   try {
     const response = await fetch(`${providers[context.provider].base}${path}`, {
       redirect: 'error',
@@ -63,7 +90,7 @@ async function providerRequest(context, path, { body, signal, timeoutMs = 30_000
     if (controller.signal.aborted) throw personalProviderError('TIMEOUT', 'The selected provider request timed out or was cancelled. Please retry.', 504);
     throw personalProviderError('UNAVAILABLE', 'Could not reach the selected provider. Check your connection and retry.', 502);
   } finally {
-    clearTimeout(timeout);
+    releaseDeadline();
     signal?.removeEventListener('abort', abort);
   }
 }

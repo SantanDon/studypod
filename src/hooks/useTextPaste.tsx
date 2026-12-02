@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { ApiService } from "@/services/apiService";
 import { normalizeSourceRecord, upsertSourceCache, type Source } from "@/hooks/useSources";
 import { useGuest } from "@/hooks/useGuest";
+import { buildManualYouTubeTranscript } from "@/lib/extraction/manualYouTubeTranscript";
 import { GUEST_LIMITS } from "@/lib/utils/contextUtils";
 
 export const useTextPaste = () => {
@@ -23,6 +24,7 @@ export const useTextPaste = () => {
     notebookId: string,
     title: string = "Pasted Text",
     onPersisted?: (source: LocalSource) => void,
+    transcriptSource?: { id: string; url: string },
   ): Promise<boolean> => {
     try {
       setIsProcessing(true);
@@ -73,15 +75,18 @@ export const useTextPaste = () => {
 
       console.log(`📝 Text: isFirstSource=${isFirstSource}, existingSources=${existingSources.length}`);
 
+      const transcript = transcriptSource && buildManualYouTubeTranscript(text, transcriptSource);
       // Create a source object for the pasted text
       const sourcePayload = {
         title: title,
-        type: "text",
+        type: transcript ? "youtube" as const : "text" as const,
+        url: transcript?.url,
         content: text,
         processing_status: "completed" as const, // No processing needed for plain text
         metadata: {
           validation: validation, // Store validation results
           sourceType: "pasted-text",
+          ...transcript?.metadata,
           wordCount: text.split(/\s+/).filter((word: string) => word.length > 0).length,
           charCount: text.length,
         }
@@ -95,7 +100,6 @@ export const useTextPaste = () => {
         savedSource = localStorageService.createSource({
           notebook_id: notebookId,
           ...sourcePayload,
-          type: "text"
         });
       }
       
@@ -141,11 +145,6 @@ export const useTextPaste = () => {
         })();
       }
       
-      toast({
-        title: "Text Added Successfully",
-        description: `Added "${title}" to your notebook with ${sourcePayload.metadata.wordCount} words.`,
-      });
-
       return true;
     } catch (error) {
       console.error("Error pasting text:", error);

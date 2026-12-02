@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Agent } from "node:https";
 
 const dns = vi.hoisted(() => ({
   lookup: vi.fn(),
@@ -135,5 +136,67 @@ describe("external URL safety", () => {
       "https://example.com/next",
       expect.objectContaining({ redirect: "manual", signal: expect.any(AbortSignal), size: 8 * 1024 * 1024 }),
     );
+  });
+
+  it.each(["https://8.8.8.8/", "https://[2606:4700:4700::1111]/"])(
+    "uses an independent HTTPS agent without DNS for public literal %s", async url => {
+      const fetchImpl = vi.fn().mockResolvedValue({ status: 200 });
+      await fetchPublicUrl(url, {}, fetchImpl);
+      expect(dns.lookup).not.toHaveBeenCalled();
+      const { agent } = fetchImpl.mock.calls[0][1];
+      expect(agent.protocol).toBe("https:");
+      expect(agent.keepAlive).toBe(false);
+    },
+  );
+
+  it("gives the connection only the vetted DNS answers", async () => {
+    const records = [{ address: "8.8.8.8", family: 4 }, { address: "2606:4700:4700::1111", family: 6 }];
+    dns.lookup.mockResolvedValue(records);
+    const fetchImpl = vi.fn().mockResolvedValue({ status: 200 });
+    await fetchPublicUrl("https://example.com/", {}, fetchImpl);
+    const { lookup } = fetchImpl.mock.calls[0][1].agent.options;
+    const callback = vi.fn();
+    lookup("example.com", { family: 6 }, callback);
+    expect(callback).toHaveBeenLastCalledWith(null, records[1].address, 6);
+    lookup("example.com", { all: true }, callback);
+    expect(callback).toHaveBeenLastCalledWith(null, records);
+    lookup("other.example", {}, callback);
+    expect(callback).toHaveBeenLastCalledWith(expect.any(Error));
+    expect(dns.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects inconsistent resolver data before creating a connection", async () => {
+    dns.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 6 }]);
+    const fetchImpl = vi.fn();
+    await expect(fetchPublicUrl("https://example.com/", {}, fetchImpl)).rejects.toThrow(/public addresses/i);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("wires the vetted lookup into node-fetch's actual HTTPS connection", async () => {
+    dns.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+    const observed = vi.fn();
+    const connection = vi.spyOn(Agent.prototype, "createConnection").mockImplementation((options, done) => {
+      options.lookup(options.host, { family: 4 }, observed);
+      process.nextTick(done, new Error("Stopped at test socket boundary"));
+    });
+    try {
+      await expect(fetchPublicUrl("https://example.com/")).rejects.toThrow(/test socket boundary/i);
+      expect(connection).toHaveBeenCalledTimes(1);
+      expect(observed).toHaveBeenCalledWith(null, "8.8.8.8", 4);
+      expect(dns.lookup).toHaveBeenCalledTimes(1);
+    } finally {
+      connection.mockRestore();
+    }
+  });
+
+  it("forwards only public extraction headers to a different origin", async () => {
+    dns.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce({ status: 302, headers: { get: () => "https://other.example/" } })
+      .mockResolvedValueOnce({ status: 200 });
+    await fetchPublicUrl("https://example.com/", {
+      headers: { Accept: "text/html", Authorization: "test-fixture", "X-Private-Context": "test-fixture" },
+    }, fetchImpl);
+    expect([...fetchImpl.mock.calls[1][1].headers]).toEqual([["accept", "text/html"]]);
   });
 });

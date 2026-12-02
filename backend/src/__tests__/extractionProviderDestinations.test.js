@@ -120,14 +120,19 @@ describe("source extraction destinations", () => {
     expect(options.redirect).toBe("error");
   });
 
+  it("explains how to recover when X cannot share a post", async () => {
+    request.mockResolvedValue({ ok: false, status: 404 });
+    await expect(extractTweet("https://x.com/student/status/123")).rejects.toThrow("Check that it is public, or paste its text instead.");
+  });
+
   it("recognizes real tweet permalinks and constructs a canonical oEmbed URL", async () => {
     expect(parseTweetId("https://example.com/twitter.com/user/status/123")).toBeNull();
     expect(parseTweetId("https://mobile.twitter.com/i/web/status/123")).toBe("123");
     request.mockImplementation(async (url, options) => {
       expect(options.redirect).toBe("error");
       if (url.hostname === "api.twitter.com") return { ok: false, status: 403 };
-      expect(url.origin).toBe("https://publish.twitter.com");
-      expect(url.searchParams.get("url")).toBe("https://twitter.com/i/web/status/123");
+      expect(url.origin).toBe("https://publish.x.com");
+      expect(url.searchParams.get("url")).toBe("https://x.com/i/status/123");
       return { ok: true, json: async () => ({ html: "<p>Hello &amp; welcome<br><a href='https://example.com/guide'><strong>Study</strong></a></p>" }) };
     });
     expect((await extractTweet("https://x.com/student/status/123?ref=study")).text).toBe("Hello & welcome\nStudy [https://example.com/guide]");

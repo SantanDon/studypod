@@ -48,14 +48,14 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
     if (!session?.access_token || !isCurrent()) return;
     setIsSynthesizing(true);
     try {
-      const res = await ApiService.sendChatMessage(notebookId, { message: 'closed-loop synthesis' }, session?.access_token || '');
+      await ApiService.synthesizeResearchGoals(notebookId, session.access_token);
       if (!isCurrent()) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['notes', notebookId] }),
         queryClient.invalidateQueries({ queryKey: ['researchGoals', notebookId] }),
       ]);
       if (!isCurrent()) return;
-      toast({ title: 'Synthesis result', description: res.answer || 'Review this notebook’s Notes for any saved synthesis.' });
+      toast({ title: 'Synthesis result', description: 'Open Notes to read the saved research synthesis.' });
     } catch (err: unknown) {
       if (!isCurrent()) return;
       toast({ title: 'Synthesis Failed', description: err instanceof Error ? err.message : 'An error occurred during synthesis.', variant: 'destructive' });

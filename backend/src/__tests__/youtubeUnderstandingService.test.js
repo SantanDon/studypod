@@ -141,4 +141,24 @@ describe('YouTube understanding service', () => {
         seekUrl: 'https://www.youtube.com/watch?v=xw-9mwZxl-0&t=75s',
       });
   });
+
+  it('seeks only to a unique passage on an explicitly timecoded manual transcript line', () => {
+    const source = {
+      url: 'https://youtu.be/xw-9mwZxl-0',
+      content: '[01:37.350] The river crosses a floodplain.\nThis second sentence has no timestamp.\n12:05\nThe class studies river deltas.\n00:17 Fish migrate upstream.\nFish migrate upstream.',
+      metadata: { transcriptProvider: 'manual', transcriptSegments: [{ text: 'This second sentence has no timestamp.', offset: 1 }] },
+    };
+    expect(findYouTubeTimestampForExcerpt(source, 'The river crosses a floodplain.')).toEqual({
+      timestampSeconds: 97,
+      timestampLabel: '1:37',
+      seekUrl: 'https://www.youtube.com/watch?v=xw-9mwZxl-0&t=97s',
+    });
+    expect(findYouTubeTimestampForExcerpt(source, '[01:37.350] The river crosses a floodplain.')?.timestampSeconds).toBe(97);
+    expect(findYouTubeTimestampForExcerpt(source, '01:37.350')).toBeNull();
+    expect(findYouTubeTimestampForExcerpt(source, '00:17 Fish migrate upstream.')).toBeNull();
+    expect(findYouTubeTimestampForExcerpt(source, 'The class studies river deltas.')?.timestampSeconds).toBe(725);
+    expect(findYouTubeTimestampForExcerpt(source, 'This second sentence has no timestamp.')).toBeNull();
+    expect(findYouTubeTimestampForExcerpt(source, 'Fish migrate upstream.')).toBeNull();
+    expect(findYouTubeTimestampForExcerpt(source, 'The river crosses a floodplain. This second sentence has no timestamp.')).toBeNull();
+  });
 });

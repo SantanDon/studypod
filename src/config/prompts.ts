@@ -59,10 +59,10 @@ export const IMMERSIVE_PROMPTS: PromptCategory[] = [
 ];
 
 export const BOOKMARK_PROMPTS = [
-  "🎯 Synthesize bookmarks and align with active research goals (Run Closed-Loop Synthesis)",
-  "🔗 Mine bookmarks and replies for external links and interesting reference materials",
-  "📋 Extract GitHub repositories and auto-assign tasks to research new projects",
-  "📢 Draft social media updates from these bookmarks directly to the Signal Queue"
+  "Which ideas come up in more than one bookmark?",
+  "Which references do these bookmarks mention, and why?",
+  "Which projects do the authors describe, and how do their goals differ?",
+  "Where do the authors disagree? Quote the relevant passages.",
 ];
 
 /** Short, reusable prompts for continuing a study conversation. */

@@ -32,7 +32,9 @@ If you're running StudyPod on your own computer, [connect a model](#connect-a-mo
 
 ## How a notebook works
 
-Study Chat uses the selected notebook sources to answer questions. A citation opens the supporting passage. Studio uses the same material to make a podcast or narrate a chapter. In the hosted app, keep the tab open during recording.
+StudyPod is open source. In Study Chat, the sources you select define what can support an answer. A citation opens the supporting passage. To try the boundary with the field note above, ask “Who bought the spectrometer?” The note names a cabinet but gives no buyer, so StudyPod should leave that question unanswered.
+
+Studio uses your notebook material to make a podcast or narrate a chapter. In the hosted app, keep the tab open during recording.
 
 ```mermaid
 flowchart LR
