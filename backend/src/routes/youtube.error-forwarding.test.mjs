@@ -4,8 +4,46 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import express from 'express';
 import { createTransportRecorder } from '../utils/youtubeTransportDiagnostics.js';
+import { normalizeTranscriptSegments } from '../services/youtubeUnderstandingService.js';
 
 const stripImports=s=>s.replace(/^import\s[\s\S]*?;\r?\n/gm,'');
+
+test('caption extraction keeps exact millisecond offsets and infers missing provider times', async () => {
+  const source = stripImports(await readFile(new URL('./youtube.js', import.meta.url), 'utf8'));
+  const { parseJson3Captions, mapLibraryCaption } = vm.runInNewContext(
+    source.replace('export default router;', '({ parseJson3Captions, mapLibraryCaption });'),
+    {
+      express,
+      process: { env: {} },
+      createTransportRecorder: options => createTransportRecorder({ ...options, env: {} }),
+      authenticateToken() {},
+      requireScope: () => (_req, _res, next) => next(),
+      decodeYouTubeCaptionEntities: text => text,
+    },
+  );
+  const captions = parseJson3Captions({
+    events: [
+      { tStartMs: 0, segs: [{ utf8: 'Valid zero offset' }] },
+      { tStartMs: 1250, segs: [{ utf8: 'Exact offset after one second' }] },
+      { segs: [{ utf8: 'Missing offset' }] },
+      { tStartMs: null, segs: [{ utf8: 'Null offset' }] },
+      { tStartMs: -1, segs: [{ utf8: 'Negative offset' }] },
+    ],
+  });
+  const normalized = normalizeTranscriptSegments(captions);
+  assert.deepEqual(Array.from(normalized, item => [item.offset, item.timingSource]), [
+    [0, 'provider'],
+    [1250, 'provider'],
+    [6000, 'inferred'],
+    [9000, 'inferred'],
+    [12000, 'inferred'],
+  ]);
+  const fallback = mapLibraryCaption({ text: 'Library caption', offset: 12.345, duration: 1.25 });
+  assert.equal(fallback.offset, 12345);
+  assert.equal(fallback.duration, 1250);
+  assert.equal(fallback.timingSource, 'provider');
+  assert.equal(mapLibraryCaption({ text: 'Library caption', offset: ' ' }).timingSource, 'inferred');
+});
 async function fixture(extractionError){
  const logger={error(){},debug(){},warn(){},info(){}};
  const errorSource=stripImports(await readFile(new URL('../middleware/errorHandler.js',import.meta.url),'utf8')).replace(/export /g,'');

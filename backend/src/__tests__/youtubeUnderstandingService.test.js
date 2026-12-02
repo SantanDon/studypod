@@ -68,6 +68,25 @@ describe('YouTube understanding service', () => {
     expect(quality.score).toBeGreaterThanOrEqual(70);
   });
 
+  it('preserves exact offsets and durations alongside inferred duplicates', () => {
+    const segments = normalizeTranscriptSegments([
+      { text: 'Opening', offset: 0, duration: 1500 },
+      { text: 'Repeated phrase', offset: null, timingSource: 'provider' },
+      { text: 'Repeated phrase', offset: 6000, duration: 2000 },
+      { text: 'Repeated phrase', offset: ' ', duration: 9000 },
+    ]);
+
+    expect(segments.map(({ offset, duration, timingSource }) => ({ offset, duration, timingSource })))
+      .toEqual([
+        { offset: 0, duration: 1500, timingSource: 'provider' },
+        { offset: 3000, duration: 3000, timingSource: 'inferred' },
+        { offset: 6000, duration: 2000, timingSource: 'provider' },
+        { offset: 9000, duration: 9000, timingSource: 'inferred' },
+      ]);
+    expect(normalizeTranscriptSegments(segments)).toEqual(segments);
+    expect(assessTranscriptQuality(segments)).toMatchObject({ timingQuality: 'mixed', seekable: false });
+  });
+
   it('parses chapter lists with bullets and separators', () => {
     expect(parseYouTubeChapters('• 0:00 - Opening\n- 1:20: Main idea\n03:05 Closing'))
       .toEqual([

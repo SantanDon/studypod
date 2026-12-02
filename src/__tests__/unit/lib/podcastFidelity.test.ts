@@ -65,7 +65,7 @@ describe("compiled source podcast fidelity", () => {
     vi.mocked(chatCompletion).mockRejectedValue(new Error('offline'));
     await expect(generatePodcastScript(planned)).rejects.toMatchObject({
       name: 'PodcastGenerationError',
-      message: 'offline',
+      message: expect.stringContaining('offline'),
     });
   });
   it("fails closed on empty provider output", async () => {

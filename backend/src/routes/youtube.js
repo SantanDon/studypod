@@ -102,12 +102,7 @@ function parseJson3Captions(jsonText) {
       event.segs.map(s => s.utf8 || '').join('').replace(/\n/g, ' ')
     ).trim();
     if (text.length > 0) {
-      result.push({
-        text,
-        offset: event.tStartMs || 0,
-        duration: event.dDurationMs || 3000,
-        timingSource: 'provider',
-      });
+      result.push(mapCaptionTiming(text, event.tStartMs, event.dDurationMs));
     }
   }
   return result;
@@ -115,17 +110,34 @@ function parseJson3Captions(jsonText) {
 
 // ─── Route ───────────────────────────────────────────────────────────────────
 
+function mapCaptionTiming(text, rawOffset, duration) {
+  const offset = typeof rawOffset === 'number' ||
+    (typeof rawOffset === 'string' && rawOffset.trim() !== '')
+    ? Number(rawOffset)
+    : Number.NaN;
+  const hasOffset = Number.isFinite(offset) && offset >= 0;
+  return {
+    text,
+    offset: hasOffset ? offset : undefined,
+    duration,
+    timingSource: hasOffset ? 'provider' : 'inferred',
+  };
+}
+
+function mapLibraryCaption(item) {
+  const caption = mapCaptionTiming(item.text, item.offset, item.duration);
+  // The library returns seconds. Extraction and citation metadata use milliseconds.
+  if (caption.offset !== undefined) caption.offset *= 1000;
+  if (caption.duration != null) caption.duration *= 1000;
+  return caption;
+}
+
 async function fetchTranscriptLibrary(videoId) {
   try {
     const { YoutubeTranscript } = await import('@danielxceron/youtube-transcript');
     const items = await YoutubeTranscript.fetchTranscript(videoId);
     if (items && items.length > 0) {
-      return items.map(item => ({
-        text: item.text,
-        offset: item.offset || 0,
-        duration: item.duration || 3000,
-        timingSource: Number.isFinite(Number(item.offset)) ? 'provider' : 'inferred',
-      }));
+      return items.map(mapLibraryCaption);
     }
   } catch (e) {
     logger.warn(`[YouTube] Library fallback failed: ${e.message}`);

@@ -110,14 +110,16 @@ export function normalizeTranscriptSegments(items = [], { defaultTimingSource = 
     .map((item, index) => {
       const offset = Number(item?.offset);
       const duration = Number(item?.duration);
-      const hasProviderOffset = Number.isFinite(offset) && offset >= 0;
+      const hasOffsetValue = typeof item?.offset === 'number'
+        || (typeof item?.offset === 'string' && item.offset.trim() !== '');
+      const hasProviderOffset = hasOffsetValue && Number.isFinite(offset) && offset >= 0;
       const hasProviderDuration = Number.isFinite(duration) && duration > 0;
       return {
         text: cleanTranscriptText(item?.text),
         offset: hasProviderOffset ? offset : index * 3000,
         duration: hasProviderDuration ? duration : 3000,
         lang: item?.lang || null,
-        timingSource: item?.timingSource || (hasProviderOffset ? defaultTimingSource : 'inferred'),
+        timingSource: hasProviderOffset ? item?.timingSource || defaultTimingSource : 'inferred',
       };
     })
     .filter((item) => item.text)
@@ -128,9 +130,9 @@ export function normalizeTranscriptSegments(items = [], { defaultTimingSource = 
     const previous = deduped.at(-1);
     const currentText = normalizedComparisonText(item.text);
     const previousText = normalizedComparisonText(previous?.text);
-    if (previous && currentText && currentText === previousText && Math.abs(item.offset - previous.offset) < 15_000) {
+    if (previous && currentText && currentText === previousText
+      && previous.timingSource === item.timingSource && item.offset - previous.offset < 15_000) {
       previous.duration = Math.max(previous.duration, (item.offset + item.duration) - previous.offset);
-      if (previous.timingSource !== 'provider') previous.timingSource = item.timingSource;
       continue;
     }
     deduped.push(item);
