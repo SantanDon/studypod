@@ -361,7 +361,7 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ file: File; name: string; pages: string[]; words: string[][]; edited?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ file: File; name: string; pages: string[]; words: string[][]; prepareSample?: boolean; edited?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
   const wordAnnouncement = useRef<HTMLSpanElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
@@ -744,7 +744,9 @@ export default function AudiobookView({
     await importBook(file);
   };
 
-  const importBook = async (file: File) => {
+  const pendingSample = useRef<{ id: string; voice: string; style: string } | null>(null);
+  const canPrepareSample = audiobookRuntimeAvailable && effectiveProvider === "kokoro" && !isGenerating;
+  const importBook = async (file: File, prepareSample = false) => {
     if (scanController.current) return;
     const controller = new AbortController();
     scanController.current = controller;
@@ -787,7 +789,7 @@ export default function AudiobookView({
         formatDisplayTitle(file.name, "Imported book"),
       );
 
-      await addSourceAsync({
+      const added = await addSourceAsync({
         notebookId,
         title,
         type: "ebook",
@@ -806,6 +808,10 @@ export default function AudiobookView({
         },
       });
 
+      if (prepareSample && canPrepareSample && !controller.signal.aborted) {
+        pendingSample.current = { id: added.id, voice: selectedVoice, style: selectedStyle };
+        setCurrentBookId(added.id);
+      }
       setScanDraft(null);
       updateNotebookTitleIfNeeded(title);
       toast.success(
@@ -986,6 +992,20 @@ export default function AudiobookView({
       }
     }
   };
+
+  // Consume the explicit import request once the saved source and its controls are mounted.
+  useEffect(() => {
+    const pending = pendingSample.current;
+    if (!pending || isUploadingBook) return;
+    if (!canPrepareSample || selectedVoice !== pending.voice || selectedStyle !== pending.style ||
+        currentBookId !== pending.id) {
+      pendingSample.current = null;
+      return;
+    }
+    if (selectedBook?.id !== pending.id) return;
+    pendingSample.current = null;
+    if (selectedPreviewChapter) void generateChapterPreview(selectedBook, selectedPreviewChapter);
+  });
 
   const generateFullBook = useCallback(async (book: AudiobookSource, requestedChapterIds?: string[]): Promise<boolean> => {
     const metadata = parseMetadata(book.metadata);
@@ -1407,6 +1427,13 @@ export default function AudiobookView({
                     : scanDraft.flagged;
                   setScanDraft({ ...scanDraft, pages, flagged, edited: true });
                 }} />
+              {canPrepareSample && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" disabled={isUploadingBook} checked={!!scanDraft.prepareSample}
+                    onChange={event => setScanDraft({ ...scanDraft, prepareSample: event.target.checked })} />
+                  Prepare a voice sample when I add this book (Kokoro)
+                </label>
+              )}
               <DialogFooter className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap sm:space-x-0">
                 <Button variant="ghost" disabled={isUploadingBook || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => {
@@ -1415,7 +1442,7 @@ export default function AudiobookView({
                   }}>Save text locally</Button>
                 <Button variant="outline" disabled={isUploadingBook} onClick={closeScanReview}>Cancel</Button>
                 <Button className="col-span-2" disabled={isUploadingBook || scanDraft.flagged.length > 0 || !scanDraft.pages.some(text => text.trim())}
-                  onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
+                  onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }), !!scanDraft.prepareSample)}>
                   {isUploadingBook ? "Adding…"
                     : !scanDraft.pages.some(text => text.trim()) ? "Enter text to add book"
                     : !scanDraft.flagged.length ? "Add reviewed book"
