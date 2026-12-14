@@ -2029,7 +2029,7 @@ export default function AudiobookView({
                       <div>
                         <p className="text-sm font-semibold">Sections</p>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Preview or create audio for a section.
+                          Check sections to combine them into one track.
                         </p>
                       </div>
                       <ChevronDown className="h-4 w-4 text-muted-foreground transition group-open:rotate-180" />
@@ -2109,36 +2109,36 @@ export default function AudiobookView({
                           </Button>
                         </div>
                       ))}
-                      <div className="mt-2 border-t border-border px-2 pt-3">
-                        <p className="mb-2 text-[11px] text-muted-foreground">
-                          Choose sections to make one shorter audio track. Your existing audio stays saved.
-                        </p>
-                        <Button
-                          type="button"
-                          className="w-full"
-                          variant="outline"
-                          disabled={
-                            selectedSections.length === 0 ||
-                            !audiobookRuntimeAvailable ||
-                            isGenerating ||
-                            selectedBookJob?.status === "processing" ||
-                            Boolean(savedRender.manifest?.activeJobId)
+                    </div>
+                    <div className="border-t border-border p-3">
+                      <p className="mb-2 text-[11px] text-muted-foreground">
+                        Your existing audio stays saved.
+                      </p>
+                      <Button
+                        type="button"
+                        className="w-full"
+                        variant="outline"
+                        disabled={
+                          selectedSections.length === 0 ||
+                          !audiobookRuntimeAvailable ||
+                          isGenerating ||
+                          selectedBookJob?.status === "processing" ||
+                          Boolean(savedRender.manifest?.activeJobId)
+                        }
+                        onClick={() => {
+                          const titles = selectedSections.map((chapter, index) =>
+                            formatChapterTitle(chapter.title, selectedBookMetadata.chapters?.indexOf(chapter) ?? index),
+                          );
+                          if (window.confirm(
+                            `Create audio for ${titles.length} selected section${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
+                          )) {
+                            void generateFullBook(selectedBook, selectedSections.map((chapter) => chapter.id));
                           }
-                          onClick={() => {
-                            const titles = selectedSections.map((chapter, index) =>
-                              formatChapterTitle(chapter.title, selectedBookMetadata.chapters?.indexOf(chapter) ?? index),
-                            );
-                            if (window.confirm(
-                              `Create audio for ${titles.length} selected section${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
-                            )) {
-                              void generateFullBook(selectedBook, selectedSections.map((chapter) => chapter.id));
-                            }
-                          }}
-                        >
-                          <Headphones className="h-3.5 w-3.5" />
-                          Create selected sections ({selectedSections.length})
-                        </Button>
-                      </div>
+                        }}
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        Create selected sections ({selectedSections.length})
+                      </Button>
                     </div>
                   </details>
                 )}
