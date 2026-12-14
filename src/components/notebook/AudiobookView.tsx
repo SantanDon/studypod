@@ -2038,7 +2038,7 @@ export default function AudiobookView({
                       {selectedBookMetadata.chapters.map((chapter, index) => (
                         <div
                           key={chapter.id}
-                          className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-muted focus-within:bg-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
+                          className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg max-sm:grid-cols-[auto_auto_1fr_1fr] px-2 py-2 hover:bg-muted focus-within:bg-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
                         >
                           <input
                             type="checkbox"
@@ -2061,7 +2061,7 @@ export default function AudiobookView({
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-medium text-muted-foreground">
                             {index + 1}
                           </span>
-                          <span className="min-w-0 flex-1 break-words text-xs font-medium text-foreground">
+                          <span className="min-w-0 max-sm:col-span-2 break-words text-xs font-medium text-foreground">
                             {formatChapterTitle(chapter.title, index)}
                             {chapter.wordCount != null && chapter.wordCount > 0 && (
                               <span className="block font-normal text-muted-foreground">
@@ -2073,7 +2073,7 @@ export default function AudiobookView({
                             type="button"
                             size="sm"
                             variant="ghost"
-                            className="px-2 text-xs"
+                            className="max-sm:col-start-3 px-2 text-xs"
                             aria-label={`Preview section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
@@ -2112,6 +2112,14 @@ export default function AudiobookView({
                     </div>
                     <div className="border-t border-border p-3">
                       <p className="mb-2 text-[11px] text-muted-foreground">
+                        {selectedSections.length > 0 && (
+                          <span className="mb-1 block max-h-16 overflow-y-auto text-xs font-medium text-foreground">
+                            Selected {selectedSections.length === 1 ? "section" : "sections"}{" "}
+                            {selectedBookMetadata.chapters?.flatMap((chapter, index) =>
+                              chapter.narratable !== false && selectedChapterIds.includes(chapter.id) ? [index + 1] : [],
+                            ).join(", ")}
+                          </span>
+                        )}
                         Your existing audio stays saved.
                       </p>
                       <Button
