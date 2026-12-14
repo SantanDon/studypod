@@ -1202,8 +1202,9 @@ export function splitTextIntoChapters(text, fallbackTitle = "Book") {
     if (!sectionText) return;
     const title = currentTitle || `Section ${sections.length + 1}`;
     sections.push({
+      // Preserve existing IDs for saved selections while showing one book-wide number.
       id: allocateSectionId(usedIds, title, sections.length),
-      title,
+      title: headingTitle && syntheticPart > 1 ? headingTitle + " — continued" : title,
       text: sectionText,
       order: sections.length + 1,
       sectionKind: textSectionKind(title),

@@ -6,8 +6,9 @@ it("keeps long audiobook sections under their printed heading and restarts numbe
   const text = ["PART ONE", body, "First ending.", "PART TWO", body, "Second ending."].join("\n");
   const chapters = splitTextIntoChapters(text, "Printer imprint");
   expect(chapters.map(c => c.title)).toEqual([
-    "PART ONE", "PART ONE — Section 2", "PART TWO", "PART TWO — Section 2",
+    "PART ONE", "PART ONE — continued", "PART TWO", "PART TWO — continued",
   ]);
+  expect(chapters[1].id).toBe("part-one-section-2");
   expect(chapters.map(c => c.text)).toEqual([body, "First ending.", body, "Second ending."]);
 });
 

@@ -1237,7 +1237,7 @@ export default function AudiobookChapterPlayer({
                     selected
                       ? "bg-primary/10 text-primary"
                       : "hover:bg-muted disabled:hover:bg-transparent"
-                  } disabled:cursor-not-allowed disabled:opacity-55`}
+                  } disabled:cursor-not-allowed disabled:text-muted-foreground`}
                   style={{
                     paddingLeft: `${12 + Math.max(0, chapter.level - 1) * 14}px`,
                   }}
@@ -1256,10 +1256,10 @@ export default function AudiobookChapterPlayer({
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-medium">
+                    <span className="block break-words text-sm font-medium">
                       {chapterLabels.get(chapter.id)}
                     </span>
-                    <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                    <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">
                       {chapter.audioUrl
                         ? chapter.durationSeconds > 0
                           ? formatTime(chapter.durationSeconds)
