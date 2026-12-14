@@ -1,5 +1,6 @@
 import { prepareSourceNarration, sourceMetadata } from '@/lib/audio/sourceNarration';
 import { hasNarrationManifest, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -356,6 +357,10 @@ export default function AudiobookView({
     useState<AudiobookRuntimeCapabilities | null>(null);
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
+  const [scanProgress, setScanProgress] = useState("");
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; flagged: number[]; index: number } | null>(null);
+  const scanController = useRef<AbortController | null>(null);
+  useEffect(() => () => scanController.current?.abort(), []);
   const [isUploadingBook, setIsUploadingBook] = useState(false);
   const [isWarmingExpressive, setIsWarmingExpressive] = useState(false);
   const [playbackMediaId, setPlaybackMediaId] = useState<string | null>(null);
@@ -701,6 +706,13 @@ export default function AudiobookView({
     const file = event.target.files?.[0];
     if (!file) return;
 
+    event.target.value = "";
+    await importBook(file);
+  };
+
+  const importBook = async (file: File) => {
+    const controller = new AbortController();
+    scanController.current = controller;
     setIsUploadingBook(true);
     try {
       const formData = new FormData();
@@ -709,8 +721,29 @@ export default function AudiobookView({
         method: "POST",
         headers: authHeaders(),
         body: formData,
+        signal: controller.signal,
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const message = await response.text();
+        if (response.status === 400 && /\.pdf$/i.test(file.name)) {
+          const pages: string[] = [];
+          const flagged: number[] = [];
+          const { enhancedPDFExtraction } = await import("@/lib/extraction/pdfExtractor");
+          const result = await enhancedPDFExtraction(file, {
+            signal: controller.signal,
+            onPage: (text, review) => {
+              if (review) flagged.push(pages.length);
+              pages.push(text);
+            },
+            onScan: (page, total) => setScanProgress(`Scanning page ${page} of ${total}`),
+          });
+          if (controller.signal.aborted) return;
+          if (!result.success) throw new Error(result.error || "Could not read this scan.");
+          setScanDraft({ name: file.name.replace(/\.pdf$/i, ".txt"), pages, flagged, index: flagged[0] ?? 0 });
+          return;
+        }
+        throw new Error(message);
+      }
       const data = await response.json();
       const title = formatDisplayTitle(
         data.title,
@@ -736,16 +769,18 @@ export default function AudiobookView({
         },
       });
 
+      setScanDraft(null);
       updateNotebookTitleIfNeeded(title);
       toast.success(
         `Added ${title} with ${data.chapters?.length || 0} sections`,
       );
     } catch (error) {
-      console.error("Book upload failed", error);
+      if (controller.signal.aborted) return;
       toast.error(error instanceof Error ? error.message : "Book upload failed");
     } finally {
+      scanController.current = null;
+      setScanProgress("");
       setIsUploadingBook(false);
-      event.target.value = "";
     }
   };
 
@@ -1219,6 +1254,55 @@ export default function AudiobookView({
       className="flex h-full min-h-0 flex-col bg-background text-foreground"
       data-testid="audiobook-workspace"
     >
+      {scanProgress && (
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-2 text-sm">
+          <span role="status">{scanProgress}</span>
+          <Button variant="ghost" size="sm" onClick={() => scanController.current?.abort()}>Cancel scan</Button>
+        </div>
+      )}
+      <Dialog open={!!scanDraft} onOpenChange={open => { if (!open && !isUploadingBook) setScanDraft(null); }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Review scanned text</DialogTitle>
+            <DialogDescription>
+              Check names and headings. The English scanner can misread faded print. Adding the book sends the edited text to your StudyPod server.
+            </DialogDescription>
+          </DialogHeader>
+          {scanDraft && (
+            <>
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <select aria-label="Scanned page" className="rounded-md border bg-background p-2"
+                  value={scanDraft.index}
+                  onChange={e => setScanDraft({ ...scanDraft, index: Number(e.target.value) })}>
+                  {scanDraft.pages.map((text, i) => (
+                    <option key={i} value={i}>Page {i + 1}{!text.trim() ? " · Blank" : scanDraft.flagged.includes(i) ? " · Check text" : ""}</option>
+                  ))}
+                </select>
+                {scanDraft.flagged.length > 0 && (
+                  <Button variant="outline" size="sm" onClick={() => setScanDraft({
+                    ...scanDraft, index: scanDraft.flagged.find(i => i > scanDraft.index) ?? scanDraft.flagged[0],
+                  })}>Next flagged page ({scanDraft.flagged.length})</Button>
+                )}
+              </div>
+              <textarea key={scanDraft.index} aria-label="Scanned book text" placeholder="No text detected. Type missing text here or leave blank to skip."
+                className="h-[38vh] w-full rounded-md border bg-background p-3 leading-relaxed"
+                disabled={isUploadingBook} value={scanDraft.pages[scanDraft.index]}
+                onChange={e => {
+                  const pages = scanDraft.pages.slice();
+                  pages[scanDraft.index] = e.target.value;
+                  setScanDraft({ ...scanDraft, pages });
+                }} />
+              <DialogFooter>
+                <Button variant="outline" disabled={isUploadingBook} onClick={() => setScanDraft(null)}>Cancel</Button>
+                <Button disabled={isUploadingBook || !scanDraft.pages.some(text => text.trim())}
+                  onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
+                  {isUploadingBook ? "Adding…" : "Add reviewed book"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
       <div className="flex h-[65px] shrink-0 items-center justify-between border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-3">
           {onClose && (

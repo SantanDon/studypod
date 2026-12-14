@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { readdirSync, readFileSync } from "node:fs";
 import net from "net";
 import { Agent } from "node:http";
 
@@ -59,7 +60,16 @@ export default defineConfig(async ({ mode }) => {
   const backendTarget = `http://127.0.0.1:${backendPort}`;
 
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      name: "pdf-character-maps",
+      apply: "build",
+      generateBundle() {
+        const dir = path.resolve("node_modules/pdfjs-dist/cmaps");
+        for (const name of readdirSync(dir).filter(name => name.endsWith(".bcmap"))) {
+          this.emitFile({ type: "asset", fileName: "assets/cmaps/" + name, source: readFileSync(path.join(dir, name)) });
+        }
+      },
+    }],
     esbuild: {
       pure: mode === "production" ? ["console.log", "console.debug"] : [],
     },
@@ -113,6 +123,14 @@ export default defineConfig(async ({ mode }) => {
     },
     build: {
       sourcemap: false,
+      rollupOptions: {
+        output: {
+          // The OCR worker resolves its language by literal filename.
+          assetFileNames: asset => asset.names.includes("eng.traineddata.gz")
+            ? "assets/ocr-[hash]/eng.traineddata.gz"
+            : "assets/[name]-[hash][extname]",
+        },
+      },
     },
   };
 });

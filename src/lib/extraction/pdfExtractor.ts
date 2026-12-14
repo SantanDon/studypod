@@ -1,10 +1,3 @@
-/**
- * Enhanced PDF Processing Utilities
- *
- * Comprehensive solution to address persistent PDF extraction issues
- * in the insights-lm application.
- */
-
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { TextItem, TextMarkedContent } from "pdfjs-dist/types/src/display/api";
@@ -18,6 +11,9 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export interface PDFExtractionOptions {
   maxPages?: number;
+  signal?: AbortSignal;
+  onScan?: (page: number, total: number) => void;
+  onPage?: (text: string, needsReview: boolean) => void;
   useWorker?: boolean;
   disableRange?: boolean;
   disableStream?: boolean;
@@ -39,335 +35,99 @@ export interface PDFExtractionResult {
   error?: string;
 }
 
-/**
- * Enhanced PDF extraction with multiple fallback strategies
- */
+function pageText(items: Array<TextItem | TextMarkedContent>): string {
+  const lines: string[] = [];
+  let words: string[] = [];
+  for (const item of items.filter(isTextItem)) {
+    if (item.str.trim()) words.push(item.str.trim());
+    if (item.hasEOL) {
+      lines.push(words.join(" "));
+      words = [];
+    }
+  }
+  if (words.length) lines.push(words.join(" "));
+  return lines.join("\n");
+}
+
 export async function extractPDFWithFallbacks(
   file: File,
   options: PDFExtractionOptions = {}
 ): Promise<PDFExtractionResult> {
-  const {
-    maxPages = 50,
-    verbosity = 0
-  } = options;
 
-  const arrayBuffer = await file.arrayBuffer();
-
-  // Strategy 1: Try with worker
-  let result;
+  const { maxPages = 1000, verbosity = 0 } = options;
+  let scanner: Awaited<ReturnType<typeof import("./bookScanner").openBookScanner>> | undefined;
   try {
-    result = await tryExtractWithWorker(arrayBuffer, maxPages, verbosity);
-    if (result.success && result.content.trim().length > 0) {
-      return result;
-    }
-  } catch (error) {
-    console.warn("Worker-based extraction failed, proceeding to alternatives:", error);
-  }
-
-  // Strategy 2: Retry with a simpler document-loading configuration
-  try {
-    result = await tryExtractWithoutWorker(arrayBuffer, maxPages, verbosity);
-    if (result.success && result.content.trim().length > 0) {
-      return result;
-    }
-  } catch (error) {
-    console.warn("Non-worker extraction failed, proceeding to alternatives:", error);
-  }
-
-  // Strategy 3: Try with different parameters
-  try {
-    result = await tryExtractWithAlternativeParams(arrayBuffer, maxPages, verbosity);
-    if (result.success && result.content.trim().length > 0) {
-      return result;
-    }
-  } catch (error) {
-    console.warn("Alternative parameters extraction failed, proceeding to alternatives:", error);
-  }
-
-  // Strategy 4: Try with different rendering approach
-  try {
-    result = await tryExtractWithPageRendering(arrayBuffer, maxPages, verbosity);
-  } catch (error) {
-    console.warn("Page rendering extraction failed:", error);
-    result = createEmptyResult("all-methods-failed", maxPages, error);
-  }
-
-  return result;
-}
-
-/**
- * Strategy 1: Try extraction with worker
- */
-async function tryExtractWithWorker(
-  arrayBuffer: ArrayBuffer,
-  maxPages: number,
-  verbosity: number
-): Promise<PDFExtractionResult> {
-  // Try to set up worker specifically for this extraction
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-  } catch (workerSetupError) {
-    console.warn("Could not set up worker for this extraction:", workerSetupError);
-  }
-
-  try {
-    const loadingTask = pdfjsLib.getDocument({
-      data: arrayBuffer,
-      cMapUrl: "https://unpkg.com/pdfjs-dist@5.4.394/cmaps/",
-      cMapPacked: true,
-      verbosity,
-    });
-
-    const pdf = await loadingTask.promise;
-
-    const totalPages = Math.min(pdf.numPages, maxPages);
-    const contentParts: string[] = [];
-    let extractedPages = 0;
-
-    for (let i = 1; i <= totalPages; i++) {
+    // Retry opening only. A failed scan must never rerun hundreds of pages.
+    const open = async (retry = false) => {
+      const task = pdfjsLib.getDocument({
+        cMapUrl: new URL(import.meta.env.DEV ? "/node_modules/pdfjs-dist/cmaps/" : "/assets/cmaps/", location.href).href,
+        cMapPacked: true,
+        data: await file.arrayBuffer(), verbosity,
+        disableRange: retry || options.disableRange,
+        disableStream: retry || options.disableStream,
+      });
       try {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-
-        if (textContent && textContent.items && textContent.items.length > 0) {
-          const pageText = textContent.items
-            .filter(isTextItem)
-            .map((item) => item.str)
-            .join(" ")
-            .trim();
-
-          if (pageText) {
-            contentParts.push(pageText);
-            extractedPages++;
-          }
-        }
-      } catch (pageError) {
-        console.warn(`Page ${i} extraction failed with worker:`, pageError);
-        continue;
+        return { task, pdf: await task.promise, retry };
+      } catch (error) {
+        await task.destroy();
+        throw error;
       }
-    }
-
-    const content = contentParts.join("\n\n");
-
-    return {
-      content,
-      chunks: chunkText(content, 1000),
-      metadata: {
-        extractionMethod: "pdfjs-worker",
-        totalPages: pdf.numPages,
-        extractedPages,
-        wordCount: content.split(/\s+/).filter(w => w.length > 0).length,
-        charCount: content.length,
-        hasText: content.trim().length > 0
-      },
-      success: true
     };
-  } catch (error) {
-    console.warn("PDF extraction with worker failed:", error);
-    return createEmptyResult("pdfjs-worker", maxPages, error);
-  }
-}
-
-/**
- * Strategy 2: Retry with a simpler document-loading configuration
- */
-async function tryExtractWithoutWorker(
-  arrayBuffer: ArrayBuffer,
-  maxPages: number,
-  verbosity: number
-): Promise<PDFExtractionResult> {
-  try {
-    const loadingTask = pdfjsLib.getDocument({
-      data: arrayBuffer,
-      cMapUrl: "https://unpkg.com/pdfjs-dist@5.4.394/cmaps/",
-      cMapPacked: true,
-      verbosity,
-    });
-
-    const pdf = await loadingTask.promise;
-
-    const totalPages = Math.min(pdf.numPages, maxPages);
-    const contentParts: string[] = [];
-    let extractedPages = 0;
-
-    for (let i = 1; i <= totalPages; i++) {
-      try {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-
-        if (textContent && textContent.items && textContent.items.length > 0) {
-          const pageText = textContent.items
-            .filter(isTextItem)
-            .map((item) => item.str)
-            .join(" ")
-            .trim();
-
-          if (pageText) {
-            contentParts.push(pageText);
-            extractedPages++;
-          }
-        }
-      } catch (pageError) {
-        console.warn(`Page ${i} extraction failed with basic parameters:`, pageError);
-        continue;
+    const { task, pdf, retry } = await open().catch(() => open(true));
+    try {
+      if (options.maxPages === undefined && pdf.numPages > maxPages) {
+        throw new Error("Split PDFs longer than 1,000 pages into smaller volumes.");
       }
-    }
-
-    const content = contentParts.join("\n\n");
-
-    return {
-      content,
-      chunks: chunkText(content, 1000),
-      metadata: {
-        extractionMethod: "pdfjs-no-worker",
-        totalPages: pdf.numPages,
-        extractedPages,
-        wordCount: content.split(/\s+/).filter(w => w.length > 0).length,
-        charCount: content.length,
-        hasText: content.trim().length > 0
-      },
-      success: true
-    };
-  } catch (error) {
-    console.warn("PDF extraction with basic parameters failed:", error);
-    return createEmptyResult("pdfjs-no-worker", maxPages, error);
-  }
-}
-
-/**
- * Strategy 3: Try extraction with alternative parameters
- */
-async function tryExtractWithAlternativeParams(
-  arrayBuffer: ArrayBuffer,
-  maxPages: number,
-  verbosity: number
-): Promise<PDFExtractionResult> {
-  try {
-    const loadingTask = pdfjsLib.getDocument({
-      data: arrayBuffer,
-      cMapUrl: "https://unpkg.com/pdfjs-dist@5.4.394/cmaps/",
-      cMapPacked: true,
-      verbosity,
-      disableRange: true,
-      disableStream: true
-    });
-
-    const pdf = await loadingTask.promise;
-
-    const totalPages = Math.min(pdf.numPages, maxPages);
-    const contentParts: string[] = [];
-    let extractedPages = 0;
-
-    for (let i = 1; i <= totalPages; i++) {
-      try {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-
-        if (textContent && textContent.items && textContent.items.length > 0) {
-          const pageText = textContent.items
-            .filter(isTextItem)
-            .map((item) => item.str)
-            .join(" ")
-            .trim();
-
-          if (pageText) {
-            contentParts.push(pageText);
-            extractedPages++;
+      const pages: string[] = [];
+      const count = Math.min(pdf.numPages, maxPages);
+      for (let number = 1; number <= count; number++) {
+        options.signal?.throwIfAborted();
+        const page = await pdf.getPage(number);
+        try {
+          let text = pageText((await page.getTextContent()).items);
+          let confidence = 100;
+          options.onScan?.(number, count);
+          if (!text.trim()) {
+            const { openBookScanner } = await import("./bookScanner");
+            // Retry only the failed page. Never silently omit a page from a book.
+            for (let attempt = 0; attempt < 2; attempt++) {
+              options.signal?.throwIfAborted();
+              scanner ??= await openBookScanner();
+              try {
+                text = await scanner.read(page, score => { confidence = score; }, options.signal);
+                break;
+              } catch {
+                options.signal?.throwIfAborted();
+                if (attempt) throw new Error(`Could not scan page ${number}. Check the PDF and try again.`);
+                await scanner.close();
+                scanner = undefined;
+              }
+            }
+            options.signal?.throwIfAborted();
           }
+          options.onPage?.(text, !text.trim() || !(confidence >= 85));
+          if (text.trim()) pages.push(text);
+        } finally {
+          page.cleanup?.();
         }
-      } catch (pageError) {
-        console.warn(`Page ${i} extraction failed with alt params:`, pageError);
-        continue;
       }
+      const content = pages.join("\n\n");
+      if (!content) throw new Error("No readable text found in this PDF.");
+      return {
+        content, chunks: chunkText(content),
+        metadata: {
+          extractionMethod: scanner ? "pdfjs-local-ocr" : retry ? "pdfjs-retry" : "pdfjs-worker",
+          totalPages: pdf.numPages, extractedPages: pages.length,
+          wordCount: content.split(/\s+/).filter(Boolean).length,
+          charCount: content.length, hasText: true,
+        },
+        success: true,
+      };
+    } finally {
+      try { await scanner?.close(); } finally { await task.destroy(); }
     }
-
-    const content = contentParts.join("\n\n");
-
-    return {
-      content,
-      chunks: chunkText(content, 1000),
-      metadata: {
-        extractionMethod: "pdfjs-alt-params",
-        totalPages: pdf.numPages,
-        extractedPages,
-        wordCount: content.split(/\s+/).filter(w => w.length > 0).length,
-        charCount: content.length,
-        hasText: content.trim().length > 0
-      },
-      success: true
-    };
   } catch (error) {
-    console.warn("PDF extraction with alternative params failed:", error);
-    return createEmptyResult("pdfjs-alt-params", maxPages, error);
-  }
-}
-
-/**
- * Strategy 4: Try extraction with page rendering as fallback
- */
-async function tryExtractWithPageRendering(
-  arrayBuffer: ArrayBuffer,
-  maxPages: number,
-  verbosity: number
-): Promise<PDFExtractionResult> {
-  // This is a last resort and might not work well for text-heavy PDFs
-  // but can help with some image-heavy PDFs
-  try {
-    const loadingTask = pdfjsLib.getDocument({
-      data: arrayBuffer,
-      cMapUrl: "https://unpkg.com/pdfjs-dist@5.4.394/cmaps/",
-      cMapPacked: true,
-      verbosity,
-    });
-
-    const pdf = await loadingTask.promise;
-
-    const totalPages = Math.min(pdf.numPages, maxPages);
-    const contentParts: string[] = [];
-    let extractedPages = 0;
-
-    for (let i = 1; i <= totalPages; i++) {
-      try {
-        const page = await pdf.getPage(i);
-        // Try to extract text content one more time with different approach
-        const textContent = await page.getTextContent();
-
-        if (textContent && textContent.items && textContent.items.length > 0) {
-          const pageText = textContent.items
-            .filter(isTextItem)
-            .map((item) => item.str)
-            .join(" ")
-            .trim();
-
-          if (pageText) {
-            contentParts.push(pageText);
-            extractedPages++;
-          }
-        }
-      } catch (pageError) {
-        console.warn(`Page ${i} extraction failed with page rendering:`, pageError);
-        continue;
-      }
-    }
-
-    const content = contentParts.join("\n\n");
-
-    return {
-      content,
-      chunks: chunkText(content, 1000),
-      metadata: {
-        extractionMethod: "pdfjs-page-rendering",
-        totalPages: pdf.numPages,
-        extractedPages,
-        wordCount: content.split(/\s+/).filter(w => w.length > 0).length,
-        charCount: content.length,
-        hasText: content.trim().length > 0
-      },
-      success: extractedPages > 0 // Only succeed if we extracted at least one page
-    };
-  } catch (error) {
-    console.warn("PDF extraction with page rendering failed:", error);
-    return createEmptyResult("pdfjs-page-rendering", maxPages, error);
+    return createEmptyResult("pdfjs", error);
   }
 }
 
@@ -376,7 +136,6 @@ async function tryExtractWithPageRendering(
  */
 function createEmptyResult(
   method: string,
-  _maxPages: number,
   error: unknown
 ): PDFExtractionResult {
   return {
@@ -427,24 +186,11 @@ function chunkText(text: string, maxChunkSize: number = 1000): string[] {
 /**
  * Enhanced PDF extraction with improved error handling and fallbacks
  */
-export async function enhancedPDFExtraction(file: File): Promise<PDFExtractionResult> {
-  console.log(`Starting enhanced PDF extraction for: ${file.name}`);
-
-  const result = await extractPDFWithFallbacks(file);
-
-  if (result.success) {
-    console.log(
-      `Enhanced PDF extraction successful: ${result.metadata.extractedPages}/${result.metadata.totalPages} pages, ${result.metadata.charCount} chars`,
-    );
-  } else {
-    console.warn("Enhanced PDF extraction failed:", result.error);
-  }
-
-  return result;
+export async function enhancedPDFExtraction(file: File, options?: PDFExtractionOptions): Promise<PDFExtractionResult> {
+  return extractPDFWithFallbacks(file, options);
 }
 
 export default {
   extractPDFWithFallbacks,
   enhancedPDFExtraction
 };
-
