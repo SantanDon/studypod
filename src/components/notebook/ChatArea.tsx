@@ -567,7 +567,23 @@ const ChatArea = ({
                 </div>
               </div>
               
-              <div className="flex items-center gap-4">
+              <div className="hidden min-w-0 flex-wrap items-center gap-2 sm:flex">
+                {shouldShowRefreshButton && <Button variant="ghost" size="sm" onClick={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled} className="hidden sm:flex items-center space-x-2">
+                    <RefreshCw className={`h-4 w-4 ${isDeletingChatHistory ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>{isDeletingChatHistory ? 'Clearing...' : 'Clear Chat'}</span>
+                  </Button>}
+                {(notebook?.joinCode || notebook?.join_code) && (
+                  <Button variant="outline" size="sm" onClick={handleShareNotebook} className="hidden sm:flex items-center space-x-2 border-gray-300 hover:bg-muted text-foreground">
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Share</span>
+                  </Button>
+                )}
+               <Button variant="outline" size="sm" onClick={() => setShowResearchDialog(true)} className="hidden sm:flex items-center space-x-2">
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                  <span>Research Further</span>
+                </Button>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:w-full">
                <div className="hidden md:block">
                   <ChatEvidenceScope
                     value={chatScope}
@@ -600,21 +616,6 @@ const ChatArea = ({
                     <span className="hidden sm:inline">Conversational</span>
                   </button>
                 </div>
-
-                {shouldShowRefreshButton && <Button variant="ghost" size="sm" onClick={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled} className="hidden sm:flex items-center space-x-2">
-                    <RefreshCw className={`h-4 w-4 ${isDeletingChatHistory ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    <span>{isDeletingChatHistory ? 'Clearing...' : 'Clear Chat'}</span>
-                  </Button>}
-                {(notebook?.joinCode || notebook?.join_code) && (
-                  <Button variant="outline" size="sm" onClick={handleShareNotebook} className="hidden sm:flex items-center space-x-2 border-gray-300 hover:bg-muted text-foreground">
-                    <Share2 className="h-4 w-4" aria-hidden="true" />
-                    <span>Share</span>
-                  </Button>
-                )}
-               <Button variant="outline" size="sm" onClick={() => setShowResearchDialog(true)} className="hidden sm:flex items-center space-x-2">
-                  <Search className="h-4 w-4" aria-hidden="true" />
-                  <span>Research Further</span>
-                </Button>
               </div>
               </div>
               <details className="mt-2 sm:hidden">

@@ -254,6 +254,7 @@ const formatListeningTime = (minutes?: number) => {
 
 const formatActualDuration = (seconds?: number) => {
   if (!seconds || seconds < 1) return "Duration unavailable";
+  if (seconds < 59.5) return Math.round(seconds) + " sec";
   const minutes = Math.round(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
@@ -1862,7 +1863,9 @@ export default function AudiobookView({
                         </div>
                       </div>
                       <p className="rounded-lg bg-primary/5 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
-                        This file includes only the playable chapters shown above. Continue below from your saved place or open a bookmark.
+                        {selectedBookMetadata.chapters?.length && selectedBookMetadata.chapters.length > (selectedBookJob.availableChapterCount || 0)
+                          ? "This file includes " + (selectedBookJob.availableChapterCount || 0) + " of the book's " + selectedBookMetadata.chapters.length + " sections."
+                          : "This file includes all playable sections."}
                       </p>
                       <Button
                         className="w-full"
