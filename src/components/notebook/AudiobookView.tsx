@@ -1311,8 +1311,26 @@ export default function AudiobookView({
                         const start = editor.value.indexOf(word, editor.selectionEnd);
                         const position = start < 0 ? editor.value.indexOf(word) : start;
                         if (position < 0) return;
+                        // A selection alone may stay below the fold. Measure wrapped
+                        // text at the editor's real width without changing its value.
+                        const mirror = document.createElement("div");
+                        const style = getComputedStyle(editor);
+                        Object.assign(mirror.style, {
+                          position: "fixed", visibility: "hidden", whiteSpace: "pre-wrap",
+                          overflowWrap: "break-word", boxSizing: "border-box",
+                          font: style.font, lineHeight: style.lineHeight, padding: style.padding,
+                          letterSpacing: style.letterSpacing, width: editor.clientWidth + "px",
+                        });
+                        mirror.textContent = editor.value.slice(0, position);
+                        const marker = document.createElement("span");
+                        marker.textContent = word;
+                        mirror.append(marker);
+                        document.body.append(mirror);
+                        const top = marker.offsetTop;
+                        mirror.remove();
                         editor.focus();
                         editor.setSelectionRange(position, position + word.length);
+                        editor.scrollTop = Math.max(0, top - editor.clientHeight / 2);
                       }}>
                       <span className="truncate">{word}</span>
                     </Button>

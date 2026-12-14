@@ -89,7 +89,7 @@ export async function extractPDFWithFallbacks(
           let needsReview = false;
           let words: string[] = [];
           options.onScan?.(number, count);
-          if (!text.trim() || /[\uFFFD\u0000]/.test(text)) {
+          if (!text.trim() || text.includes("\uFFFD") || text.includes("\u0000")) {
             const { openBookScanner } = await import("./bookScanner");
             // Retry only the failed page. Never silently omit a page from a book.
             for (let attempt = 0; attempt < 2; attempt++) {
