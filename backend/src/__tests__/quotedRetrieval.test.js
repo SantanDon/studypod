@@ -43,3 +43,24 @@ it("keeps nearby evidence for rare whole words amid repeated partial matches", (
   expect(result).toContain("Carmen");
   expect(result.length).toBeLessThanOrEqual(5000);
 });
+
+it("finds a base verb in a book and keeps a wrapped phrase intact", () => {
+  const book = "Swimming at the club was popular. " + noise + "\nGo for a swim near the old\npier before dusk.\n" + noise;
+  const result = selectRelevantContent(book, "Where did they go swimming?", 5000);
+  expect(result).toContain("swim near the old\npier");
+  expect(result.length).toBeLessThanOrEqual(5000);
+});
+
+it("links a subject and event to a later outcome without adding an unrelated ending", () => {
+  const scene = "Mara brought her injured falcon to the clinic.\nThe falcon received treatment that morning.";
+  const filler = "Rain fell softly against the window. ".repeat(160);
+  const ending = "The falcon eventually recovered and flew away.";
+  const book = noise + "\n" + scene + "\n" + filler + "\n" + ending + "\n" + noise;
+  const query = "What happened to Mara's falcon after treatment?";
+  const result = selectRelevantContent(book, query, 5000);
+  expect(result).toContain(scene.split("\n")[1]);
+  expect(result).toContain(ending);
+  expect(result.length).toBeLessThanOrEqual(5000);
+  const unrelated = book.replace(ending, "The ferry finally arrived in port.");
+  expect(selectRelevantContent(unrelated, query, 5000)).not.toContain("ferry finally");
+});

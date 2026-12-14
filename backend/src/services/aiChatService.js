@@ -537,6 +537,68 @@ function prioritizeQuotedPassage(content, query, chunks, budget) {
   return first;
 }
 
+// For "what happened to X after Y", find the event near the subject,
+// then look forward for resolution language tied to that same scene.
+function addOutcomeEvidence(query, chunks, addCandidate) {
+  const parts = /\bwhat happened to (.{1,180}?)\s+after\s+(.{1,120})/i.exec(query);
+  if (!parts) return;
+  const subjects = new Set(tokenize(parts[1]));
+  const events = new Set(tokenize(parts[2]));
+  if (!subjects.size || !events.size) return;
+
+  const words = chunks.map(c => tokenize(c.text));
+  let best = -1;
+  let high = 0;
+  for (let i = 0; i < words.length; i++) {
+    if (!words[i].some(word => events.has(word))) continue;
+    const nearby = new Set();
+    let score = 0;
+    for (let j = i; j >= 0 && chunks[i].start - chunks[j].start <= 1200; j--) {
+      for (const word of words[j]) {
+        if (!subjects.has(word) || nearby.has(word)) continue;
+        nearby.add(word);
+        score += 2 - (chunks[i].start - chunks[j].start) / 1200;
+      }
+    }
+    if (score > high) {
+      high = score;
+      best = i;
+    }
+  }
+  if (best < 0) return;
+  const addAround = index => {
+    for (let j = index - 2; j <= index + 2; j++) {
+      if (chunks[j]) addCandidate({ ...chunks[j], index: j });
+    }
+  };
+  addAround(best);
+  const scene = new Set(words.slice(Math.max(0, best - 4), best + 5).flat()
+    .filter(word => word.length >= 4));
+  // Repeated headers or background phrases do not identify this scene.
+  const frequencies = new Map();
+  for (const line of words) {
+    for (const word of line) {
+      if (scene.has(word)) frequencies.set(word, (frequencies.get(word) || 0) + 1);
+    }
+  }
+  for (const [word, count] of frequencies) {
+    if (count > Math.max(5, chunks.length / 60)) scene.delete(word);
+  }
+  let outcome = -1;
+  let overlap = 0;
+  for (let i = best + 1; i < chunks.length && chunks[i].start - chunks[best].start < 12000; i++) {
+    if (!/\b(?:eventually|finally|at last|result(?:ed)?|outcome|ended|the end|concluded|recovered|died|survived|succeeded|failed)\b/i.test(chunks[i].text)) continue;
+    const context = new Set(words.slice(i - 1, i + 3).flat());
+    const score = [...context].filter(word => scene.has(word) || subjects.has(word)).length;
+    if (score > overlap) {
+      outcome = i;
+      overlap = score;
+    }
+  }
+  if (outcome >= 0) addAround(outcome);
+}
+
+
 export function selectRelevantContent(
   content,
   query,
@@ -670,11 +732,19 @@ export function selectRelevantContent(
   // explanation. Preserve the final literal occurrence of each key term
   // after the strongest matches, within the same context budget.
   if (cleanContent.length > 10 * maxChars && maxChars >= 2400) {
+    addOutcomeEvidence(query, chunks, addCandidate);
     // Rare whole words can identify a passage even when a common
     // substring dominates the scores. Preserve the surrounding PDF lines.
     const anchors = new Map(focusedTerms.slice(0, 6).map(term => [
       term, { first: -1, last: -1, count: 0 },
     ]));
+    // Include common verb forms such as swimming -> swim as secondary
+    // clues. Keep the original term first, since a stem can be ambiguous.
+    for (const term of focusedTerms.slice(0, 6)) {
+      if (!/^[a-z]{4,}ing$/.test(term)) continue;
+      const stem = term.slice(0, -3).replace(/([bdgmnprt])\1$/, "$1");
+      if (!anchors.has(stem)) anchors.set(stem, { first: -1, last: -1, count: 0 });
+    }
     for (const [index, chunk] of chunks.entries()) {
       for (const token of tokenize(chunk.text)) {
         const hit = anchors.get(token);
@@ -695,7 +765,7 @@ export function selectRelevantContent(
         addCandidate({ ...chunks[i], index: i });
       }
       for (let i = first + 1; i < chunks.length; i++) {
-        if (chunks[i].start - (anchor.start + anchor.text.length) > 180) break;
+        if (chunks[i].start - (anchor.start + anchor.text.length) > 400) break;
         addCandidate({ ...chunks[i], index: i });
       }
     }
@@ -718,9 +788,19 @@ export function selectRelevantContent(
 
   if (selected.length === 0) return "";
   selected.sort((a, b) => a.start - b.start);
-  return selected
-    .map((chunk) => chunk.text.trim())
-    .join("\n\n[... relevant excerpt continues ...]\n\n");
+  const separator = "\n\n[... relevant excerpt continues ...]\n\n";
+  return selected.map((chunk, index) => {
+    if (!index) return chunk.text;
+    const previous = selected[index - 1];
+    const end = previous.start + previous.text.length;
+    // A PDF line wrap is not a gap. Keep the exact source whitespace
+    // when the next selected line continues the same sentence.
+    if (chunk.start - end <= separator.length && !/[.!?]$/.test(previous.text)) {
+      const gap = cleanContent.slice(end, chunk.start);
+      if (/^[ \t]*\r?\n[ \t]*$/.test(gap)) return gap + chunk.text;
+    }
+    return separator + chunk.text;
+  }).join("");
 }
 
 function isLearnerAttempt(message = "", history = []) {
