@@ -717,6 +717,28 @@ export default function AudiobookView({
     scanController.current = controller;
     setIsUploadingBook(true);
     try {
+      // Review PDFs on this device first. Only an explicit Add sends the text.
+      if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+        const pages: string[] = [];
+        const flagged: number[] = [];
+        const words: string[][] = [];
+        const scores: (number | undefined)[] = [];
+        const { enhancedPDFExtraction } = await import("@/lib/extraction/pdfExtractor");
+        const result = await enhancedPDFExtraction(file, {
+          signal: controller.signal,
+          onPage: (text, review, confidence, uncertain = []) => {
+            words.push(uncertain);
+            scores.push(confidence);
+            if (review) flagged.push(pages.length);
+            pages.push(text);
+          },
+          onScan: (page, total) => setScanProgress(`Scanning page ${page} of ${total}`),
+        });
+        if (controller.signal.aborted) return;
+        if (!result.success) throw new Error(result.error || "Could not read this scan.");
+        setScanDraft({ name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, index: flagged[0] ?? 0 });
+        return;
+      }
       const formData = new FormData();
       formData.append("file", file);
       const response = await fetch(`${API_BASE_URL}/audiobook/extract`, {
@@ -725,31 +747,7 @@ export default function AudiobookView({
         body: formData,
         signal: controller.signal,
       });
-      if (!response.ok) {
-        const message = await response.text();
-        if (response.status === 400 && /\.pdf$/i.test(file.name)) {
-          const pages: string[] = [];
-          const flagged: number[] = [];
-          const words: string[][] = [];
-          const scores: (number | undefined)[] = [];
-          const { enhancedPDFExtraction } = await import("@/lib/extraction/pdfExtractor");
-          const result = await enhancedPDFExtraction(file, {
-            signal: controller.signal,
-            onPage: (text, review, confidence, uncertain = []) => {
-              words.push(uncertain);
-              scores.push(confidence);
-              if (review) flagged.push(pages.length);
-              pages.push(text);
-            },
-            onScan: (page, total) => setScanProgress(`Scanning page ${page} of ${total}`),
-          });
-          if (controller.signal.aborted) return;
-          if (!result.success) throw new Error(result.error || "Could not read this scan.");
-          setScanDraft({ name: file.name.replace(/\.pdf$/i, ".txt"), pages, words, scores, flagged, index: flagged[0] ?? 0 });
-          return;
-        }
-        throw new Error(message);
-      }
+      if (!response.ok) throw new Error(await response.text());
       const data = await response.json();
       const title = formatDisplayTitle(
         data.title,
@@ -1269,9 +1267,9 @@ export default function AudiobookView({
       <Dialog open={!!scanDraft} onOpenChange={open => { if (!open && !isUploadingBook) setScanDraft(null); }}>
         <DialogContent className="max-h-[95dvh] max-w-2xl gap-3 overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Review scanned text</DialogTitle>
+            <DialogTitle>Review PDF text</DialogTitle>
             <DialogDescription>
-              Check names and headings. The English scanner can misread faded print. Adding the book sends the edited text to your StudyPod server.
+              Your PDF stays on this device. Save the text here or add it to your notebook to send the edited text to your StudyPod server.
             </DialogDescription>
           </DialogHeader>
           {scanDraft && (
@@ -1352,7 +1350,12 @@ export default function AudiobookView({
                   Accept possible errors on {scanDraft.flagged.length} unchecked {scanDraft.flagged.length === 1 ? "page" : "pages"}
                 </label>
               )}
-              <DialogFooter className="flex-row justify-end gap-2">
+              <DialogFooter className="flex-row flex-wrap justify-end gap-2">
+                <Button variant="ghost" disabled={isUploadingBook || !scanDraft.pages.some(text => text.trim())}
+                  onClick={() => {
+                    const text = new Blob([scanDraft.pages.join("\n\n")], { type: "text/plain;charset=utf-8" });
+                    triggerAudiobookDownload(URL.createObjectURL(text), scanDraft.name, true);
+                  }}>Save text locally</Button>
                 <Button variant="outline" disabled={isUploadingBook} onClick={() => setScanDraft(null)}>Cancel</Button>
                 <Button disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>

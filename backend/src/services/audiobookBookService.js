@@ -622,6 +622,23 @@ function sectionId(label, index) {
   return slug || `section-${index + 1}`;
 }
 
+  const isBookAuthorName = (value) =>
+    value?.length <= 80 &&
+    /^[\p{Lu}][\p{L}.'’-]*(?:\s+(?:(?:de|van|von|da|of|and)|\p{Lu}[\p{L}.'’-]*)){0,7}$/u.test(value);
+
+function applyTranslatedTitle(metadata, [name, title, credit]) {
+  // Translated novels often put the author's name above the title. Bind
+  // this layout to the translation credit so ordinary prose cannot match.
+  if (
+    /^translated (?:from|by|into)\b/i.test(credit || "") &&
+    isBookAuthorName(name) && name.includes(" ") &&
+    title?.length <= 120 && /\p{Lu}/u.test(title) && title === title.toUpperCase()
+  ) {
+    metadata.title ||= title;
+    metadata.author ||= name;
+  }
+}
+
 export function inferPdfMetadata(
   pages = [],
   info = {},
@@ -634,20 +651,7 @@ export function inferPdfMetadata(
   };
 
   const earlyPages = pages.slice(0, 12);
-  // Translated novels often put the author's name above the title. Bind
-  // this layout to the translation credit so ordinary prose cannot match.
-  const [name, title, credit] = nonEmptyPdfLines(earlyPages[0]?.text);
-  const isName = (value) =>
-    value?.length <= 80 &&
-    /^[\p{Lu}][\p{L}.'’-]*(?:\s+(?:(?:de|van|von|da|of|and)|\p{Lu}[\p{L}.'’-]*)){0,7}$/u.test(value);
-  if (
-    /^translated (?:from|by|into)\b/i.test(credit || "") &&
-    isName(name) && name.includes(" ") &&
-    title?.length <= 120 && /\p{Lu}/u.test(title) && title === title.toUpperCase()
-  ) {
-    metadata.title ||= title;
-    metadata.author ||= name;
-  }
+  applyTranslatedTitle(metadata, nonEmptyPdfLines(earlyPages[0]?.text));
 
   for (const page of earlyPages) {
     const lines = nonEmptyPdfLines(page?.text);
@@ -669,7 +673,7 @@ export function inferPdfMetadata(
       const lines = nonEmptyPdfLines(page?.text);
       const bylineIndex = lines.slice(0, 10).findIndex((line, i) =>
         i > 0 && lines[i - 1].length <= 120 &&
-        /^by\s+/i.test(line) && isName(line.replace(/^by\s+/i, "")),
+        /^by\s+/i.test(line) && isBookAuthorName(line.replace(/^by\s+/i, "")),
       );
       if (bylineIndex > 0) {
         if (!metadata.title) metadata.title = lines[bylineIndex - 1];
@@ -1064,10 +1068,12 @@ export function inferTextBookMetadata(text, fallbackTitle = "Book") {
   if (explicitTitle)
     metadata.title = explicitTitle.replace(/^title\s*:\s*/i, "").trim();
 
+  applyTranslatedTitle(metadata, lines);
   const bylineIndex = lines.findIndex((line) =>
-    /^(?:by|author)\s*:?\s+\S+/i.test(line),
+    /^author\s*:?\s+\S+/i.test(line) ||
+    (/^by\s*:?\s+/i.test(line) && isBookAuthorName(line.replace(/^by\s*:?\s+/i, ""))),
   );
-  if (bylineIndex >= 0) {
+  if (!metadata.author && bylineIndex >= 0) {
     metadata.author = lines[bylineIndex]
       .replace(/^(?:by|author)\s*:?\s+/i, "")
       .trim();
