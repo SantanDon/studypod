@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { splitTextIntoChapters } from "../services/audiobookBookService.js";
+import { inferPdfMetadata, splitTextIntoChapters } from "../services/audiobookBookService.js";
 
 it("keeps long audiobook sections under their printed heading and restarts numbering", () => {
   const body = "A sentence about a town. ".repeat(550).trim();
@@ -9,4 +9,15 @@ it("keeps long audiobook sections under their printed heading and restarts numbe
     "PART ONE", "PART ONE — Section 2", "PART TWO", "PART TWO — Section 2",
   ]);
   expect(chapters.map(c => c.text)).toEqual([body, "First ending.", body, "Second ending."]);
+});
+
+it("reads translated title pages without treating a wrapped sentence as a byline", () => {
+  const pages = [
+    { text: "Louisa Green\nA RIVER JOURNEY\nTranslated from the French by A. Smith" },
+    { text: "In the afternoon we went down\nby the river to find our boat." },
+  ];
+  expect(inferPdfMetadata(pages)).toMatchObject({ title: "A RIVER JOURNEY", author: "Louisa Green" });
+  expect(inferPdfMetadata(pages.slice(1), {}, "Journey")).toMatchObject({ title: "Journey", author: "Unknown Author" });
+  expect(inferPdfMetadata([{text: "River\nBy María de León"}])).toMatchObject({ title: "River", author: "María de León" });
+  expect(inferPdfMetadata(pages, {Title:"Original",Author:"Original Author"})).toMatchObject({title:"Original",author:"Original Author"});
 });

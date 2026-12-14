@@ -634,6 +634,21 @@ export function inferPdfMetadata(
   };
 
   const earlyPages = pages.slice(0, 12);
+  // Translated novels often put the author's name above the title. Bind
+  // this layout to the translation credit so ordinary prose cannot match.
+  const [name, title, credit] = nonEmptyPdfLines(earlyPages[0]?.text);
+  const isName = (value) =>
+    value?.length <= 80 &&
+    /^[\p{Lu}][\p{L}.'’-]*(?:\s+(?:(?:de|van|von|da|of|and)|\p{Lu}[\p{L}.'’-]*)){0,7}$/u.test(value);
+  if (
+    /^translated (?:from|by|into)\b/i.test(credit || "") &&
+    isName(name) && name.includes(" ") &&
+    title?.length <= 120 && /\p{Lu}/u.test(title) && title === title.toUpperCase()
+  ) {
+    metadata.title ||= title;
+    metadata.author ||= name;
+  }
+
   for (const page of earlyPages) {
     const lines = nonEmptyPdfLines(page?.text);
     const publishedIndex = lines.findIndex((line) =>
@@ -652,7 +667,10 @@ export function inferPdfMetadata(
   if (!metadata.title || !metadata.author) {
     for (const page of earlyPages) {
       const lines = nonEmptyPdfLines(page?.text);
-      const bylineIndex = lines.findIndex((line) => /^By\s+\S+/i.test(line));
+      const bylineIndex = lines.slice(0, 10).findIndex((line, i) =>
+        i > 0 && lines[i - 1].length <= 120 &&
+        /^by\s+/i.test(line) && isName(line.replace(/^by\s+/i, "")),
+      );
       if (bylineIndex > 0) {
         if (!metadata.title) metadata.title = lines[bylineIndex - 1];
         if (!metadata.author)

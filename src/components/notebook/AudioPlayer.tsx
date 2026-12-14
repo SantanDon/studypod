@@ -87,13 +87,15 @@ const AudioPlayer = ({
     formatTime,
   } = handlers;
 
-  return (
-    <Card className="p-4 space-y-4">
-      <audio ref={audioRef} src={audioUrl} preload="metadata" />
+  const hasRecording = audioUrl !== "webspeech_fallback";
 
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <h4 className="font-medium text-foreground">{title}</h4>
+  return (
+    <Card className="min-w-0 p-4 space-y-4 hover:scale-100">
+      <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload="metadata" />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-32 flex-1">
+          <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
           {resumedFrom > 0 && (
             <p className="mt-1 text-xs text-muted-foreground" role="status">
               Resumed at {formatTime(resumedFrom)} - progress saves
@@ -101,9 +103,16 @@ const AudioPlayer = ({
             </p>
           )}
         </div>
+        {hasRecording && (
+          <Button variant="outline" size="sm" className="min-h-11 gap-2" onClick={downloadAudio} disabled={loading || !!audioError || isDownloading}>
+            {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {isDownloading ? "Downloading..." : "Download"}
+          </Button>
+        )}
+        {allowDelete && hasRecording && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={isDeleting} aria-label={`${title} audio options`}>
+            <Button variant="ghost" size="sm" className="min-h-11 min-w-11" disabled={isDeleting} aria-label={`${title} audio options`}>
               {isDeleting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
@@ -112,26 +121,17 @@ const AudioPlayer = ({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={downloadAudio} disabled={isDownloading}>
-              {isDownloading ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4 mr-2" />
-              )}
-              {isDownloading ? "Downloading..." : "Download"}
-            </DropdownMenuItem>
-            {allowDelete && (
               <DropdownMenuItem
                 onClick={deleteAudio}
-                className="text-red-600 focus:text-red-600"
+                className="min-h-11 text-red-600 focus:text-red-600"
                 disabled={isDeleting}
               >
                 <Trash2 className="h-4 w-4 mr-2" />
                 Delete
               </DropdownMenuItem>
-            )}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
 
       {/* Auto-refresh indicator */}
@@ -157,7 +157,7 @@ const AudioPlayer = ({
             variant="outline"
             size="sm"
             onClick={onRetry || retryLoad}
-            className="text-red-600 border-red-300 hover:bg-red-50"
+            className="min-h-11 text-red-600 border-red-300 hover:bg-red-50"
           >
             <RefreshCw className="h-4 w-4 mr-1" />
             Retry
@@ -172,22 +172,23 @@ const AudioPlayer = ({
           max={duration || 100}
           step={1}
           onValueChange={handleSeek}
-          className="w-full"
+          className="min-h-11 w-full"
           disabled={loading || !!audioError}
           aria-label={`${title} playback position`}
         />
-        <div className="flex justify-between text-xs text-gray-500">
+        <div className="flex justify-between text-sm tabular-nums text-muted-foreground">
           <span>{formatTime(currentTime)}</span>
           <span>{formatTime(duration)}</span>
         </div>
       </div>
 
       {/* Controls */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <div className="flex items-center space-x-2">
           <Button
             variant="ghost"
             size="sm"
+            className="min-h-11 min-w-11"
             onClick={restart}
             disabled={loading || !!audioError}
             aria-label="Restart from the beginning"
@@ -200,7 +201,7 @@ const AudioPlayer = ({
             size="sm"
             onClick={togglePlayPause}
             disabled={loading || !!audioError}
-            className="w-12"
+            className="min-h-11 w-12"
             aria-label={isPlaying ? "Pause" : "Play"}
           >
             {loading ? (
@@ -212,42 +213,47 @@ const AudioPlayer = ({
             )}
           </Button>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-16 px-1 text-xs font-mono"
-              >
-                {playbackRate}x
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-20">
-              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                <DropdownMenuItem
-                  key={rate}
-                  onClick={() => handlePlaybackRateChange(rate)}
-                  className={playbackRate === rate ? "bg-accent" : ""}
+          {hasRecording && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-description="Change playback speed" title="Playback speed"
+                  className="min-h-11 w-16 px-1 text-xs font-mono"
                 >
-                  {rate}x
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  {playbackRate}x
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-20">
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                  <DropdownMenuItem
+                    key={rate}
+                    onClick={() => handlePlaybackRateChange(rate)}
+                    className={playbackRate === rate ? "min-h-11 bg-accent" : "min-h-11"}
+                  >
+                    {rate}x
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
 
         {/* Volume Control */}
-        <div className="flex items-center space-x-2 w-24">
-          <Volume2 className="h-4 w-4 text-gray-500" />
-          <Slider
-            value={[volume]}
-            max={1}
-            step={0.1}
-            onValueChange={handleVolumeChange}
-            className="flex-1"
-            aria-label="Volume"
-          />
-        </div>
+        {hasRecording && (
+          <div className="flex items-center space-x-2 w-24">
+            <Volume2 className="h-4 w-4 text-gray-500" />
+            <Slider
+              value={[volume]}
+              max={1}
+              step={0.1}
+              onValueChange={handleVolumeChange}
+              className="min-h-11 flex-1"
+              aria-label="Volume"
+            />
+          </div>
+        )}
       </div>
     </Card>
   );
