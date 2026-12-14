@@ -13,7 +13,7 @@ export interface PDFExtractionOptions {
   maxPages?: number;
   signal?: AbortSignal;
   onScan?: (page: number, total: number) => void;
-  onPage?: (text: string, needsReview: boolean) => void;
+  onPage?: (text: string, needsReview: boolean, confidence?: number) => void;
   useWorker?: boolean;
   disableRange?: boolean;
   disableStream?: boolean;
@@ -75,8 +75,8 @@ export async function extractPDFWithFallbacks(
     };
     const { task, pdf, retry } = await open().catch(() => open(true));
     try {
-      if (options.maxPages === undefined && pdf.numPages > maxPages) {
-        throw new Error("Split PDFs longer than 1,000 pages into smaller volumes.");
+      if (!Number.isInteger(maxPages) || maxPages < 1 || pdf.numPages > maxPages) {
+        throw new Error(`PDF has ${pdf.numPages} pages. Split it into volumes of up to ${maxPages.toLocaleString()} pages.`);
       }
       const pages: string[] = [];
       const count = Math.min(pdf.numPages, maxPages);
@@ -85,9 +85,9 @@ export async function extractPDFWithFallbacks(
         const page = await pdf.getPage(number);
         try {
           let text = pageText((await page.getTextContent()).items);
-          let confidence = 100;
+          let confidence: number | undefined;
           options.onScan?.(number, count);
-          if (!text.trim()) {
+          if (!text.trim() || /[\uFFFD\u0000]/.test(text)) {
             const { openBookScanner } = await import("./bookScanner");
             // Retry only the failed page. Never silently omit a page from a book.
             for (let attempt = 0; attempt < 2; attempt++) {
@@ -105,7 +105,7 @@ export async function extractPDFWithFallbacks(
             }
             options.signal?.throwIfAborted();
           }
-          options.onPage?.(text, !text.trim() || !(confidence >= 85));
+          options.onPage?.(text, !text.trim() || (confidence !== undefined && confidence < 85), confidence);
           if (text.trim()) pages.push(text);
         } finally {
           page.cleanup?.();

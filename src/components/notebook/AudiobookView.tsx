@@ -358,7 +358,7 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; flagged: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
   const scanController = useRef<AbortController | null>(null);
   useEffect(() => () => scanController.current?.abort(), []);
   const [isUploadingBook, setIsUploadingBook] = useState(false);
@@ -728,10 +728,12 @@ export default function AudiobookView({
         if (response.status === 400 && /\.pdf$/i.test(file.name)) {
           const pages: string[] = [];
           const flagged: number[] = [];
+          const scores: (number | undefined)[] = [];
           const { enhancedPDFExtraction } = await import("@/lib/extraction/pdfExtractor");
           const result = await enhancedPDFExtraction(file, {
             signal: controller.signal,
-            onPage: (text, review) => {
+            onPage: (text, review, confidence) => {
+              scores.push(confidence);
               if (review) flagged.push(pages.length);
               pages.push(text);
             },
@@ -739,7 +741,7 @@ export default function AudiobookView({
           });
           if (controller.signal.aborted) return;
           if (!result.success) throw new Error(result.error || "Could not read this scan.");
-          setScanDraft({ name: file.name.replace(/\.pdf$/i, ".txt"), pages, flagged, index: flagged[0] ?? 0 });
+          setScanDraft({ name: file.name.replace(/\.pdf$/i, ".txt"), pages, scores, flagged, index: flagged[0] ?? 0 });
           return;
         }
         throw new Error(message);
@@ -1278,6 +1280,14 @@ export default function AudiobookView({
                     <option key={i} value={i}>Page {i + 1}{!text.trim() ? " · Blank" : scanDraft.flagged.includes(i) ? " · Check text" : ""}</option>
                   ))}
                 </select>
+                {scanDraft.scores[scanDraft.index] !== undefined && (
+                  <span>Scan confidence {scanDraft.scores[scanDraft.index]}%</span>
+                )}
+                {scanDraft.flagged.includes(scanDraft.index) && (
+                  <Button variant="outline" size="sm" onClick={() => setScanDraft({
+                    ...scanDraft, flagged: scanDraft.flagged.filter(i => i !== scanDraft.index),
+                  })}>Mark checked</Button>
+                )}
                 {scanDraft.flagged.length > 0 && (
                   <Button variant="outline" size="sm" onClick={() => setScanDraft({
                     ...scanDraft, index: scanDraft.flagged.find(i => i > scanDraft.index) ?? scanDraft.flagged[0],
