@@ -56,7 +56,11 @@ export function useAudioPlayer({
   const persistFinalNativeRef = useRef<(audio: HTMLAudioElement) => void>(() => {});
   const { toast } = useToast();
 
-  const isExpired = expiresAt ? new Date(expiresAt) <= new Date() : false;
+  const retryTimer = useRef<number | null>(null);
+  const cancelRetry = useCallback(() => {
+    if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  }, []);
   const isWebSpeech = audioUrl === "webspeech_fallback";
   const resolvedMediaId =
     mediaId || (notebookId ? `podcast:${notebookId}:${title}` : "");
@@ -132,7 +136,11 @@ export function useAudioPlayer({
     setDuration(0);
     setPlaybackRate(1);
     setResumedFrom(0);
-  }, [resolvedMediaId, audioUrl]);
+    setRetryCount(0);
+    setAutoRetryInProgress(false);
+    setAudioError(null);
+    return cancelRetry;
+  }, [resolvedMediaId, audioUrl, cancelRetry]);
 
   useEffect(() => {
     if (isWebSpeech) {
@@ -179,9 +187,8 @@ export function useAudioPlayer({
       setIsPlaying(false);
 
       if (
-        (isExpired ||
-          audioError?.includes("403") ||
-          audioError?.includes("expired")) &&
+        ((expiresAt && Date.parse(expiresAt) <= Date.now()) ||
+          /\b403\b|expired/i.test(audio.error?.message ?? "")) &&
         notebookId &&
         onUrlRefresh &&
         retryCount < 2 &&
@@ -190,6 +197,7 @@ export function useAudioPlayer({
         console.log(
           "Audio URL expired or access denied, attempting automatic refresh...",
         );
+        cancelRetry();
         setAutoRetryInProgress(true);
         setRetryCount((prev) => prev + 1);
         onUrlRefresh(notebookId);
@@ -197,8 +205,10 @@ export function useAudioPlayer({
       }
 
       if (retryCount < 2 && !autoRetryInProgress) {
-        setTimeout(
+        if (retryTimer.current !== null) return;
+        retryTimer.current = window.setTimeout(
           () => {
+            retryTimer.current = null;
             setRetryCount((prev) => prev + 1);
             audio.load();
           },
@@ -212,6 +222,7 @@ export function useAudioPlayer({
     };
 
     const handleCanPlay = () => {
+      cancelRetry();
       setLoading(false);
       setAudioError(null);
       setRetryCount(0);
@@ -276,14 +287,14 @@ export function useAudioPlayer({
   }, [
     onError,
     completePlayback,
-    isExpired,
+    expiresAt,
+    cancelRetry,
     retryCount,
     notebookId,
     resolvedMediaId,
     mediaKind,
     persistPlayback,
     onUrlRefresh,
-    audioError,
     autoRetryInProgress,
     isWebSpeech,
   ]);
@@ -469,6 +480,7 @@ export function useAudioPlayer({
   };
 
   const retryLoad = () => {
+    cancelRetry();
     const audio = audioRef.current;
     if (!audio) return;
 
