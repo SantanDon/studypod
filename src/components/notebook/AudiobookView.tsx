@@ -2028,8 +2028,8 @@ export default function AudiobookView({
                     <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
                       <div>
                         <p className="text-sm font-semibold">Sections</p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Select one or more sections to record.
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Sample the voice or select sections to record.
                         </p>
                       </div>
                       <ChevronDown className="h-4 w-4 text-muted-foreground transition group-open:rotate-180" />
@@ -2038,7 +2038,7 @@ export default function AudiobookView({
                       {selectedBookMetadata.chapters.map((chapter, index) => (
                         <div
                           key={chapter.id}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-2 hover:bg-muted has-[:checked]:bg-primary/10"
+                          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-1 py-2 hover:bg-muted has-[:checked]:bg-primary/10"
                         >
                           <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
                             <input
@@ -2064,7 +2064,7 @@ export default function AudiobookView({
                               {chapter.wordCount != null && chapter.wordCount > 0 && (
                                 <span className="block text-xs font-normal text-muted-foreground">
                                   {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}
-                                  {chapter.wordCount >= 155 && ` · ≈${Math.round(chapter.wordCount / 155)} min`}
+                                  {chapter.wordCount >= 155 && !recordedSections.has(chapter.id) && ` · ≈${Math.round(chapter.wordCount / 155)} min`}
                                   {recordedSections.has(chapter.id) && <span className="text-primary"> · Recorded</span>}
                                 </span>
                               )}
@@ -2073,8 +2073,8 @@ export default function AudiobookView({
                           <Button
                             type="button"
                             size="sm"
-                            variant="ghost"
-                            className="h-11 px-2 text-xs"
+                            variant="outline"
+                            className="h-11 gap-1 rounded-lg border-input px-2 text-xs shadow-sm"
                             aria-label={`Sample voice for section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
@@ -2082,7 +2082,7 @@ export default function AudiobookView({
                             {isGenerating && currentChapterId === chapter.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <span>Sample</span>
+                              <><Headphones aria-hidden="true" className="h-3.5 w-3.5" /> Sample</>
                             )}
                           </Button>
                         </div>
