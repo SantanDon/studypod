@@ -23,6 +23,7 @@ import { chatCompletion } from "@/lib/ai/ollamaService";
 import { getQuoteGroundingIssue } from "@/lib/chat/quoteGrounding";
 
 export type ChatMessageRequest = {
+  localPassageOnly?: boolean;
   notebookId: string;
   role: "user" | "assistant";
   content: string;
@@ -307,6 +308,9 @@ export const useChatMessages = (
   const sendMessage = useMutation({
     mutationFn: async (messageData: ChatMessageRequest) => {
       if (!effectiveUserId) throw new Error("User not authenticated");
+      if (messageData.localPassageOnly && (session?.access_token || !/^find (?:a )?passage:/i.test(messageData.content))) {
+        throw new Error("Local search stopped. Reopen the guest notebook to try again.");
+      }
 
       if (session?.access_token) {
         if (isOllamaEnabled() || isCompatibleLocalModelSelected()) {

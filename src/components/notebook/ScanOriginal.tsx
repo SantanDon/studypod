@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 export function ScanOriginal({ file, page }: { file: File; page: number }) {
+  const [zoom, setZoom] = useState(false);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -42,10 +43,15 @@ export function ScanOriginal({ file, page }: { file: File; page: number }) {
     <details className="min-w-0 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer py-2 font-medium">Compare with original · Page {page}</summary>
       {open && (
-        <div className="max-h-[32dvh] overflow-auto rounded-md border" tabIndex={0} role="region" aria-label="Original PDF page">
+        <>
+        <button type="button" className="min-h-11 px-2 font-medium underline" onClick={() => setZoom(value => !value)}>
+          {zoom ? "Fit page to width" : "Enlarge page"}
+        </button>
+        <div key={page} className="max-h-[32dvh] overflow-auto rounded-md border" tabIndex={0} role="region" aria-label="Original PDF page">
           <span role="status">{status}</span>
-          <canvas key={page} ref={canvas} aria-label={`Page ${page}`} className="w-full min-w-[36rem] max-w-none" />
+          <canvas key={page} ref={canvas} aria-label={`Page ${page}`} className={zoom ? "block w-[52rem] max-w-none" : "block w-full"} />
         </div>
+        </>
       )}
     </details>
   );

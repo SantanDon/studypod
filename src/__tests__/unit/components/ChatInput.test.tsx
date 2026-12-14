@@ -32,6 +32,22 @@ describe('ChatInput Component', () => {
     expect(input).toBeInTheDocument();
   });
 
+  it('offers local passage search only for a ready guest question and keeps Send separate', () => {
+    const search = vi.fn();
+    const props = { ...defaultProps, message: 'Where was the letter?' };
+    const button = () => screen.queryByRole('button', { name: 'Find passage on this device' });
+    const { rerender } = render(<ChatInput {...props} />);
+    expect(button()).toBeNull();
+    rerender(<ChatInput {...props} onFindPassage={search} message=" " />);
+    expect(button()).toBeNull();
+    rerender(<ChatInput {...props} onFindPassage={search} isLoading />);
+    expect(button()).toBeNull();
+    rerender(<ChatInput {...props} onFindPassage={search} />);
+    fireEvent.click(button()!);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
   it('displays source count', () => {
     render(<ChatInput {...defaultProps} sourceCount={5} />);
     expect(screen.getByText('5 sources')).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode } from 'react';
+import React, { type ReactElement, type ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +46,18 @@ beforeEach(() => {
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); vi.restoreAllMocks(); });
 
 describe('signed-in chat failure and retry', () => {
+  it('never forwards a guest-only search after sign-in', async () => {
+    const view = setup();
+    await act(async () => {
+      await expect(view.result.current.sendMessageAsync({
+        ...draft, localPassageOnly: true, content: 'Find passage: Where was the letter?',
+      })).rejects.toThrow('Local search stopped');
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.localContext).not.toHaveBeenCalled();
+    expect(mocks.localCompletion).not.toHaveBeenCalled();
+  });
+
   it('recognizes tutoring requests without turning discussion of practice into a quiz', () => {
     expect(isPracticeRequest('Help me practise the main idea from these sources. Ask one question at a time.')).toBe(true);
     expect(isPracticeRequest('Quiz me on the main idea.')).toBe(true);

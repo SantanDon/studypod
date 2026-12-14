@@ -258,7 +258,8 @@ const ChatArea = ({
           return;
         }
       }
-      const audioIntent = !scopedSourceIds ? parseStudioAudioIntent(textToSend) : null;
+      const passageSearch = isGuest && /^find (?:a )?passage:/i.test(textToSend);
+      const audioIntent = !passageSearch && !scopedSourceIds ? parseStudioAudioIntent(textToSend) : null;
       if (audioIntent) {
         const accepted = useStudioAudioCommands.getState().draft(notebookId, audioIntent, activeSourceId);
         if (accepted) { setMessage(''); setFailedMessage(null); }
@@ -286,7 +287,8 @@ const ChatArea = ({
         await sendMessageAsync({
           notebookId: notebookId,
           role: 'user',
-          content: withAudiobookReadingContext(textToSend, usableReadingContext),
+          ...(passageSearch ? { localPassageOnly: true } : {}),
+          content: passageSearch ? textToSend : withAudiobookReadingContext(textToSend, usableReadingContext),
           responseStyle,
           sourceIds: resolveChatSourceIds({
             explicitSourceIds: scopedSourceIds,
@@ -743,6 +745,11 @@ const ChatArea = ({
             message={message}
             onMessageChange={handleMessageChange}
             onSend={() => handleSendMessage()}
+            onFindPassage={isGuest ? () => {
+              const draft = learningDraftRef.current;
+              const scope = draft?.notebookId === notebookId && draft?.content === message.trim() ? [draft.sourceId] : undefined;
+              void handleSendMessage('Find passage: ' + getVisibleChatQuestion(message.trim()).replace(/^find (?:a )?passage:\s*/i, ''), scope);
+            } : undefined}
             disabled={isChatDisabled}
             isLoading={isSending || !!pendingUserMessage}
             sourceCount={sourceCount}

@@ -28,6 +28,7 @@ interface ChatInputProps {
   message: string;
   onMessageChange: (message: string) => void;
   onSend: () => void;
+  onFindPassage?: () => void;
   disabled: boolean;
   isLoading: boolean;
   sourceCount: number;
@@ -40,6 +41,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   message,
   onMessageChange,
   onSend,
+  onFindPassage,
   disabled,
   isLoading,
   sourceCount,
@@ -140,6 +142,12 @@ const ChatInput: React.FC<ChatInputProps> = ({
             )}
           </Button>
         </div>
+
+        {onFindPassage && message.trim() && !disabled && !isLoading && (
+          <Button type="button" variant="outline" className="mt-2 min-h-11 w-full text-sm sm:w-auto" onClick={onFindPassage}>
+            Find passage on this device
+          </Button>
+        )}
 
         {shouldShowExamples && (
           <section aria-label="Suggested learning questions" className="mt-3 flex max-h-32 flex-wrap gap-2 overflow-y-auto p-1">
