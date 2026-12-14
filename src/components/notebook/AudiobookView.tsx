@@ -2022,7 +2022,7 @@ export default function AudiobookView({
                           <input
                             type="checkbox"
                             className="h-4 w-4 shrink-0 accent-primary"
-                            aria-label={`Select ${formatChapterTitle(chapter.title, index)} for audio`}
+                            aria-label={`Select section ${index + 1} · ${formatChapterTitle(chapter.title, index)} for audio`}
                             checked={selectedChapterIds.includes(chapter.id)}
                             disabled={
                               chapter.narratable === false ||
@@ -2046,7 +2046,7 @@ export default function AudiobookView({
                             type="button"
                             size="sm"
                             variant="ghost"
-                            aria-label={`Preview ${formatChapterTitle(chapter.title, index)}`}
+                            aria-label={`Preview section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
                           >
@@ -2061,8 +2061,8 @@ export default function AudiobookView({
                             type="button"
                             size="sm"
                             variant="outline"
-                            title={`Create audio for ${formatChapterTitle(chapter.title, index)} only`}
-                            aria-label={`Create audio for ${formatChapterTitle(chapter.title, index)} only`}
+                            title={`Create audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
+                            aria-label={`Create audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
                             onClick={() => {
                               const sectionTitle = formatChapterTitle(chapter.title, index);
                               if (window.confirm(`Create audiobook audio for “${sectionTitle}” only?\n\nScope: 1 section of “${selectedBookTitle}”. The full book will not be generated.`)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assignAudiobookAudioNode, audiobookBufferingStatus, audiobookStatusLabel, ownsAudiobookReadingContext, resolveChapterResumePosition, resolveListeningQuestionPosition } from "@/components/notebook/AudiobookChapterPlayer";
+import { playbackChapterLabels, assignAudiobookAudioNode, audiobookBufferingStatus, audiobookStatusLabel, ownsAudiobookReadingContext, resolveChapterResumePosition, resolveListeningQuestionPosition } from "@/components/notebook/AudiobookChapterPlayer";
 
 describe("audiobook chapter status and resume", () => {
   it("keeps callback ref detach and attach bookkeeping from stopping playback", () => {
@@ -56,4 +56,13 @@ describe("audiobook chapter status and resume", () => {
     expect(ownsAudiobookReadingContext(null, owner)).toBe(false);
   });
 
+});
+
+it("numbers repeated titles by original book position, including non-spoken headings", () => {
+  const labels = playbackChapterLabels([
+    { id: "intro", title: "Introduction", narratable: false },
+    { id: "a", title: "The Plague", narratable: true },
+    { id: "b", title: "The Plague", narratable: true },
+  ]);
+  expect([...labels]).toEqual([["intro", "Section 1 · Introduction"], ["a", "Section 2 · The Plague"], ["b", "Section 3 · The Plague"]]);
 });

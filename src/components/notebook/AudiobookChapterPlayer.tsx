@@ -162,6 +162,17 @@ const nextNarratableChapter = (
   );
 };
 
+export function playbackChapterLabels(chapters: readonly Pick<AudiobookPlaybackChapter, "id" | "title" | "narratable">[]) {
+  const labels = new Map<string, string>();
+  let number = 0;
+  for (const chapter of chapters) {
+    // Keep original book positions even for partial recordings and dividers.
+    number += 1;
+    labels.set(chapter.id, `Section ${number} · ${formatChapterTitle(chapter.title)}`);
+  }
+  return labels;
+}
+
 export default function AudiobookChapterPlayer({
   notebookId,
   sourceId,
@@ -352,6 +363,7 @@ export default function AudiobookChapterPlayer({
     applySelectedChapterId(resumeChapter.id);
   }, [applySelectedChapterId, manifest]);
 
+  const chapterLabels = useMemo(() => playbackChapterLabels(manifest?.chapters ?? []), [manifest]);
   const selectedChapter = useMemo(
     () =>
       manifest?.chapters.find((chapter) => chapter.id === selectedChapterId) ||
@@ -987,9 +999,9 @@ export default function AudiobookChapterPlayer({
               <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 {selectedChapter ? "Now playing" : "Waiting for audio"}
               </p>
-              <h3 className="mt-1 line-clamp-2 text-sm font-semibold leading-5">
+              <h3 aria-live="polite" className="mt-1 line-clamp-2 text-sm font-semibold leading-5">
                 {selectedChapter
-                  ? formatChapterTitle(selectedChapter.title)
+                  ? chapterLabels.get(selectedChapter.id)
                   : "The first chapter will appear here when it is ready"}
               </h3>
               {selectedChapter?.pageStart ? (
@@ -1135,7 +1147,7 @@ export default function AudiobookChapterPlayer({
                     Ask at {formatTime(currentTime)}
                   </p>
                   <p className="truncate text-[11px] text-muted-foreground">
-                    {formatChapterTitle(selectedChapter.title)}
+                    {chapterLabels.get(selectedChapter.id)}
                     {selectedChapter.pageStart
                       ? ` · Page ${selectedChapter.pageStart}${selectedChapter.pageEnd && selectedChapter.pageEnd !== selectedChapter.pageStart ? `–${selectedChapter.pageEnd}` : ""}`
                       : ""}
@@ -1199,7 +1211,7 @@ export default function AudiobookChapterPlayer({
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition group-open:rotate-180" />
           </summary>
           <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">
-            {manifest.chapters.map((chapter, index) => {
+            {manifest.chapters.map((chapter) => {
               const listened = completedChapterIds.has(chapter.id);
               const selected = chapter.id === selectedChapterId;
               const structural = chapter.narratable === false;
@@ -1209,7 +1221,7 @@ export default function AudiobookChapterPlayer({
                     key={chapter.id}
                     className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
                   >
-                    {formatChapterTitle(chapter.title, index)}
+                    {chapterLabels.get(chapter.id)}
                   </div>
                 );
               }
@@ -1219,6 +1231,7 @@ export default function AudiobookChapterPlayer({
                   key={chapter.id}
                   type="button"
                   onClick={() => chooseChapter(chapter, 0, true)}
+                  aria-current={selected ? 'true' : undefined}
                   disabled={!chapter.audioUrl}
                   className={`flex w-full items-center gap-2 rounded-lg py-2 pr-2 text-left transition ${
                     selected
@@ -1244,7 +1257,7 @@ export default function AudiobookChapterPlayer({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium">
-                      {formatChapterTitle(chapter.title, index)}
+                      {chapterLabels.get(chapter.id)}
                     </span>
                     <span className="mt-0.5 block text-[10px] text-muted-foreground">
                       {chapter.audioUrl
@@ -1255,7 +1268,7 @@ export default function AudiobookChapterPlayer({
                           ? "Generation failed"
                           : chapter.status === "processing"
                             ? "Generating now"
-                            : "Waiting"}
+                            : manifest.activeJobId ? "No audio yet" : "Not recorded"}
                     </span>
                   </span>
                 </button>
@@ -1296,7 +1309,7 @@ export default function AudiobookChapterPlayer({
                       <span className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
                         <Clock3 className="h-3 w-3" />
                         {chapter
-                          ? formatChapterTitle(chapter.title)
+                          ? chapterLabels.get(chapter.id)
                           : "Chapter"}{" "}
                         · {formatTime(bookmark.timeSeconds)}
                       </span>
