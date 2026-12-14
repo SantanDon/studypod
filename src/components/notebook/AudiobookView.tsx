@@ -359,9 +359,14 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
+  const closeScanReview = () => {
+    if (isUploadingBook) return;
+    if (scanDraft?.edited && !window.confirm("Discard your PDF corrections? Choose Cancel to keep reviewing or save the text locally.")) return;
+    setScanDraft(null);
+  };
   const scanController = useRef<AbortController | null>(null);
   useEffect(() => () => scanController.current?.abort(), []);
   const [isUploadingBook, setIsUploadingBook] = useState(false);
@@ -1266,7 +1271,7 @@ export default function AudiobookView({
           <Button variant="ghost" size="sm" onClick={() => scanController.current?.abort()}>Cancel scan</Button>
         </div>
       )}
-      <Dialog open={!!scanDraft} onOpenChange={open => { if (!open && !isUploadingBook) setScanDraft(null); }}>
+      <Dialog open={!!scanDraft} onOpenChange={open => { if (!open) closeScanReview(); }}>
         <DialogContent className="max-h-[95dvh] max-w-2xl gap-3 overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Review PDF text</DialogTitle>
@@ -1342,7 +1347,7 @@ export default function AudiobookView({
                 onChange={e => {
                   const pages = scanDraft.pages.slice();
                   pages[scanDraft.index] = e.target.value;
-                  setScanDraft({ ...scanDraft, pages });
+                  setScanDraft({ ...scanDraft, pages, edited: true });
                 }} />
               {scanDraft.flagged.length > 0 && (
                 <label className="flex items-center gap-2 text-sm">
@@ -1357,7 +1362,7 @@ export default function AudiobookView({
                     const text = new Blob([scanDraft.pages.join("\n\n")], { type: "text/plain;charset=utf-8" });
                     triggerAudiobookDownload(URL.createObjectURL(text), scanDraft.name, true);
                   }}>Save text locally</Button>
-                <Button variant="outline" disabled={isUploadingBook} onClick={() => setScanDraft(null)}>Cancel</Button>
+                <Button variant="outline" disabled={isUploadingBook} onClick={closeScanReview}>Cancel</Button>
                 <Button className="col-span-2" disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
                   {isUploadingBook ? "Adding…" : scanDraft.acceptRemaining && scanDraft.flagged.length ? "Add with warnings" : "Add reviewed book"}
