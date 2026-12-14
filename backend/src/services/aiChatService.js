@@ -670,13 +670,34 @@ export function selectRelevantContent(
   // explanation. Preserve the final literal occurrence of each key term
   // after the strongest matches, within the same context budget.
   if (cleanContent.length > 10 * maxChars && maxChars >= 2400) {
-    const pending = new Set(focusedTerms.slice(0, 6));
-    const endings = [];
-    for (let i = chunks.length - 1; i >= 0 && pending.size; i--) {
-      const tokens = tokenize(chunks[i].text);
-      if (!tokens.some(term => pending.has(term))) continue;
-      for (const term of tokens) pending.delete(term);
-      endings.push(i);
+    // Rare whole words can identify a passage even when a common
+    // substring dominates the scores. Preserve the surrounding PDF lines.
+    const anchors = new Map(focusedTerms.slice(0, 6).map(term => [
+      term, { first: -1, last: -1, count: 0 },
+    ]));
+    for (const [index, chunk] of chunks.entries()) {
+      for (const token of tokenize(chunk.text)) {
+        const hit = anchors.get(token);
+        if (!hit || hit.last === index) continue;
+        if (!hit.count) hit.first = index;
+        hit.last = index;
+        hit.count++;
+      }
+    }
+    const matches = [...anchors.values()].filter(hit => hit.count);
+    const endings = [...new Set(matches.map(hit => hit.last))].sort((a, b) => b - a);
+    for (const { first, count } of matches) {
+      if (count > 4) continue;
+      const anchor = chunks[first];
+      addCandidate({ ...anchor, index: first });
+      for (let i = first - 1; i >= 0; i--) {
+        if (anchor.start - (chunks[i].start + chunks[i].text.length) > 400) break;
+        addCandidate({ ...chunks[i], index: i });
+      }
+      for (let i = first + 1; i < chunks.length; i++) {
+        if (chunks[i].start - (anchor.start + anchor.text.length) > 180) break;
+        addCandidate({ ...chunks[i], index: i });
+      }
     }
     for (const i of endings) addCandidate({ ...chunks[i], index: i });
     for (const i of endings) {

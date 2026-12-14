@@ -31,3 +31,15 @@ describe("quoted book retrieval", () => {
     expect(result.length).toBeLessThanOrEqual(60);
   });
 });
+
+it("keeps nearby evidence for rare whole words amid repeated partial matches", () => {
+  const filler = "The operator performed a complicated operation at the station. ".repeat(950);
+  const clue = "The evening programme featured Carmen.\n" + noise.slice(0, 280) + "\nThe opera ended at midnight.";
+  const result = selectRelevantContent(
+    filler + "\n" + clue + "\n" + filler,
+    "Which opera was performed at the station?",
+    5000,
+  );
+  expect(result).toContain("Carmen");
+  expect(result.length).toBeLessThanOrEqual(5000);
+});
