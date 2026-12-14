@@ -910,11 +910,6 @@ export default function AudiobookView({
     setGenerating(true);
     setCurrentBookId(book.id);
     setCurrentChapterId(chapter.id);
-    setPlaybackMediaId(
-      `audiobook-preview:${book.id}:${chapter.id}:${effectiveProvider}:${selectedVoice}:${selectedStyle}`,
-    );
-    setPlaybackTitle(`${formatChapterTitle(chapter.title)} - preview`);
-
     try {
       const response = await fetch(`${API_BASE_URL}/audiobook/preview`, {
         method: "POST",
@@ -930,14 +925,16 @@ export default function AudiobookView({
       });
       if (!response.ok) throw new Error(await response.text());
       const blob = await response.blob();
+      const nextUrl = URL.createObjectURL(blob);
       if (audioUrl?.startsWith("blob:")) URL.revokeObjectURL(audioUrl);
-      setAudioUrl(URL.createObjectURL(blob));
-      toast.success(
-        `Previewing ${formatChapterTitle(chapter.title)} with your direction`,
+      setPlaybackMediaId(
+        `audiobook-preview:${book.id}:${chapter.id}:${effectiveProvider}:${selectedVoice}:${selectedStyle}`,
       );
+      setPlaybackTitle(`${formatChapterTitle(chapter.title)} - preview`);
+      setAudioUrl(nextUrl);
     } catch (error) {
       console.error("Chapter preview failed", error);
-      toast.error("Could not create that directed sample");
+      toast.error("Could not create the sample. Check your voice settings and try again.");
     } finally {
       setGenerating(false);
     }

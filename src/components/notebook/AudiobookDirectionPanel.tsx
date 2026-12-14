@@ -358,11 +358,17 @@ export default function AudiobookDirectionPanel({
         className="w-full justify-center"
         onClick={onPreview}
         disabled={isPreviewing || compatibleVoices.length === 0 || !providers[selectedProvider]?.available}
+        aria-busy={isPreviewing}
         data-testid="audiobook-directed-preview"
       >
         {isPreviewing ? <Sparkles className="h-4 w-4 animate-pulse" /> : <Play className="h-4 w-4" />}
-        {isPreviewing ? 'Directing a sample…' : `Listen to a sample${previewLabel ? ` · ${previewLabel}` : ''}`}
+        {isPreviewing ? 'Creating sample…' : `Listen to a sample${previewLabel ? ` · ${previewLabel}` : ''}`}
       </Button>
+      {isPreviewing && (
+        <p role="status" className="text-center text-xs text-muted-foreground">
+          The first sample can take a minute or more. Keep this tab open.
+        </p>
+      )}
     </div>
   );
 }
