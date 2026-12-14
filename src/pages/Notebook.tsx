@@ -1,3 +1,4 @@
+import { NotebookBookWorkspace } from '@/components/notebook/NotebookBookWorkspace';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useNotebooks } from '@/hooks/useNotebooks';
@@ -113,6 +114,7 @@ const Notebook = () => {
          </div>
       )}
       
+      <NotebookBookWorkspace key={notebookId} notebookId={notebookId!}>
       {documentWorkspaceOpen && notebookId ? (
         <div className="flex-1 min-h-0 overflow-hidden">
           <Suspense fallback={<StudioLoading />}>
@@ -225,6 +227,7 @@ const Notebook = () => {
         </ErrorBoundary>
       )}
 
+      </NotebookBookWorkspace>
       <AntigravityTelemetry notebookId={notebookId} />
     </div>
   );

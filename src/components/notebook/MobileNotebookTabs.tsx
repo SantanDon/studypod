@@ -1,6 +1,7 @@
+import { BookWorkspace } from './NotebookBookWorkspace';
 import { OPEN_STUDIO_AUDIO_EVENT } from '@/lib/audio/studioAudioCommands';
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 // import { FileText, MessageCircle, NotebookPen } from 'lucide-react'; // Removed Lucide imports
 import SourcesSidebar from './SourcesSidebar';
@@ -51,7 +52,8 @@ const MobileNotebookTabs = ({
   activeSourceId,
   onActiveSourceChange,
 }: MobileNotebookTabsProps) => {
-  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).get('view') === 'studio' ? 'studio' : 'chat');
+  const workspace = useContext(BookWorkspace);
+  const [activeTab, setActiveTab] = useState(() => workspace?.active === 'audiobook' || new URLSearchParams(window.location.search).get('view') === 'studio' ? 'studio' : 'chat');
   const [citationOrigin, setCitationOrigin] = useState<'chat' | 'studio' | null>(null);
   const citationTriggerRef = useRef<HTMLElement | null>(null);
   const chatTabRef = useRef<HTMLButtonElement>(null);

@@ -1110,7 +1110,7 @@ export default function AudiobookView({
           ? `${scopeLabel} is ready to listen to`
           : data.resumed
             ? `Resuming ${scopeLabel} from completed chapters.`
-            : `Started ${scopeLabel}. Chapters will appear as they finish.`,
+            : `Started ${scopeLabel}. Sections will appear as they finish.`,
       );
       return true;
     } catch (error) {
@@ -1803,7 +1803,7 @@ export default function AudiobookView({
                               (chapter) => chapter.narratable !== false,
                             ).length ??
                             0}{" "}
-                          chapters ready ·{" "}
+                          sections ready ·{" "}
                           {formatDisplayTitle(
                             selectedBookJob.style,
                             "Faithful",
@@ -1852,21 +1852,23 @@ export default function AudiobookView({
                         </div>
                         <div>
                           <h3 className="text-sm font-semibold">
-                            Available audio ready
+                            Recording ready
                           </h3>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            {formatActualDuration(selectedBookJob.durationSeconds)}{selectedBookJob.activeChapterTitle ? " · " + selectedBookJob.activeChapterTitle : ""} · {selectedBookJob.availableChapterCount || 0} of {selectedBookJob.chapterCount ?? selectedBookMetadata.chapters?.filter((chapter) => chapter.narratable !== false).length ?? 0} chapters · {selectedBookJob.outputFormat.toUpperCase()}
+                            {formatActualDuration(selectedBookJob.durationSeconds)}{selectedBookJob.activeChapterTitle ? " · " + selectedBookJob.activeChapterTitle : ""} · {selectedBookJob.outputFormat.toUpperCase()}
                             {formatFileSize(selectedBookJob.fileSizeBytes)
                               ? ` · ${formatFileSize(selectedBookJob.fileSizeBytes)}`
                               : ""}
                           </p>
                         </div>
                       </div>
-                      <p className="rounded-lg bg-primary/5 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
-                        {selectedBookMetadata.chapters?.length && selectedBookMetadata.chapters.length > (selectedBookJob.availableChapterCount || 0)
-                          ? "This file includes " + (selectedBookJob.availableChapterCount || 0) + " of the book's " + selectedBookMetadata.chapters.length + " sections."
-                          : "This file includes all playable sections."}
-                      </p>
+                      {selectedBookJob.availableChapterCount != null && selectedBookJob.availableChapterCount > 0 && (
+                        <p className="rounded-lg bg-primary/5 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                          {selectedBookMetadata.chapters?.length && selectedBookMetadata.chapters.length >= selectedBookJob.availableChapterCount
+                            ? `This file includes ${selectedBookJob.availableChapterCount} of the book's ${selectedBookMetadata.chapters.length} sections.`
+                            : `This file includes ${selectedBookJob.availableChapterCount} ${selectedBookJob.availableChapterCount === 1 ? "section" : "sections"}.`}
+                        </p>
+                      )}
                       <Button
                         className="w-full"
                         variant="outline"
@@ -2082,7 +2084,7 @@ export default function AudiobookView({
                       ))}
                       <div className="mt-2 border-t border-border px-2 pt-3">
                         <p className="mb-2 text-[11px] text-muted-foreground">
-                          Choose chapters to make one shorter audio track. Your existing audio stays saved.
+                          Choose sections to make one shorter audio track. Your existing audio stays saved.
                         </p>
                         <Button
                           type="button"
@@ -2100,14 +2102,14 @@ export default function AudiobookView({
                               formatChapterTitle(chapter.title, selectedBookMetadata.chapters?.indexOf(chapter) ?? index),
                             );
                             if (window.confirm(
-                              `Create audio for ${titles.length} selected chapter${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
+                              `Create audio for ${titles.length} selected section${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
                             )) {
                               void generateFullBook(selectedBook, selectedSections.map((chapter) => chapter.id));
                             }
                           }}
                         >
                           <Headphones className="h-3.5 w-3.5" />
-                          Create selected chapters ({selectedSections.length})
+                          Create selected sections ({selectedSections.length})
                         </Button>
                       </div>
                     </div>

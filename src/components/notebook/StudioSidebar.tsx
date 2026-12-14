@@ -1,3 +1,4 @@
+import { BookWorkspace } from './NotebookBookWorkspace';
 import { useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import React from 'react';
 import { Button } from '@/components/ui/button';
@@ -166,7 +167,10 @@ const StudioSidebar = ({
   const [isResearchGoalsSectionOpen, setIsResearchGoalsSectionOpen] = React.useState(false);
   const [isAgentMissionsSectionOpen, setIsAgentMissionsSectionOpen] = React.useState(false);
   const [isComparisonSectionOpen, setIsComparisonSectionOpen] = React.useState(false);
-  const [activeWorkspace, setActiveWorkspace] = React.useState<'studio' | 'audiobook'>('studio');
+  const workspace = React.useContext(BookWorkspace);
+  const [localWorkspace, selectLocal] = React.useState<'studio' | 'audiobook'>('studio');
+  const activeWorkspace = workspace?.active ?? localWorkspace;
+  const setActiveWorkspace = workspace?.select ?? selectLocal;
 
   const { notes, sources, usableSources, sourcesLoading, sourcesFetching, sourcesError, retrySources, installedModels, conceptMaps, currentSession, savedQuizzes, quizHistory } = data;
   const sourceCount = sources?.length ?? 0;
@@ -285,6 +289,7 @@ const StudioSidebar = ({
   const sortedNotes = notes ? [...notes].sort((a, b) => new Date(b.updated_at || b.updatedAt).getTime() - new Date(a.updated_at || a.updatedAt).getTime()) : [];
 
   if (activeWorkspace === 'audiobook' && notebookId) {
+    if (workspace) return <div className="h-full w-full overflow-hidden border-l border-border bg-background" ref={workspace.attach} />;
     return (
       <div className="flex h-full w-full flex-col overflow-hidden border-l border-border bg-background">
         <React.Suspense fallback={<p role="status" className="p-4 text-sm">Loading audiobook studio…</p>}>
