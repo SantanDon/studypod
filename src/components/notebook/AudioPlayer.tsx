@@ -221,9 +221,9 @@ const AudioPlayer = ({
             {loading ? (
               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
             ) : isPlaying ? (
-              <Pause className="h-4 w-4" />
+              <Pause stroke="white" className="h-5 w-5 !text-white" />
             ) : (
-              <Play className="h-4 w-4" />
+              <Play stroke="white" className="h-5 w-5 !text-white" />
             )}
           </Button>
 

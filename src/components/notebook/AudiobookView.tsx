@@ -900,6 +900,17 @@ export default function AudiobookView({
     }
   };
 
+  const previewController = useRef<AbortController | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const stopPreview = useCallback(() => {
+    if (!previewController.current) return;
+    previewController.current.abort();
+    previewController.current = null;
+    setGenerating(false);
+  }, [setGenerating]);
+
+  useEffect(() => stopPreview, [stopPreview, selectedBook?.id, selectedVoice, selectedStyle, effectiveProvider]);
+
   const generateChapterPreview = async (
     book: AudiobookSource,
     chapter: ChapterMeta,
@@ -907,11 +918,23 @@ export default function AudiobookView({
     const metadata = parseMetadata(book.metadata);
     const fileName = metadata.fileName || book.title || "book.epub";
     const pronunciations = pronunciationsByBook[book.id] || [];
+    stopPreview();
+    const controller = new AbortController();
+    previewController.current = controller;
+    const started = Date.now();
+    setElapsedSeconds(0);
+    const timer = window.setInterval(() => setElapsedSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    const timeout = window.setTimeout(() => {
+      if (previewController.current !== controller) return;
+      stopPreview();
+      toast.error("Sample timed out. Try again when your voice is ready.");
+    }, 300000);
     setGenerating(true);
     setCurrentBookId(book.id);
     setCurrentChapterId(chapter.id);
     try {
       const response = await fetch(`${API_BASE_URL}/audiobook/preview`, {
+        signal: controller.signal,
         method: "POST",
         headers: jsonHeaders(),
         body: JSON.stringify({
@@ -923,8 +946,15 @@ export default function AudiobookView({
           pronunciations,
         }),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        if (controller.signal.aborted) return;
+        toast.error(response.status === 503
+          ? "The narrator is temporarily unavailable. Try again shortly."
+          : "Could not create the sample. Check your voice settings and try again.");
+        return;
+      }
       const blob = await response.blob();
+      if (controller.signal.aborted) return;
       const nextUrl = URL.createObjectURL(blob);
       if (audioUrl?.startsWith("blob:")) URL.revokeObjectURL(audioUrl);
       setPlaybackMediaId(
@@ -933,10 +963,16 @@ export default function AudiobookView({
       setPlaybackTitle(`${formatChapterTitle(chapter.title)} - preview`);
       setAudioUrl(nextUrl);
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error("Chapter preview failed", error);
       toast.error("Could not create the sample. Check your voice settings and try again.");
     } finally {
-      setGenerating(false);
+      window.clearInterval(timer);
+      window.clearTimeout(timeout);
+      if (previewController.current === controller) {
+        previewController.current = null;
+        setGenerating(false);
+      }
     }
   };
 
@@ -1584,6 +1620,8 @@ export default function AudiobookView({
                     selectedPreviewChapter &&
                     generateChapterPreview(selectedBook, selectedPreviewChapter)
                   }
+                  onCancelPreview={stopPreview}
+                  elapsedSeconds={elapsedSeconds}
                   isPreviewing={isGenerating}
                   previewLabel={
                     selectedPreviewChapter

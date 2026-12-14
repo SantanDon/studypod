@@ -59,6 +59,8 @@ interface AudiobookDirectionPanelProps {
   pronunciations: PronunciationEntry[];
   onPronunciationsChange: (entries: PronunciationEntry[]) => void;
   onPreview: () => void;
+  onCancelPreview?: () => void;
+  elapsedSeconds?: number;
   isPreviewing: boolean;
   previewLabel?: string;
   onWarmExpressive?: () => void;
@@ -92,6 +94,8 @@ export default function AudiobookDirectionPanel({
   pronunciations,
   onPronunciationsChange,
   onPreview,
+  onCancelPreview,
+  elapsedSeconds = 0,
   isPreviewing,
   previewLabel,
   onWarmExpressive,
@@ -365,9 +369,15 @@ export default function AudiobookDirectionPanel({
         {isPreviewing ? 'Creating sample…' : `Listen to a sample${previewLabel ? ` · ${previewLabel}` : ''}`}
       </Button>
       {isPreviewing && (
-        <p role="status" className="text-center text-xs text-muted-foreground">
-          The first sample can take a minute or more. Keep this tab open.
-        </p>
+        <div className="text-center text-sm">
+          <p role="status" className="text-muted-foreground">The first sample can take a minute or more. Keep this tab open.</p>
+          {onCancelPreview && (
+            <div className="flex items-center justify-center gap-3">
+              <span role="timer" className="tabular-nums">{elapsedSeconds}s elapsed</span>
+              <Button type="button" variant="outline" onClick={onCancelPreview}>Stop waiting</Button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
