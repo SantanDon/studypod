@@ -1,3 +1,4 @@
+import { ScanOriginal } from "./ScanOriginal";
 import { remainingScanWords, nextScanWord } from "@/lib/extraction/scanWord";
 import { prepareSourceNarration, sourceMetadata } from '@/lib/audio/sourceNarration';
 import { hasNarrationManifest, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
@@ -359,7 +360,7 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ file: File; name: string; pages: string[]; words: string[][]; edited?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
   const wordAnnouncement = useRef<HTMLSpanElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
@@ -775,7 +776,7 @@ export default function AudiobookView({
         });
         if (controller.signal.aborted) return;
         if (!result.success) throw new Error(result.error || "Could not read this scan.");
-        setScanDraft({ name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, reviewPages: flagged, index: flagged[0] ?? 0 });
+        setScanDraft({ file, name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, reviewPages: flagged, index: flagged[0] ?? 0 });
         return;
       }
       const formData = new FormData();
@@ -1357,6 +1358,7 @@ export default function AudiobookView({
                   </div>
                 </div>
               )}
+              <ScanOriginal file={scanDraft.file} page={scanDraft.index + 1} />
               <textarea ref={scanEditor} spellCheck={false} key={scanDraft.index} aria-label="Scanned book text" placeholder="No text detected. Type missing text here or leave blank to skip."
                 className="h-[22dvh] min-h-24 w-full rounded-md border bg-background p-3 leading-relaxed sm:h-[38dvh]"
                 disabled={isUploadingBook} value={scanDraft.pages[scanDraft.index]}
