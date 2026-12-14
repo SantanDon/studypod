@@ -1,3 +1,4 @@
+import { remainingScanWords, scanWordPosition } from "@/lib/extraction/scanWord";
 import { prepareSourceNarration, sourceMetadata } from '@/lib/audio/sourceNarration';
 import { hasNarrationManifest, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -360,6 +361,7 @@ export default function AudiobookView({
   const [scanProgress, setScanProgress] = useState("");
   const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
+  const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
   const scanController = useRef<AbortController | null>(null);
   useEffect(() => () => scanController.current?.abort(), []);
   const [isUploadingBook, setIsUploadingBook] = useState(false);
@@ -1291,23 +1293,22 @@ export default function AudiobookView({
                     index: scanDraft.flagged.find(i => i > scanDraft.index) ?? scanDraft.flagged[0],
                   })}>{scanDraft.flagged.length > 1 ? "Checked · next" : "Mark checked"}</Button>
                 )}
-                {scanDraft.flagged.length > 0 && (
+                {scanDraft.flagged.length > 0 && !scanDraft.flagged.includes(scanDraft.index) && (
                   <Button variant="outline" size="sm" onClick={() => setScanDraft({
                     ...scanDraft, index: scanDraft.flagged.find(i => i > scanDraft.index) ?? scanDraft.flagged[0],
                   })}>Next flagged page ({scanDraft.flagged.length})</Button>
                 )}
               </div>
-              {scanDraft.words[scanDraft.index].length > 0 && (
+              {scanSuggestions.length > 0 && (
                 <div className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto text-sm">
                   <span>Check spelling</span>
-                  {scanDraft.words[scanDraft.index].map(word => (
+                  {scanSuggestions.map(word => (
                     <Button key={word} size="sm" variant="outline" className="max-w-full"
-                      disabled={isUploadingBook || !scanDraft.pages[scanDraft.index].includes(word)}
+                      disabled={isUploadingBook}
                       onClick={() => {
                         const editor = scanEditor.current;
                         if (!editor) return;
-                        const start = editor.value.indexOf(word, editor.selectionEnd);
-                        const position = start < 0 ? editor.value.indexOf(word) : start;
+                        const position = scanWordPosition(editor.value, word, editor.selectionEnd);
                         if (position < 0) return;
                         // A selection alone may stay below the fold. Measure wrapped
                         // text at the editor's real width without changing its value.
@@ -1350,14 +1351,14 @@ export default function AudiobookView({
                   Accept possible errors on {scanDraft.flagged.length} unchecked {scanDraft.flagged.length === 1 ? "page" : "pages"}
                 </label>
               )}
-              <DialogFooter className="flex-row flex-wrap justify-end gap-2">
+              <DialogFooter className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap sm:space-x-0">
                 <Button variant="ghost" disabled={isUploadingBook || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => {
                     const text = new Blob([scanDraft.pages.join("\n\n")], { type: "text/plain;charset=utf-8" });
                     triggerAudiobookDownload(URL.createObjectURL(text), scanDraft.name, true);
                   }}>Save text locally</Button>
                 <Button variant="outline" disabled={isUploadingBook} onClick={() => setScanDraft(null)}>Cancel</Button>
-                <Button disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
+                <Button className="col-span-2" disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
                   {isUploadingBook ? "Adding…" : scanDraft.acceptRemaining && scanDraft.flagged.length ? "Add with warnings" : "Add reviewed book"}
                 </Button>
