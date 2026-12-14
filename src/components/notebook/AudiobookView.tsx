@@ -359,8 +359,9 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewTotal: number; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
+  const wordAnnouncement = useRef<HTMLSpanElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
   function selectSuggestion(requested?: string) {
     const editor = scanEditor.current;
@@ -368,6 +369,9 @@ export default function AudiobookView({
     const match = nextScanWord(editor.value, requested ? [requested] : scanSuggestions, editor.selectionEnd);
     if (!match) return;
     const { position, word } = match;
+    if (wordAnnouncement.current) {
+      wordAnnouncement.current.textContent = 'Selected ' + word + ', character ' + (position + 1);
+    }
     // A selection alone may stay below the fold. Measure wrapped
     // text at the editor's real width without changing its value.
     const mirror = document.createElement("div");
@@ -771,7 +775,7 @@ export default function AudiobookView({
         });
         if (controller.signal.aborted) return;
         if (!result.success) throw new Error(result.error || "Could not read this scan.");
-        setScanDraft({ name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, reviewTotal: flagged.length, index: flagged[0] ?? 0 });
+        setScanDraft({ name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, reviewPages: flagged, index: flagged[0] ?? 0 });
         return;
       }
       const formData = new FormData();
@@ -1310,16 +1314,13 @@ export default function AudiobookView({
           {scanDraft && (
             <>
               <div className="flex flex-wrap items-center gap-3 text-sm">
-                <select aria-label="Scanned page" className="rounded-md border bg-background p-2"
+                <select aria-label="Scanned page" className="max-w-full rounded-md border bg-background p-2"
                   value={scanDraft.index}
                   onChange={e => setScanDraft({ ...scanDraft, index: Number(e.target.value) })}>
                   {scanDraft.pages.map((text, i) => (
-                    <option key={i} value={i}>Page {i + 1}{!text.trim() ? " · Blank" : scanDraft.flagged.includes(i) ? " · Check text" : ""}</option>
+                    <option key={i} value={i}>Page {i + 1}{scanDraft.scores[i] !== undefined ? ' · ' + scanDraft.scores[i] + '% confidence' : ''}{!text.trim() ? " · Blank" : ""}{scanDraft.flagged.includes(i) ? " · Check text" : scanDraft.reviewPages.includes(i) ? " · Checked" : ""}</option>
                   ))}
                 </select>
-                {scanDraft.scores[scanDraft.index] !== undefined && (
-                  <span>Scan confidence {scanDraft.scores[scanDraft.index]}%</span>
-                )}
                 {scanDraft.flagged.includes(scanDraft.index) && (
                   <Button variant="outline" size="sm" onClick={() => setScanDraft({
                     ...scanDraft, flagged: scanDraft.flagged.filter(i => i !== scanDraft.index),
@@ -1332,20 +1333,21 @@ export default function AudiobookView({
                   })}>Next flagged page ({scanDraft.flagged.length})</Button>
                 )}
               </div>
-              {scanDraft.reviewTotal > 0 && (
+              {scanDraft.reviewPages.length > 0 && (
                 <div className="flex items-center gap-3 text-sm">
-                  <span role="status">{scanDraft.reviewTotal - scanDraft.flagged.length} of {scanDraft.reviewTotal} flagged pages checked</span>
+                  <span role="status">{scanDraft.reviewPages.length - scanDraft.flagged.length} of {scanDraft.reviewPages.length} flagged pages checked</span>
                   <progress aria-label="Flagged pages checked" className="h-2 w-12 flex-1 accent-indigo-700"
-                    max={scanDraft.reviewTotal} value={scanDraft.reviewTotal - scanDraft.flagged.length} />
+                    max={scanDraft.reviewPages.length} value={scanDraft.reviewPages.length - scanDraft.flagged.length} />
                 </div>
               )}
+              <span key={scanDraft.index} ref={wordAnnouncement} className="sr-only" role="status" />
               {scanSuggestions.length > 0 && (
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Button size="sm" variant="secondary" disabled={isUploadingBook}
                     onClick={() => selectSuggestion()}>
                     Next word ({scanSuggestions.length})
                   </Button>
-                  <div role="group" aria-label="Words to check" className="flex min-w-0 gap-2 overflow-x-auto">
+                  <div role="group" aria-label="Words to check" className="flex max-h-24 min-w-0 flex-wrap gap-2 overflow-y-auto p-1">
                     {scanSuggestions.map(word => (
                       <Button key={word} size="sm" variant="outline" className="max-w-full shrink-0"
                         disabled={isUploadingBook} onClick={() => selectSuggestion(word)}>

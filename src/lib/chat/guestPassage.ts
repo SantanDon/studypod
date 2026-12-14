@@ -14,29 +14,56 @@ export const revisionGuide = {
   ].join('\n\n'),
 };
 
-const ignored = new Set('a an and are at be can could did do does find for from how i in is it me my of on passage please should the to what when where which with would'.split(' '));
+const ignored = new Set('a an and are at be can could did do does find for from how i in is it me my of on passage please should the to what when where which who with would'.split(' '));
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => tokens(text).filter(word => !ignored.has(word));
 
 export function findGuestPassage(question: string, sources: LocalSource[]): Citation | undefined {
-  const phrase = terms(question);
+  // Keep topic words together even when a question introduces a speaker.
+  const topic = question.match(/\b(?:say|says|said|write|writes|wrote) about (.+)/iu)?.[1];
+  const phrase = terms(topic || question);
+  const speaker = topic ? terms(question.split(/\b(?:say|says|said|write|writes|wrote) about /iu)[0]) : [];
   const query = [...new Set(phrase)];
   if (!query.length) return;
   let best: Citation | undefined;
   let highest = 0;
+  const identity = question.trim().match(/^who is (?:the )?([\p{L}\p{N}]+)/iu)?.[1].toLowerCase();
   for (const source of sources) {
-    for (const [index, line] of (source.content || '').split('\n').entries()) {
-      const lineTerms = terms(line);
+    const lines = (source.content || '').split('\n');
+    let previous: string[] = [];
+    for (const [index, line] of lines.entries()) {
+      const current = terms(line);
+      const before = previous;
+      previous = current;
+      if (!current.length || !query.some(term => current.includes(term))) continue;
+
+      // PDF extraction wraps sentences. Only join lines when both contribute
+      // distinct search terms, and never cross a blank paragraph boundary.
+      const joined = before.length > 0 && query.some(term => before.includes(term) && !current.includes(term))
+        && query.some(term => current.includes(term) && !before.includes(term));
+      const lineTerms = joined ? [...before, ...current] : current;
       const words = new Set(lineTerms);
       const matches = query.filter(term => words.has(term)).length;
       if (matches < Math.ceil(query.length / 2)) continue;
-      const containsPhrase = phrase.length > 1 && lineTerms.some((word, start) =>
+      const phraseStart = lineTerms.findIndex((word, start) =>
         word === phrase[0] && phrase.every((term, offset) => lineTerms[start + offset] === term));
-      const score = matches * 2 + Number(containsPhrase);
+      const containsPhrase = phrase.length > 1 && phraseStart >= 0;
+      const excerpt = joined ? (lines[index - 1] + '\n' + line).trim() : line.trim();
+      const raw: string[] = identity ? tokens(excerpt.replace(/['’]s\b/giu, 's')) : [];
+      const statesIdentity = raw.some((word, i) => word === identity &&
+        (raw[i - 1] === 'is' || (raw[i - 1] === 'the' && raw[i - 2] === 'is')));
+      // A statement about a topic is more useful than a passing mention.
+      const explainsTopic = topic && phraseStart >= 0 &&
+        ['never', 'always', 'often', 'sometimes', 'has', 'had', 'will', 'must'].includes(lineTerms[phraseStart + phrase.length]);
+      const mentionsSpeaker = speaker.some(term => words.has(term));
+      const score = matches * 4 + Number(containsPhrase) + (statesIdentity ? 2 : 0)
+        + (mentionsSpeaker ? 2 : 0) + (explainsTopic ? 1 : 0);
       if (score <= highest) continue;
       highest = score;
+      const continues = /\b(?:and|or|but|the|a|of|to)$/iu.test(excerpt) && !!lines[index + 1]?.trim();
       best = { citation_id: 1, source_id: source.id, source_title: source.title,
-        source_type: source.type, excerpt: line.trim(), chunk_lines_from: index + 1, chunk_lines_to: index + 1 };
+        source_type: source.type, excerpt: continues ? excerpt + "\n" + lines[index + 1].trimEnd() : excerpt,
+        chunk_lines_from: joined ? index : index + 1, chunk_lines_to: index + (continues ? 2 : 1) };
     }
   }
   return best;

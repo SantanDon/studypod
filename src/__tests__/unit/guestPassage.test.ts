@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest';
+import { findGuestPassage, revisionGuide } from '@/lib/chat/guestPassage';
+import type { LocalSource } from '@/services/localStorageService';
+
+function search(question: string, content: string) {
+  return findGuestPassage(question, [{ id: 'book', title: 'Book', type: 'pdf', content } as LocalSource]);
+}
+
+it('cites both lines of a wrapped passage when each supplies search terms', () => {
+  expect(search('What did Dr. Smith see on the landing on April 16?', 'Intro\nApril 16, Dr. Smith saw\na bird on the landing.\nAfterwards')).toMatchObject({
+    chunk_lines_from: 2, chunk_lines_to: 3, excerpt: 'April 16, Dr. Smith saw\na bird on the landing.',
+  });
+});
+
+it('does not bridge blank paragraphs or invent absent evidence', () => {
+  expect(search('blue train station', 'blue\n\ntrain')).toBeUndefined();
+  expect(search('orbital period of Saturn', revisionGuide.content)).toBeUndefined();
+  expect(search('What should I do on Friday?', revisionGuide.content)).toMatchObject({ chunk_lines_from: 9, chunk_lines_to: 9 });
+});
+
+it('prefers an explicit identification to a mention', () => {
+  expect(search('Who is the author of the report?', 'The author wrote the report.\n\nThe report concludes that\nSam is the author.')).toMatchObject({ chunk_lines_from: 3, chunk_lines_to: 4 });
+});
+
+it('distinguishes a possessive mention from an identity', () => {
+  expect(search('Who is the editor?', "It is the editor's choice.\n\nLee is the editor.")).toMatchObject({ chunk_lines_from: 3 });
+});
+
+it('prefers statements about a topic and keeps a wrapped ending', () => {
+  expect(search('What does the author say about winter storms?', 'We noticed winter storms.\n\nWinter storms often bring rain or\nsnow.')).toMatchObject({ chunk_lines_from: 3, chunk_lines_to: 4 });
+});
