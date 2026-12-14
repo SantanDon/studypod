@@ -613,6 +613,19 @@ function extractSectionTitle(pages, startIndex, endIndex) {
   return { title: "", titlePageIndex: -1, bodyLinesToSkip: 0 };
 }
 
+function allocateSectionId(usedIds, label, index) {
+  const base = sectionId(label, index);
+  let suffix = usedIds.get(base) || 1;
+  let candidate = base;
+  while (usedIds.has(candidate)) {
+    suffix += 1;
+    candidate = base + "-" + suffix;
+  }
+  usedIds.set(base, suffix);
+  if (candidate !== base) usedIds.set(candidate, 1);
+  return candidate;
+}
+
 function sectionId(label, index) {
   const slug = String(label || `section-${index + 1}`)
     .toLowerCase()
@@ -737,12 +750,6 @@ function splitPdfPagesIntoChapterResult(
   const chapters = [];
   const usedIds = new Map();
   let currentParentId = null;
-  const uniqueSectionId = (label) => {
-    const base = sectionId(label, chapters.length);
-    const seen = usedIds.get(base) || 0;
-    usedIds.set(base, seen + 1);
-    return seen === 0 ? base : `${base}-${seen + 1}`;
-  };
 
   const firstStart = starts[0];
   const frontMatterPages = normalizedPages
@@ -890,7 +897,7 @@ function splitPdfPagesIntoChapterResult(
     );
     if (!sourceText) continue;
 
-    const id = uniqueSectionId(displayTitle);
+    const id = allocateSectionId(usedIds, displayTitle, chapters.length);
     const isDivider = ["part", "book"].includes(start.kind) &&
       body.split(/\s+/).filter(Boolean).length < 3;
     const level = currentParentId && start.kind === "chapter" ? 2 : 1;
@@ -1183,6 +1190,7 @@ export function splitTextIntoChapters(text, fallbackTitle = "Book") {
 
   const lines = cleaned.split("\n");
   const sections = [];
+  const usedIds = new Map();
   let currentTitle = fallbackTitle;
   let currentLines = [];
   let currentLength = 0;
@@ -1194,7 +1202,7 @@ export function splitTextIntoChapters(text, fallbackTitle = "Book") {
     if (!sectionText) return;
     const title = currentTitle || `Section ${sections.length + 1}`;
     sections.push({
-      id: sectionId(title, sections.length),
+      id: allocateSectionId(usedIds, title, sections.length),
       title,
       text: sectionText,
       order: sections.length + 1,
