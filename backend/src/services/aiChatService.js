@@ -641,6 +641,23 @@ export function selectRelevantContent(
         : null,
     );
   }
+  // Repeated mentions early in a long book can crowd out a later
+  // explanation. Preserve the final literal occurrence of each key term
+  // after the strongest matches, within the same context budget.
+  if (cleanContent.length > 10 * maxChars && maxChars >= 2400) {
+    const pending = new Set(focusedTerms.slice(0, 6));
+    const endings = [];
+    for (let i = chunks.length - 1; i >= 0 && pending.size; i--) {
+      const tokens = tokenize(chunks[i].text);
+      if (!tokens.some(term => pending.has(term))) continue;
+      for (const term of tokens) pending.delete(term);
+      endings.push(i);
+    }
+    for (const i of endings) addCandidate({ ...chunks[i], index: i });
+    for (const i of endings) {
+      if (chunks[i + 1]) addCandidate({ ...chunks[i + 1], index: i + 1 });
+    }
+  }
   for (const chunk of ranked) addCandidate(chunk);
 
   const selected = [];

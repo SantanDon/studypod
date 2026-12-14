@@ -57,14 +57,30 @@ const SourceContentViewer = ({
 
   useEffect(() => {
     if (!hasValidCitationLines || !sourceContent) return;
-    const frame = requestAnimationFrame(() => {
-      const line = highlightedContentRef.current;
-      const viewport = scrollAreaViewportRef.current?.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
-      if (!line || !viewport) return;
+    const line = highlightedContentRef.current;
+    const viewport = scrollAreaViewportRef.current?.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
+    if (!line || !viewport) return;
+
+    // Wrapping and font loads can move a passage after the first paint.
+    const align = () => {
       const offset = line.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
       viewport.scrollTop += offset - Math.max(0, (viewport.clientHeight - line.offsetHeight) / 2);
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+    const frame = requestAnimationFrame(align);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(align);
+    observer?.observe(viewport);
+    observer?.observe(line);
+    if (line.parentElement) observer?.observe(line.parentElement);
+
+    // Let readers scroll away without a later resize pulling them back.
+    const events = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      events.forEach(event => viewport.removeEventListener(event, stop));
+    };
+    events.forEach(event => viewport.addEventListener(event, stop, { passive: true }));
+    return stop;
   }, [citation?.citation_id, citation?.chunk_lines_from, citation?.chunk_lines_to, citation?.source_id, hasValidCitationLines, sourceContent, accordionValue]);
 
   // Close guide when a real citation is clicked (has valid line data)

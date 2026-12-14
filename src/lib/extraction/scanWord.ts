@@ -14,6 +14,21 @@ export function scanWordPosition(text: string, word: string, from = 0): number {
   return first;
 }
 
+export function nextScanWord(text: string, words: string[], from: number) {
+  let next: { word: string; position: number } | undefined;
+  let best = Infinity;
+  for (const word of words) {
+    const position = scanWordPosition(text, word, from);
+    if (position < 0) continue;
+    const distance = position >= from ? position - from : text.length - from + position;
+    if (distance < best) {
+      best = distance;
+      next = { word, position };
+    }
+  }
+  return next;
+}
+
 export function remainingScanWords(text: string, words: string[]) {
   return words.filter(word => scanWordPosition(text, word) >= 0);
 }

@@ -6,6 +6,16 @@ const question = "Which gas do plants take in as a reactant?";
 const support = "Green plants consume carbon dioxide and release oxygen under the influence of light.";
 
 describe("bounded complete citation retrieval", () => {
+  it("retains late disclosures in long books without confusing partial words", () => {
+    const early = "The narrator recalls the long crossing of the mountains. ";
+    const reveal = "Mira finally discloses that she was the narrator.";
+    const source = early.repeat(1000) + reveal + "\nA narratorial aside.";
+    const result = selectRelevantContent(source, "Who was the narrator?", 5000);
+    expect(result).toContain(reveal);
+    expect(result).toContain(early.trim());
+    expect(result.length).toBeLessThanOrEqual(5000);
+  });
+
   it("preserves literal sentence boundaries without overlap or budget slicing", () => {
     const sentences = Array.from({ length: 40 }, (_, i) => `Plants take in gas in experiment ${i} while researchers record the observations.`);
     const source = sentences.join(" ");

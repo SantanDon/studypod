@@ -1,4 +1,4 @@
-import { remainingScanWords, scanWordPosition } from "@/lib/extraction/scanWord";
+import { remainingScanWords, nextScanWord } from "@/lib/extraction/scanWord";
 import { prepareSourceNarration, sourceMetadata } from '@/lib/audio/sourceNarration';
 import { hasNarrationManifest, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -362,6 +362,34 @@ export default function AudiobookView({
   const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewTotal: number; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
+  function selectSuggestion(requested?: string) {
+    const editor = scanEditor.current;
+    if (!editor) return;
+    const match = nextScanWord(editor.value, requested ? [requested] : scanSuggestions, editor.selectionEnd);
+    if (!match) return;
+    const { position, word } = match;
+    // A selection alone may stay below the fold. Measure wrapped
+    // text at the editor's real width without changing its value.
+    const mirror = document.createElement("div");
+    const style = getComputedStyle(editor);
+    Object.assign(mirror.style, {
+      position: "fixed", visibility: "hidden", whiteSpace: "pre-wrap",
+      overflowWrap: "break-word", boxSizing: "border-box",
+      font: style.font, lineHeight: style.lineHeight, padding: style.padding,
+      letterSpacing: style.letterSpacing, width: editor.clientWidth + "px",
+    });
+    mirror.textContent = editor.value.slice(0, position);
+    const marker = document.createElement("span");
+    marker.textContent = word;
+    mirror.append(marker);
+    document.body.append(mirror);
+    const top = marker.offsetTop;
+    mirror.remove();
+    editor.focus();
+    editor.setSelectionRange(position, position + word.length);
+    editor.scrollTop = Math.max(0, top - editor.clientHeight / 2);
+  }
+
   const closeScanReview = () => {
     if (isUploadingBook) return;
     if (scanDraft?.edited && !window.confirm("Discard your PDF corrections? Choose Cancel to keep reviewing or save the text locally.")) return;
@@ -1267,7 +1295,7 @@ export default function AudiobookView({
     >
       {scanProgress && (
         <div className="flex items-center justify-between gap-2 border-b px-4 py-2 text-sm">
-          <span role="status">{scanProgress}</span>
+          <span role="status" aria-live="polite">{scanProgress}</span>
           <Button variant="ghost" size="sm" onClick={() => scanController.current?.abort()}>Cancel scan</Button>
         </div>
       )}
@@ -1312,40 +1340,19 @@ export default function AudiobookView({
                 </div>
               )}
               {scanSuggestions.length > 0 && (
-                <div className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto text-sm">
-                  <span>Select to correct</span>
-                  {scanSuggestions.map(word => (
-                    <Button key={word} size="sm" variant="outline" className="max-w-full"
-                      disabled={isUploadingBook}
-                      onClick={() => {
-                        const editor = scanEditor.current;
-                        if (!editor) return;
-                        const position = scanWordPosition(editor.value, word, editor.selectionEnd);
-                        if (position < 0) return;
-                        // A selection alone may stay below the fold. Measure wrapped
-                        // text at the editor's real width without changing its value.
-                        const mirror = document.createElement("div");
-                        const style = getComputedStyle(editor);
-                        Object.assign(mirror.style, {
-                          position: "fixed", visibility: "hidden", whiteSpace: "pre-wrap",
-                          overflowWrap: "break-word", boxSizing: "border-box",
-                          font: style.font, lineHeight: style.lineHeight, padding: style.padding,
-                          letterSpacing: style.letterSpacing, width: editor.clientWidth + "px",
-                        });
-                        mirror.textContent = editor.value.slice(0, position);
-                        const marker = document.createElement("span");
-                        marker.textContent = word;
-                        mirror.append(marker);
-                        document.body.append(mirror);
-                        const top = marker.offsetTop;
-                        mirror.remove();
-                        editor.focus();
-                        editor.setSelectionRange(position, position + word.length);
-                        editor.scrollTop = Math.max(0, top - editor.clientHeight / 2);
-                      }}>
-                      <span className="truncate">{word}</span>
-                    </Button>
-                  ))}
+                <div className="flex min-w-0 items-center gap-2">
+                  <Button size="sm" variant="secondary" disabled={isUploadingBook}
+                    onClick={() => selectSuggestion()}>
+                    Next word ({scanSuggestions.length})
+                  </Button>
+                  <div role="group" aria-label="Words to check" className="flex min-w-0 gap-2 overflow-x-auto">
+                    {scanSuggestions.map(word => (
+                      <Button key={word} size="sm" variant="outline" className="max-w-full shrink-0"
+                        disabled={isUploadingBook} onClick={() => selectSuggestion(word)}>
+                        <span className="truncate">{word}</span>
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               )}
               <textarea ref={scanEditor} spellCheck={false} key={scanDraft.index} aria-label="Scanned book text" placeholder="No text detected. Type missing text here or leave blank to skip."
