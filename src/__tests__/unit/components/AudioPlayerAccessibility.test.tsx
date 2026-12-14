@@ -67,6 +67,7 @@ describe("audio control accessibility", () => {
     expect(changeVoice).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Play" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+    expect(screen.getByRole("slider", { name: "Volume" })).toBeEnabled();
   });
 
   it("preserves visible labels and descriptions on the interactive thumb", () => {

@@ -111,7 +111,7 @@ const AudioPlayer = ({
               {mediaKind === "audiobook" ? "Audiobook" : "Podcast"}
             </p>
             <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
-            {recordingDetails && <p className="mt-1 break-words text-sm text-muted-foreground">{recordingDetails}</p>}
+            {recordingDetails && <p className="mt-1 break-words text-sm leading-5 text-foreground/80">{recordingDetails}</p>}
             {resumedFrom > 0 && (
               <p className="mt-1 text-xs text-muted-foreground" role="status">
                 Resumed at {formatTime(resumedFrom)} - progress saves
@@ -121,11 +121,16 @@ const AudioPlayer = ({
           </div>
         </div>
         {hasRecording && (
-          <div className="ml-auto flex items-center gap-1">
+          <div className={onChangeVoice ? "ml-auto flex flex-col gap-1" : "ml-auto flex items-center gap-1"}>
             <Button variant="outline" size="sm" className="min-h-11 gap-2 rounded-xl shadow-none" onClick={downloadAudio} disabled={loading || !!audioError || isDownloading}>
               {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               {isDownloading ? "Downloading..." : "Download"}
             </Button>
+            {onChangeVoice && (
+              <Button variant="ghost" size="sm" className="min-h-11 rounded-xl text-primary" onClick={onChangeVoice}>
+                Change voice
+              </Button>
+            )}
             {allowDelete && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -260,12 +265,7 @@ const AudioPlayer = ({
           )}
         </div>
 
-        {onChangeVoice && (
-          <Button variant="outline" size="sm" className="min-h-11 rounded-xl" onClick={onChangeVoice}>
-            Change voice
-          </Button>
-        )}
-        {hasRecording && !onChangeVoice && (
+        {hasRecording && (
           <div className="flex items-center gap-2 w-24">
             <Volume2 className="h-4 w-4 text-muted-foreground" />
             <Slider
