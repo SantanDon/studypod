@@ -29,3 +29,11 @@ it('distinguishes a possessive mention from an identity', () => {
 it('prefers statements about a topic and keeps a wrapped ending', () => {
   expect(search('What does the author say about winter storms?', 'We noticed winter storms.\n\nWinter storms often bring rain or\nsnow.')).toMatchObject({ chunk_lines_from: 3, chunk_lines_to: 4 });
 });
+
+
+it('rejects partial two-term matches and conflicting dates', () => {
+  expect(search('plague bacillus', 'A plague broke out.')).toBeUndefined();
+  expect(search('What happened on April 16?', 'It happened on April 17.')).toBeUndefined();
+  expect(search('April 16', 'April\n16 was a Friday.')).toMatchObject({ chunk_lines_from: 1, chunk_lines_to: 2 });
+  for (const question of revisionGuide.questions) expect(search(question, revisionGuide.content)).toBeDefined();
+});

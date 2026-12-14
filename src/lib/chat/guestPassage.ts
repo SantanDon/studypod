@@ -14,7 +14,7 @@ export const revisionGuide = {
   ].join('\n\n'),
 };
 
-const ignored = new Set('a an and are at be can could did do does find for from how i in is it me my of on passage please should the to what when where which who with would'.split(' '));
+const ignored = new Set('a an and are at be can could did do does find for from how i in is it me my of on passage please should that the this to what when where which who with would'.split(' '));
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => tokens(text).filter(word => !ignored.has(word));
 
@@ -25,6 +25,10 @@ export function findGuestPassage(question: string, sources: LocalSource[]): Cita
   const speaker = topic ? terms(question.split(/\b(?:say|says|said|write|writes|wrote) about /iu)[0]) : [];
   const query = [...new Set(phrase)];
   if (!query.length) return;
+  // One shared word cannot establish a two-word topic. Never substitute a
+  // different year, page, or date when the learner gave a number.
+  const requiredMatches = Math.min(query.length, Math.max(2, Math.ceil(query.length / 2)));
+  const numbers = query.filter(term => /^\p{N}+$/u.test(term));
   let best: Citation | undefined;
   let highest = 0;
   const identity = question.trim().match(/^who is (?:the )?([\p{L}\p{N}]+)/iu)?.[1].toLowerCase();
@@ -44,7 +48,7 @@ export function findGuestPassage(question: string, sources: LocalSource[]): Cita
       const lineTerms = joined ? [...before, ...current] : current;
       const words = new Set(lineTerms);
       const matches = query.filter(term => words.has(term)).length;
-      if (matches < Math.ceil(query.length / 2)) continue;
+      if (matches < requiredMatches || numbers.some(number => !words.has(number))) continue;
       const phraseStart = lineTerms.findIndex((word, start) =>
         word === phrase[0] && phrase.every((term, offset) => lineTerms[start + offset] === term));
       const containsPhrase = phrase.length > 1 && phraseStart >= 0;

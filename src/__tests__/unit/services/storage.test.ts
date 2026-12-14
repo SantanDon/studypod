@@ -1,9 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LocalStorageServiceImpl } from '@/services/storage/LocalStorageServiceImpl';
 
 
 describe('LocalStorageService', () => {
   let service: LocalStorageServiceImpl;
+
+  // Deleting a notebook lazily loads audio cleanup. Keep the test environment
+  // alive until the import and its callbacks have settled.
+  afterEach(async () => {
+    await vi.dynamicImportSettled();
+  });
 
   beforeEach(() => {
     localStorage.clear();
