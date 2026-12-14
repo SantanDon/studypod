@@ -5,6 +5,20 @@ import simdCore from "tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url";
 import english from "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url";
 import type { PDFPageProxy } from "pdfjs-dist";
 
+// Only surface uncertain readings. Never autocorrect names or quotations.
+export function uncertainWords(tsv?: string | null) {
+  const words = new Set<string>();
+  for (const row of tsv?.split(/\r?\n/) ?? []) {
+    const fields = row.split("\t");
+    const score = Number(fields[10]);
+    const word = fields[11]?.trim();
+    if (fields[0] === "5" && fields[10] && score >= 0 && score < 55 && word && /\p{L}/u.test(word)) {
+      words.add(word);
+    }
+  }
+  return [...words];
+}
+
 export async function openBookScanner() {
   // Tesseract reports language initialization failures only via errorHandler.
   let failStartup!: (reason: Error) => void;
@@ -38,19 +52,19 @@ export async function openBookScanner() {
         cancel = () => reject(signal?.reason);
         signal?.addEventListener("abort", cancel, { once: true });
       });
-      const { data } = await Promise.race([worker.recognize(canvas), stop]).finally(() => {
+      const { data } = await Promise.race([worker.recognize(canvas, {}, { text: true, tsv: true }), stop]).finally(() => {
         clearTimeout(timeout);
         if (cancel) signal?.removeEventListener("abort", cancel);
       });
       const text = data.text.trim().replace(/([a-z])-\r?\n(?=[a-z])/g, "$1");
-      return { text, confidence: data.confidence };
+      return { text, confidence: data.confidence, words: uncertainWords(data.tsv).filter(word => text.includes(word)) };
     } finally {
       canvas.width = canvas.height = 0;
     }
   }
 
   return {
-    async read(page: PDFPageProxy, report?: (confidence: number, needsReview: boolean) => void, signal?: AbortSignal) {
+    async read(page: PDFPageProxy, report?: (confidence: number, needsReview: boolean, words: string[]) => void, signal?: AbortSignal) {
       let best = await recognize(page, 1450, signal);
       const needsReview = !best.text || best.confidence < 85;
       if (needsReview) {
@@ -61,7 +75,7 @@ export async function openBookScanner() {
           best = retry;
         }
       }
-      report?.(best.confidence, needsReview);
+      report?.(best.confidence, needsReview || best.words.length > 0, best.words);
       return best.text;
     },
     close: () => worker.terminate(),

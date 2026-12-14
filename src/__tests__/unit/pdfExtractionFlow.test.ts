@@ -163,7 +163,7 @@ describe("enhancedPDFExtraction", () => {
 
   it("flags low confidence and blank pages and rescans broken character mappings", async () => {
     const onPage = vi.fn();
-    scanner.read.mockImplementationOnce(async (_, report) => { report(62, true); return "Check this"; })
+    scanner.read.mockImplementationOnce(async (_, report) => { report(62, true, ["Check"]); return "Check this"; })
       .mockImplementationOnce(async (_, report) => { report(0, true); return ""; });
     pdfjs.getDocument.mockReturnValue({
       destroy: vi.fn(),
@@ -173,7 +173,7 @@ describe("enhancedPDFExtraction", () => {
     });
     const result = await enhancedPDFExtraction(new File(["scan"], "scan.pdf"), { onPage });
     expect(result.success).toBe(true);
-    expect(onPage.mock.calls).toEqual([["Check this", true, 62], ["", true, 0]]);
+    expect(onPage.mock.calls).toEqual([["Check this", true, 62, ["Check"]], ["", true, 0, []]]);
   });
 
   it("refuses to return a truncated book as a successful import", async () => {

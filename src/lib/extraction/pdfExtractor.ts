@@ -13,7 +13,7 @@ export interface PDFExtractionOptions {
   maxPages?: number;
   signal?: AbortSignal;
   onScan?: (page: number, total: number) => void;
-  onPage?: (text: string, needsReview: boolean, confidence?: number) => void;
+  onPage?: (text: string, needsReview: boolean, confidence?: number, words?: string[]) => void;
   useWorker?: boolean;
   disableRange?: boolean;
   disableStream?: boolean;
@@ -87,6 +87,7 @@ export async function extractPDFWithFallbacks(
           let text = pageText((await page.getTextContent()).items);
           let confidence: number | undefined;
           let needsReview = false;
+          let words: string[] = [];
           options.onScan?.(number, count);
           if (!text.trim() || /[\uFFFD\u0000]/.test(text)) {
             const { openBookScanner } = await import("./bookScanner");
@@ -95,7 +96,8 @@ export async function extractPDFWithFallbacks(
               options.signal?.throwIfAborted();
               scanner ??= await openBookScanner();
               try {
-                text = await scanner.read(page, (score, review) => {
+                text = await scanner.read(page, (score, review, uncertain = []) => {
+                  words = uncertain;
                   confidence = score;
                   needsReview = review;
                 }, options.signal);
@@ -109,7 +111,7 @@ export async function extractPDFWithFallbacks(
             }
             options.signal?.throwIfAborted();
           }
-          options.onPage?.(text, !text.trim() || needsReview, confidence);
+          options.onPage?.(text, !text.trim() || needsReview, confidence, words);
           if (text.trim()) pages.push(text);
         } finally {
           page.cleanup?.();

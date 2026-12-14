@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { PDFPageProxy } from "pdfjs-dist";
-import { openBookScanner } from "@/lib/extraction/bookScanner";
+import { openBookScanner, uncertainWords } from "@/lib/extraction/bookScanner";
 
 vi.mock("tesseract.js/dist/worker.min.js?url", () => ({ default: "/worker.js" }));
 vi.mock("tesseract.js-core/tesseract-core-lstm.wasm.js?url", () => ({ default: "/core.js" }));
@@ -33,6 +33,13 @@ it.each([
   const accepted = retry === "improved page";
   expect(await scanner.read(page, report)).toBe(accepted ? retry : "original page");
   expect(widths).toEqual(review ? [1450, 2150] : [1450]);
-  expect(report).toHaveBeenCalledWith(accepted ? confidence : score, review);
+  expect(report).toHaveBeenCalledWith(accepted ? confidence : score, review, []);
   await scanner.close();
+});
+
+it("surfaces uncertain words once without proposing corrections", () => {
+  const row = (score: number, word: string) => '5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t'+score+'\t'+word;
+  expect(uncertainWords([row(16, "Twn"), row(40, "Twn"), row(55, "Town"),
+    row(0, "."), row(10, "Émile"), "bad"].join("\n"))).toEqual(["Twn", "Émile"]);
+  expect(uncertainWords(null)).toEqual([]);
 });

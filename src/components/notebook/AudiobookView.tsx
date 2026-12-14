@@ -358,7 +358,8 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
+  const scanEditor = useRef<HTMLTextAreaElement>(null);
   const scanController = useRef<AbortController | null>(null);
   useEffect(() => () => scanController.current?.abort(), []);
   const [isUploadingBook, setIsUploadingBook] = useState(false);
@@ -711,6 +712,7 @@ export default function AudiobookView({
   };
 
   const importBook = async (file: File) => {
+    if (scanController.current) return;
     const controller = new AbortController();
     scanController.current = controller;
     setIsUploadingBook(true);
@@ -728,11 +730,13 @@ export default function AudiobookView({
         if (response.status === 400 && /\.pdf$/i.test(file.name)) {
           const pages: string[] = [];
           const flagged: number[] = [];
+          const words: string[][] = [];
           const scores: (number | undefined)[] = [];
           const { enhancedPDFExtraction } = await import("@/lib/extraction/pdfExtractor");
           const result = await enhancedPDFExtraction(file, {
             signal: controller.signal,
-            onPage: (text, review, confidence) => {
+            onPage: (text, review, confidence, uncertain = []) => {
+              words.push(uncertain);
               scores.push(confidence);
               if (review) flagged.push(pages.length);
               pages.push(text);
@@ -741,7 +745,7 @@ export default function AudiobookView({
           });
           if (controller.signal.aborted) return;
           if (!result.success) throw new Error(result.error || "Could not read this scan.");
-          setScanDraft({ name: file.name.replace(/\.pdf$/i, ".txt"), pages, scores, flagged, index: flagged[0] ?? 0 });
+          setScanDraft({ name: file.name.replace(/\.pdf$/i, ".txt"), pages, words, scores, flagged, index: flagged[0] ?? 0 });
           return;
         }
         throw new Error(message);
@@ -1263,7 +1267,7 @@ export default function AudiobookView({
         </div>
       )}
       <Dialog open={!!scanDraft} onOpenChange={open => { if (!open && !isUploadingBook) setScanDraft(null); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[95dvh] max-w-2xl gap-3 overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Review scanned text</DialogTitle>
             <DialogDescription>
@@ -1286,7 +1290,8 @@ export default function AudiobookView({
                 {scanDraft.flagged.includes(scanDraft.index) && (
                   <Button variant="outline" size="sm" onClick={() => setScanDraft({
                     ...scanDraft, flagged: scanDraft.flagged.filter(i => i !== scanDraft.index),
-                  })}>Mark checked</Button>
+                    index: scanDraft.flagged.find(i => i > scanDraft.index) ?? scanDraft.flagged[0],
+                  })}>{scanDraft.flagged.length > 1 ? "Checked · next" : "Mark checked"}</Button>
                 )}
                 {scanDraft.flagged.length > 0 && (
                   <Button variant="outline" size="sm" onClick={() => setScanDraft({
@@ -1294,19 +1299,46 @@ export default function AudiobookView({
                   })}>Next flagged page ({scanDraft.flagged.length})</Button>
                 )}
               </div>
-              <textarea key={scanDraft.index} aria-label="Scanned book text" placeholder="No text detected. Type missing text here or leave blank to skip."
-                className="h-[38vh] w-full rounded-md border bg-background p-3 leading-relaxed"
+              {scanDraft.words[scanDraft.index].length > 0 && (
+                <div className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto text-sm">
+                  <span>Check spelling</span>
+                  {scanDraft.words[scanDraft.index].map(word => (
+                    <Button key={word} size="sm" variant="outline" className="max-w-full"
+                      disabled={isUploadingBook || !scanDraft.pages[scanDraft.index].includes(word)}
+                      onClick={() => {
+                        const editor = scanEditor.current;
+                        if (!editor) return;
+                        const start = editor.value.indexOf(word, editor.selectionEnd);
+                        const position = start < 0 ? editor.value.indexOf(word) : start;
+                        if (position < 0) return;
+                        editor.focus();
+                        editor.setSelectionRange(position, position + word.length);
+                      }}>
+                      <span className="truncate">{word}</span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <textarea ref={scanEditor} spellCheck={false} key={scanDraft.index} aria-label="Scanned book text" placeholder="No text detected. Type missing text here or leave blank to skip."
+                className="h-[22dvh] min-h-24 w-full rounded-md border bg-background p-3 leading-relaxed sm:h-[38dvh]"
                 disabled={isUploadingBook} value={scanDraft.pages[scanDraft.index]}
                 onChange={e => {
                   const pages = scanDraft.pages.slice();
                   pages[scanDraft.index] = e.target.value;
                   setScanDraft({ ...scanDraft, pages });
                 }} />
-              <DialogFooter>
+              {scanDraft.flagged.length > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={!!scanDraft.acceptRemaining} disabled={isUploadingBook}
+                    onChange={e => setScanDraft({ ...scanDraft, acceptRemaining: e.target.checked })} />
+                  Accept possible errors on {scanDraft.flagged.length} unchecked {scanDraft.flagged.length === 1 ? "page" : "pages"}
+                </label>
+              )}
+              <DialogFooter className="flex-row justify-end gap-2">
                 <Button variant="outline" disabled={isUploadingBook} onClick={() => setScanDraft(null)}>Cancel</Button>
-                <Button disabled={isUploadingBook || !scanDraft.pages.some(text => text.trim())}
+                <Button disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
-                  {isUploadingBook ? "Adding…" : "Add reviewed book"}
+                  {isUploadingBook ? "Adding…" : scanDraft.acceptRemaining && scanDraft.flagged.length ? "Add with warnings" : "Add reviewed book"}
                 </Button>
               </DialogFooter>
             </>
