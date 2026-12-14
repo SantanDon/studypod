@@ -1206,7 +1206,7 @@ export default function AudiobookChapterPlayer({
           <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5">
             <div className="flex items-center gap-2">
               <ListMusic className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="text-xs font-medium">Chapters</span>
+              <span className="text-xs font-medium">Book sections</span>
             </div>
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition group-open:rotate-180" />
           </summary>

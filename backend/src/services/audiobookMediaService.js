@@ -166,7 +166,10 @@ export function audiobookChapterMetadata(titles, durations, pauseMs) {
     elapsed += seconds * 1000;
     if (index < durations.length - 1) elapsed += pauseMs;
     // Book headings are untrusted. Keep each title on one metadata line.
-    const title = String(titles[index] || "")
+    const entry = titles[index];
+    const numbered = Number.isSafeInteger(entry?.number) && entry.number > 0;
+    const prefix = numbered ? "Section " + entry.number : String(index + 1);
+    const title = String((numbered ? entry.title : entry) || "")
       .replace(/\p{Cc}+/gu, " ")
       .trim()
       .replace(/[\\;#=]/g, "\\$&");
@@ -175,7 +178,7 @@ export function audiobookChapterMetadata(titles, durations, pauseMs) {
       "TIMEBASE=1/1000",
       "START=" + start,
       "END=" + Math.round(elapsed),
-      "title=" + (index + 1) + (title ? ". " + title : ""),
+      "title=" + prefix + (title ? (numbered ? " · " : ". ") + title : ""),
     );
   });
   return lines.join("\n") + "\n";

@@ -2386,7 +2386,9 @@ export const runFullAudiobookJob = async ({
       if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
         throw new Error(`Chapter audio has no valid duration: ${cid}`);
       }
-      chapterTitles.push(chapter.title);
+      const position = chapter.manifest.chapters.findIndex((entry) => entry.id === cid);
+      if (position < 0) throw new Error("Missing section in book manifest");
+      chapterTitles.push({ number: position + 1, title: chapter.title });
       chapterPaths.push(cachePath);
       chapterDurations.push(durationSeconds);
       availableChapterCount += 1;

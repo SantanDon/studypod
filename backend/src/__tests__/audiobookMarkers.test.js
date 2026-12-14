@@ -23,13 +23,13 @@ describe("downloadable audiobook chapters", () => {
       run("ffmpeg", ["-f", "lavfi", "-i", "sine=duration=1:sample_rate=24000", "a.wav"]);
       fs.writeFileSync(path.join(cwd, "list.txt"), "file a.wav\nfile a.wav\nfile a.wav\n");
       const title = "Camus #1; É=1";
-      fs.writeFileSync(path.join(cwd, "book.meta"), audiobookChapterMetadata([title, title], [1, 1], 1000));
+      fs.writeFileSync(path.join(cwd, "book.meta"), audiobookChapterMetadata([{ number: 3, title }, { number: 12, title }], [1, 1], 1000));
       const outputPath = "book." + format;
       run("ffmpeg", finalAudiobookEncodingArgs({ listPath: "list.txt", metadataPath: "book.meta", outputPath, format }));
       const { chapters } = JSON.parse(run("ffprobe", ["-show_chapters", "-of", "json", outputPath]));
       expect(chapters).toHaveLength(2);
-      expect(chapters[0].tags.title).toBe("1. " + title);
-      expect(chapters[1].tags.title).toBe("2. " + title);
+      expect(chapters[0].tags.title).toBe("Section 3 · " + title);
+      expect(chapters[1].tags.title).toBe("Section 12 · " + title);
       expect(Number(chapters[1].start_time)).toBeCloseTo(2, 2);
       run("ffmpeg", ["-i", outputPath, "-f", "null", "-"]);
     } finally {
