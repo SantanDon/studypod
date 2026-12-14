@@ -29,10 +29,12 @@ it('keeps the editor across layout replacements and resets it when closed', asyn
   fireEvent.click(screen.getByText('Open book'));
   const section = await screen.findByRole('checkbox');
   fireEvent.click(section);
+  section.focus();
   for (const layout of ['mobile', 'desktop']) {
     rerender(view(layout));
     expect(screen.getByRole('checkbox')).toBe(section);
     expect(section).toBeChecked();
+    expect(section).toHaveFocus();
   }
   fireEvent.click(screen.getByText('Back'));
   fireEvent.click(screen.getByText('Open book'));

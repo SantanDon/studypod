@@ -1,4 +1,4 @@
-import React, { createContext, lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import ErrorBoundary from '@/components/ErrorBoundary';
 
@@ -22,9 +22,19 @@ export function NotebookBookWorkspace({ notebookId, children }: {
     node.className = 'h-full w-full';
     return node;
   });
+  const previousFocus = useRef<HTMLElement | null>(null);
   const attach = useCallback((slot: HTMLDivElement | null) => {
-    if (slot) slot.appendChild(host);
-    else host.remove();
+    if (!slot) {
+      const focused = document.activeElement;
+      previousFocus.current = focused instanceof HTMLElement && host.contains(focused) ? focused : null;
+      host.remove();
+      return;
+    }
+    slot.appendChild(host);
+    if (document.activeElement === document.body && previousFocus.current?.isConnected) {
+      previousFocus.current.focus({ preventScroll: true });
+    }
+    previousFocus.current = null;
   }, [host]);
 
   return (
