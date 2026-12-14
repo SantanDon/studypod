@@ -2064,6 +2064,7 @@ export default function AudiobookView({
                               {chapter.wordCount != null && chapter.wordCount > 0 && (
                                 <span className="block text-xs font-normal text-muted-foreground">
                                   {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}
+                                  {chapter.wordCount >= 155 && ` · ≈${Math.round(chapter.wordCount / 155)} min`}
                                   {recordedSections.has(chapter.id) && <span className="text-primary"> · Recorded</span>}
                                 </span>
                               )}
@@ -2074,14 +2075,14 @@ export default function AudiobookView({
                             size="sm"
                             variant="ghost"
                             className="h-11 px-2 text-xs"
-                            aria-label={`Preview section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
+                            aria-label={`Sample voice for section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
                           >
                             {isGenerating && currentChapterId === chapter.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <span>Preview</span>
+                              <span>Sample</span>
                             )}
                           </Button>
                         </div>
@@ -2097,7 +2098,9 @@ export default function AudiobookView({
                             ).join(", ")}
                           </span>
                         )}
-                        Your existing audio stays saved.
+                        {selectedSections.some(section => recordedSections.has(section.id))
+                          ? "Recording again saves a new copy."
+                          : "Your existing audio stays saved."}
                       </div>
                       <Button
                         type="button"

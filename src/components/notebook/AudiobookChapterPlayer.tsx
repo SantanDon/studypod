@@ -1258,7 +1258,7 @@ export default function AudiobookChapterPlayer({
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition group-open:rotate-180" />
           </summary>
           <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">
-            {manifest.chapters.map((chapter) => {
+            {manifest.chapters.map((chapter, index) => {
               const listened = completedChapterIds.has(chapter.id);
               const selected = chapter.id === selectedChapterId;
               const status = selected
@@ -1310,17 +1310,19 @@ export default function AudiobookChapterPlayer({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-medium">
-                      {chapterLabels.get(chapter.id)}
+                      Section {index + 1} · {formatChapterTitle(chapter.title)}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {status}
-                      {showOptions && <span className="ml-2 font-medium text-primary underline underline-offset-2">Set up recording</span>}
+                      {showOptions && status === "Not recorded" ? <span className="font-medium text-primary">Set up recording</span> : status}
+                      {!!chapter.wordCount && <> · {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}</>}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                     {chapter.audioUrl && chapter.durationSeconds > 0
                       ? formatTime(chapter.durationSeconds)
-                      : null}
+                      : showOptions && chapter.wordCount && chapter.wordCount >= 155
+                        ? `≈${Math.round(chapter.wordCount / 155)} min`
+                        : null}
                   </span>
                 </button>
               );
