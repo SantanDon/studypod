@@ -2029,18 +2029,18 @@ export default function AudiobookView({
                       <div>
                         <p className="text-sm font-semibold">Sections</p>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Check sections to combine them into one track.
+                          Select one or more sections to record.
                         </p>
                       </div>
                       <ChevronDown className="h-4 w-4 text-muted-foreground transition group-open:rotate-180" />
                     </summary>
-                    <div className="max-h-72 overflow-y-auto border-t border-border p-2">
+                    <div className="max-h-[min(22rem,48dvh)] overflow-y-auto border-y border-border p-2">
                       {selectedBookMetadata.chapters.map((chapter, index) => (
                         <div
                           key={chapter.id}
-                          className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg p-2 hover:bg-muted has-[:checked]:bg-primary/10 max-sm:grid-cols-2"
+                          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-2 hover:bg-muted has-[:checked]:bg-primary/10"
                         >
-                          <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary max-sm:col-span-2">
+                          <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
                             <input
                               type="checkbox"
                               className="h-5 w-5 shrink-0 accent-primary"
@@ -2064,6 +2064,7 @@ export default function AudiobookView({
                               {chapter.wordCount != null && chapter.wordCount > 0 && (
                                 <span className="block text-xs font-normal text-muted-foreground">
                                   {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}
+                                  {recordedSections.has(chapter.id) && <span className="text-primary"> · Recorded</span>}
                                 </span>
                               )}
                             </span>
@@ -2072,7 +2073,7 @@ export default function AudiobookView({
                             type="button"
                             size="sm"
                             variant="ghost"
-                            className="px-2 text-xs"
+                            className="h-11 px-2 text-xs"
                             aria-label={`Preview section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
@@ -2083,36 +2084,13 @@ export default function AudiobookView({
                               <span>Preview</span>
                             )}
                           </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="px-2 text-xs"
-                            title={`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
-                            aria-label={`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
-                            onClick={() => {
-                              const sectionTitle = formatChapterTitle(chapter.title, index);
-                              if (window.confirm(`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · “${sectionTitle}” only?\n\nScope: 1 section of “${selectedBookTitle}”. The full book will not be generated.`)) {
-                                void generateFullBook(selectedBook, [chapter.id]);
-                              }
-                            }}
-                            disabled={
-                              !audiobookRuntimeAvailable ||
-                              isGenerating ||
-                              chapter.narratable === false ||
-                              selectedBookJob?.status === "processing" ||
-                              Boolean(savedRender.manifest?.activeJobId)
-                            }
-                          >
-                            <span>{recordedSections.has(chapter.id) ? "Recreate" : "Create"}</span>
-                          </Button>
                         </div>
                       ))}
                     </div>
-                    <div className="border-t border-border p-3">
-                      <p className="mb-2 text-[11px] text-muted-foreground">
+                    <div className="p-3">
+                      <div className="mb-2 text-xs text-muted-foreground" aria-live="polite">
                         {selectedSections.length > 0 && (
-                          <span className="mb-1 block max-h-16 overflow-y-auto text-xs font-medium text-foreground">
+                          <span className="mb-1 block max-h-16 overflow-y-auto font-medium text-foreground">
                             Selected {selectedSections.length === 1 ? "section" : "sections"}{" "}
                             {selectedBookMetadata.chapters?.flatMap((chapter, index) =>
                               chapter.narratable !== false && selectedChapterIds.includes(chapter.id) ? [index + 1] : [],
@@ -2120,11 +2098,10 @@ export default function AudiobookView({
                           </span>
                         )}
                         Your existing audio stays saved.
-                      </p>
+                      </div>
                       <Button
                         type="button"
-                        className="w-full"
-                        variant="outline"
+                        className="h-11 w-full"
                         disabled={
                           selectedSections.length === 0 ||
                           !audiobookRuntimeAvailable ||
@@ -2138,14 +2115,18 @@ export default function AudiobookView({
                             return `Section ${position + 1} · ${formatChapterTitle(chapter.title, position)}`;
                           });
                           if (window.confirm(
-                            `Create audio for ${titles.length} selected section${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
+                            `Record ${titles.length} selected section${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
                           )) {
                             void generateFullBook(selectedBook, selectedSections.map((chapter) => chapter.id));
                           }
                         }}
                       >
                         <Headphones className="h-3.5 w-3.5" />
-                        Create selected sections ({selectedSections.length})
+                        {selectedSections.length === 0
+                          ? "Select sections to record"
+                          : selectedSections.length === 1
+                            ? recordedSections.has(selectedSections[0].id) ? "Record again" : "Record section"
+                            : `Record ${selectedSections.length} sections`}
                       </Button>
                     </div>
                   </details>
