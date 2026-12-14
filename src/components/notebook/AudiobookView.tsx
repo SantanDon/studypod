@@ -43,6 +43,7 @@ import { shouldReportNetworkError } from "@/lib/utils/networkError";
 import AudiobookDirectionPanel, {
   type LiteraryPresetDetail,
 } from "./AudiobookDirectionPanel";
+import { sampleChapter } from "@/lib/audio/sampleChapter";
 import AudioPlayer from "./AudioPlayer";
 import AudiobookChapterPlayer from "./AudiobookChapterPlayer";
 import type { AudiobookPlaybackManifest } from "@/lib/audio/audiobookPlayback";
@@ -446,15 +447,7 @@ export default function AudiobookView({
   const selectedBookPronunciations = selectedBook
     ? pronunciationsByBook[selectedBook.id] || []
     : [];
-  const selectedPreviewChapter =
-    selectedBookMetadata.chapters?.find(
-      (chapter) =>
-        chapter.narratable !== false &&
-        Boolean(chapter.charCount && chapter.charCount >= 180),
-    ) ||
-    selectedBookMetadata.chapters?.find(
-      (chapter) => chapter.narratable !== false,
-    );
+  const selectedPreviewChapter = sampleChapter(selectedBookMetadata.chapters);
   const notebookJobs = useMemo(
     () => Object.values(jobs).filter((job) => job.notebookId === notebookId),
     [jobs, notebookId],

@@ -35,6 +35,7 @@ import {
   sanitizeFileName,
   saveBookManifestAsync,
 } from "../services/audiobookBookService.js";
+import { narrationPreview } from "../services/narrationPreview.js";
 import { prepareNarrationText } from "../services/audiobookNarrationTextService.js";
 import { generateKokoroAudio, prepareKokoroSegments } from "../services/kokoroGenerationService.js";
 import {
@@ -2117,14 +2118,9 @@ router.post(
         voice,
         provider,
       });
-      const sampleText =
-        humanizeNarrationText(chapter.text)
-          .split(/\n{2,}/)
-          .find((paragraph) => paragraph.length >= 180)
-          ?.slice(0, 1_200) ||
-        humanizeNarrationText(chapter.text).slice(0, 1_200);
+      const sampleText = narrationPreview(humanizeNarrationText(chapter.text));
       const cacheKey = chapterCacheKeyFor({
-        fileName: `${fileName}_preview`,
+        fileName: `${fileName}_preview_short_v1`,
         pipelineVersion: AUDIOBOOK_PIPELINE_VERSION,
         chapterId,
         voice,
