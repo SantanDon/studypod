@@ -28,6 +28,8 @@ describe("audio control accessibility", () => {
     const seek = screen.getByRole("slider", { name: "Cedar conversation playback position" });
     expect(seek).toHaveAttribute("tabindex", "0");
     expect(seek).toHaveAttribute("aria-valuenow", "10");
+    expect(seek).toHaveAttribute("aria-valuetext", "10 of 60");
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute("aria-valuetext", "50%");
     seek.focus();
     expect(seek).toHaveFocus();
     fireEvent.keyDown(seek, { key: "ArrowRight" });

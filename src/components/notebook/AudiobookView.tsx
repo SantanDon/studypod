@@ -359,7 +359,7 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewTotal: number; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
   const closeScanReview = () => {
@@ -743,7 +743,7 @@ export default function AudiobookView({
         });
         if (controller.signal.aborted) return;
         if (!result.success) throw new Error(result.error || "Could not read this scan.");
-        setScanDraft({ name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, index: flagged[0] ?? 0 });
+        setScanDraft({ name: file.name.replace(/\.pdf$/i, "") + ".txt", pages, words, scores, flagged, reviewTotal: flagged.length, index: flagged[0] ?? 0 });
         return;
       }
       const formData = new FormData();
@@ -1276,7 +1276,7 @@ export default function AudiobookView({
           <DialogHeader>
             <DialogTitle>Review PDF text</DialogTitle>
             <DialogDescription>
-              Your PDF stays on this device. Save the text here or add it to your notebook to send the edited text to your StudyPod server.
+              Your PDF stays here. Only Add sends text to your StudyPod server.
             </DialogDescription>
           </DialogHeader>
           {scanDraft && (
@@ -1304,9 +1304,16 @@ export default function AudiobookView({
                   })}>Next flagged page ({scanDraft.flagged.length})</Button>
                 )}
               </div>
+              {scanDraft.reviewTotal > 0 && (
+                <div className="flex items-center gap-3 text-sm">
+                  <span role="status">{scanDraft.reviewTotal - scanDraft.flagged.length} of {scanDraft.reviewTotal} flagged pages checked</span>
+                  <progress aria-label="Flagged pages checked" className="h-2 w-12 flex-1 accent-indigo-700"
+                    max={scanDraft.reviewTotal} value={scanDraft.reviewTotal - scanDraft.flagged.length} />
+                </div>
+              )}
               {scanSuggestions.length > 0 && (
                 <div className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto text-sm">
-                  <span>Check spelling</span>
+                  <span>Select to correct</span>
                   {scanSuggestions.map(word => (
                     <Button key={word} size="sm" variant="outline" className="max-w-full"
                       disabled={isUploadingBook}
@@ -1365,7 +1372,11 @@ export default function AudiobookView({
                 <Button variant="outline" disabled={isUploadingBook} onClick={closeScanReview}>Cancel</Button>
                 <Button className="col-span-2" disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
-                  {isUploadingBook ? "Adding…" : scanDraft.acceptRemaining && scanDraft.flagged.length ? "Add with warnings" : "Add reviewed book"}
+                  {isUploadingBook ? "Adding…"
+                    : !scanDraft.pages.some(text => text.trim()) ? "Enter text to add book"
+                    : !scanDraft.flagged.length ? "Add reviewed book"
+                    : scanDraft.acceptRemaining ? "Add with warnings"
+                    : "Check pages or accept errors first"}
                 </Button>
               </DialogFooter>
             </>

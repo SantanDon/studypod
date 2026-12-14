@@ -188,6 +188,7 @@ const AudioPlayer = ({
           className="min-h-11 w-full"
           disabled={loading || !!audioError}
           aria-label={`${title} playback position`}
+          aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
         />
         <div className="-mt-1 flex justify-between text-sm tabular-nums text-muted-foreground">
           <span>{formatTime(currentTime)}</span>
@@ -264,6 +265,7 @@ const AudioPlayer = ({
               onValueChange={handleVolumeChange}
               className="min-h-11 flex-1"
               aria-label="Volume"
+              aria-valuetext={`${Math.round(volume * 100)}%`}
             />
           </div>
         )}
