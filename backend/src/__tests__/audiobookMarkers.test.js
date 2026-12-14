@@ -16,6 +16,20 @@ describe("downloadable audiobook chapters", () => {
   });
 
   const available = ["ffmpeg", "ffprobe"].every((cmd) => spawnSync(cmd, ["-version"]).status === 0);
+  it.skipIf(!available)("rejects a missing last section instead of exporting a partial book", () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "book-test-"));
+    try {
+      execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "first.wav"], { cwd });
+      fs.writeFileSync(path.join(cwd, "list.txt"), "file first.wav\nfile missing.wav\n");
+      const args = finalAudiobookEncodingArgs({ listPath: "list.txt", outputPath: "book.mp3" });
+      const result = spawnSync("ffmpeg", args, { cwd, encoding: "utf8" });
+      expect(result.stderr).toContain("missing.wav");
+      expect(result.status).not.toBe(0);
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  }, 15000);
+
   it.skipIf(!available).each(["mp3", "m4b"])("round-trips chapters in %s", (format) => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "book-test-"));
     try {

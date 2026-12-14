@@ -193,7 +193,8 @@ export function finalAudiobookEncodingArgs({
   const normalizedFormat = ["mp3", "m4b", "wav"].includes(format)
     ? format
     : "mp3";
-  const inputArgs = ["-y", "-f", "concat", "-safe", "0", "-i", listPath];
+  // FFmpeg can otherwise return success after a later section fails to open.
+  const inputArgs = ["-y", "-xerror", "-f", "concat", "-safe", "0", "-i", listPath];
 
   if (metadataPath && normalizedFormat !== "wav") {
     inputArgs.push("-f", "ffmetadata", "-i", metadataPath, "-map", "0:a:0", "-map_chapters", "1");
