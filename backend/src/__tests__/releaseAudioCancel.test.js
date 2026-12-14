@@ -525,6 +525,7 @@ describe("release audiobook cancellation lifecycle", () => {
       expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes.subarray(0, 16));
       const other = await fetch(url, { headers: { "x-test-user": "owner-b", Range: "bytes=0-15" } });
       expect(other.status).toBe(404);
+      expect(other.headers.get("cache-control")).toBe("private, no-store");
       expect(response.headers.get("cache-control")).toBe("private, no-store");
     }
   });
