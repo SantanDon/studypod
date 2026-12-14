@@ -163,8 +163,8 @@ describe("enhancedPDFExtraction", () => {
 
   it("flags low confidence and blank pages and rescans broken character mappings", async () => {
     const onPage = vi.fn();
-    scanner.read.mockImplementationOnce(async (_, report) => { report(62); return "Check this"; })
-      .mockImplementationOnce(async (_, report) => { report(0); return ""; });
+    scanner.read.mockImplementationOnce(async (_, report) => { report(62, true); return "Check this"; })
+      .mockImplementationOnce(async (_, report) => { report(0, true); return ""; });
     pdfjs.getDocument.mockReturnValue({
       destroy: vi.fn(),
       promise: Promise.resolve({ numPages: 2, getPage: async (n: number) => ({

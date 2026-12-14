@@ -86,6 +86,7 @@ export async function extractPDFWithFallbacks(
         try {
           let text = pageText((await page.getTextContent()).items);
           let confidence: number | undefined;
+          let needsReview = false;
           options.onScan?.(number, count);
           if (!text.trim() || /[\uFFFD\u0000]/.test(text)) {
             const { openBookScanner } = await import("./bookScanner");
@@ -94,7 +95,10 @@ export async function extractPDFWithFallbacks(
               options.signal?.throwIfAborted();
               scanner ??= await openBookScanner();
               try {
-                text = await scanner.read(page, score => { confidence = score; }, options.signal);
+                text = await scanner.read(page, (score, review) => {
+                  confidence = score;
+                  needsReview = review;
+                }, options.signal);
                 break;
               } catch {
                 options.signal?.throwIfAborted();
@@ -105,7 +109,7 @@ export async function extractPDFWithFallbacks(
             }
             options.signal?.throwIfAborted();
           }
-          options.onPage?.(text, !text.trim() || (confidence !== undefined && confidence < 85), confidence);
+          options.onPage?.(text, !text.trim() || needsReview, confidence);
           if (text.trim()) pages.push(text);
         } finally {
           page.cleanup?.();

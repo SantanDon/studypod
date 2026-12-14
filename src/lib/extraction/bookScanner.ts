@@ -21,32 +21,48 @@ export async function openBookScanner() {
     void startup.then(lateWorker => lateWorker.terminate(), () => {});
   }, 60000);
   const worker = await Promise.race([startup, failed]).finally(() => clearTimeout(timer));
+  async function recognize(page: PDFPageProxy, size: number, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: size / Math.max(base.width, base.height) });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    try {
+      await page.render({ canvas, viewport }).promise;
+      signal?.throwIfAborted();
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      let cancel: (() => void) | undefined;
+      const stop = new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Page timed out")), 60000);
+        cancel = () => reject(signal?.reason);
+        signal?.addEventListener("abort", cancel, { once: true });
+      });
+      const { data } = await Promise.race([worker.recognize(canvas), stop]).finally(() => {
+        clearTimeout(timeout);
+        if (cancel) signal?.removeEventListener("abort", cancel);
+      });
+      const text = data.text.trim().replace(/([a-z])-\r?\n(?=[a-z])/g, "$1");
+      return { text, confidence: data.confidence };
+    } finally {
+      canvas.width = canvas.height = 0;
+    }
+  }
+
   return {
-    async read(page: PDFPageProxy, report?: (confidence: number) => void, signal?: AbortSignal) {
-      const base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: 1450 / Math.max(base.width, base.height) });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      try {
-        await page.render({ canvas, viewport }).promise;
-        signal?.throwIfAborted();
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        let cancel: (() => void) | undefined;
-        const stop = new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error("Page timed out")), 60000);
-          cancel = () => reject(signal?.reason);
-          signal?.addEventListener("abort", cancel, { once: true });
-        });
-        const { data } = await Promise.race([worker.recognize(canvas), stop]).finally(() => {
-          clearTimeout(timeout);
-          if (cancel) signal?.removeEventListener("abort", cancel);
-        });
-        report?.(data.confidence);
-        return data.text.trim().replace(/([a-z])-\r?\n(?=[a-z])/g, "$1");
-      } finally {
-        canvas.width = canvas.height = 0;
+    async read(page: PDFPageProxy, report?: (confidence: number, needsReview: boolean) => void, signal?: AbortSignal) {
+      let best = await recognize(page, 1450, signal);
+      const needsReview = !best.text || best.confidence < 85;
+      if (needsReview) {
+        const retry = await recognize(page, 2150, signal);
+        // Avoid replacing a whole page with a confident reading of just its heading.
+        if (retry.text && retry.text.length >= best.text.length * 0.9 &&
+            (!best.text || retry.confidence > best.confidence)) {
+          best = retry;
+        }
       }
+      report?.(best.confidence, needsReview);
+      return best.text;
     },
     close: () => worker.terminate(),
   };

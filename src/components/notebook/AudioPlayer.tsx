@@ -8,6 +8,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  BookOpen,
+  Podcast,
   Play,
   Pause,
   RotateCcw,
@@ -87,50 +89,61 @@ const AudioPlayer = ({
     formatTime,
   } = handlers;
 
+  const Artwork = mediaKind === "audiobook" ? BookOpen : Podcast;
   const hasRecording = audioUrl !== "webspeech_fallback";
 
   return (
-    <Card className="min-w-0 p-4 space-y-4 hover:scale-100">
+    <Card className="min-w-0 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-card to-card p-4 shadow-sm hover:scale-100 dark:from-indigo-950/60">
       <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload="metadata" />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-32 flex-1">
-          <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
-          {resumedFrom > 0 && (
-            <p className="mt-1 text-xs text-muted-foreground" role="status">
-              Resumed at {formatTime(resumedFrom)} - progress saves
-              automatically
+        <div className="flex min-w-40 flex-1 items-center gap-3">
+          <div className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-900 text-white shadow-sm ring-1 ring-inset ring-white/20" aria-hidden="true">
+            <Artwork className="h-6 w-6" strokeWidth={1.6} />
+          </div>
+          <div className="min-w-0">
+            <p className="mb-0.5 text-xs font-semibold uppercase tracking-widest text-indigo-700 dark:text-indigo-300">
+              {mediaKind === "audiobook" ? "Audiobook" : "Podcast"}
             </p>
-          )}
+            <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
+            {resumedFrom > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground" role="status">
+                Resumed at {formatTime(resumedFrom)} - progress saves
+                automatically
+              </p>
+            )}
+          </div>
         </div>
         {hasRecording && (
-          <Button variant="outline" size="sm" className="min-h-11 gap-2" onClick={downloadAudio} disabled={loading || !!audioError || isDownloading}>
-            {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            {isDownloading ? "Downloading..." : "Download"}
-          </Button>
-        )}
-        {allowDelete && hasRecording && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="min-h-11 min-w-11" disabled={isDeleting} aria-label={`${title} audio options`}>
-              {isDeleting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <MoreVertical className="h-4 w-4" />
-              )}
+          <div className="ml-auto flex items-center gap-1">
+            <Button variant="outline" size="sm" className="min-h-11 gap-2 rounded-xl shadow-none" onClick={downloadAudio} disabled={loading || !!audioError || isDownloading}>
+              {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isDownloading ? "Downloading..." : "Download"}
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onClick={deleteAudio}
-                className="min-h-11 text-red-600 focus:text-red-600"
-                disabled={isDeleting}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            {allowDelete && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="min-h-11 min-w-11" disabled={isDeleting} aria-label={`${title} audio options`}>
+                    {isDeleting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <MoreVertical className="h-4 w-4" />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={deleteAudio}
+                    className="min-h-11 text-red-600 focus:text-red-600"
+                    disabled={isDeleting}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         )}
       </div>
 
@@ -166,7 +179,7 @@ const AudioPlayer = ({
       )}
 
       {/* Progress Bar */}
-      <div className="space-y-2">
+      <div className="mt-2">
         <Slider
           value={[currentTime]}
           max={duration || 100}
@@ -176,15 +189,15 @@ const AudioPlayer = ({
           disabled={loading || !!audioError}
           aria-label={`${title} playback position`}
         />
-        <div className="flex justify-between text-sm tabular-nums text-muted-foreground">
+        <div className="-mt-1 flex justify-between text-sm tabular-nums text-muted-foreground">
           <span>{formatTime(currentTime)}</span>
           <span>{formatTime(duration)}</span>
         </div>
       </div>
 
       {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <div className="flex items-center space-x-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-2 mt-3 border-t pt-3">
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
@@ -201,7 +214,7 @@ const AudioPlayer = ({
             size="sm"
             onClick={togglePlayPause}
             disabled={loading || !!audioError}
-            className="min-h-11 w-12"
+            className="h-12 w-12 rounded-full bg-indigo-700 text-white shadow-md hover:bg-indigo-800"
             aria-label={isPlaying ? "Pause" : "Play"}
           >
             {loading ? (
@@ -220,7 +233,7 @@ const AudioPlayer = ({
                   variant="ghost"
                   size="sm"
                   aria-description="Change playback speed" title="Playback speed"
-                  className="min-h-11 w-16 px-1 text-xs font-mono"
+                  className="min-h-11 w-14 rounded-full px-1 text-sm tabular-nums"
                 >
                   {playbackRate}x
                 </Button>
@@ -242,8 +255,8 @@ const AudioPlayer = ({
 
         {/* Volume Control */}
         {hasRecording && (
-          <div className="flex items-center space-x-2 w-24">
-            <Volume2 className="h-4 w-4 text-gray-500" />
+          <div className="flex items-center gap-2 w-24">
+            <Volume2 className="h-4 w-4 text-muted-foreground" />
             <Slider
               value={[volume]}
               max={1}
