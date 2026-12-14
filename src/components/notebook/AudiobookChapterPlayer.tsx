@@ -16,6 +16,7 @@ import {
   Clock3,
   ListMusic,
   Loader2,
+  Volume2,
   MessageCircle,
   Pause,
   Play,
@@ -161,6 +162,18 @@ const nextNarratableChapter = (
       .find((chapter) => chapter.narratable !== false) || null
   );
 };
+
+export function sectionPlaybackStatus(
+  chapter: Pick<AudiobookPlaybackChapter, "audioUrl" | "status">,
+  playing: boolean,
+  listened: boolean,
+  generating: boolean,
+) {
+  if (chapter.audioUrl) return playing ? "Playing" : listened ? "Finished" : "Ready";
+  if (chapter.status === "failed") return "Generation failed";
+  if (chapter.status === "processing") return "Generating now";
+  return generating ? "No audio yet" : "Not recorded";
+}
 
 export function playbackChapterLabels(chapters: readonly Pick<AudiobookPlaybackChapter, "id" | "title" | "narratable" | "wordCount">[]) {
   const labels = new Map<string, string>();
@@ -1258,7 +1271,9 @@ export default function AudiobookChapterPlayer({
                   }}
                 >
                   <span className="shrink-0">
-                    {listened ? (
+                    {selected && isPlaying && chapter.audioUrl ? (
+                      <Volume2 className="h-4 w-4 text-primary" />
+                    ) : listened && chapter.audioUrl ? (
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                     ) : chapter.status === "processing" ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
@@ -1274,17 +1289,14 @@ export default function AudiobookChapterPlayer({
                     <span className="block break-words text-sm font-medium">
                       {chapterLabels.get(chapter.id)}
                     </span>
-                    <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">
-                      {chapter.audioUrl
-                        ? chapter.durationSeconds > 0
-                          ? formatTime(chapter.durationSeconds)
-                          : "Ready"
-                        : chapter.status === "failed"
-                          ? "Generation failed"
-                          : chapter.status === "processing"
-                            ? "Generating now"
-                            : manifest.activeJobId ? "No audio yet" : "Not recorded"}
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {sectionPlaybackStatus(chapter, selected && isPlaying, listened, Boolean(manifest.activeJobId))}
                     </span>
+                  </span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    {chapter.audioUrl && chapter.durationSeconds > 0
+                      ? formatTime(chapter.durationSeconds)
+                      : <span aria-hidden="true">—</span>}
                   </span>
                 </button>
               );

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { playbackChapterLabels, assignAudiobookAudioNode, audiobookBufferingStatus, audiobookStatusLabel, ownsAudiobookReadingContext, resolveChapterResumePosition, resolveListeningQuestionPosition } from "@/components/notebook/AudiobookChapterPlayer";
+import { sectionPlaybackStatus, playbackChapterLabels, assignAudiobookAudioNode, audiobookBufferingStatus, audiobookStatusLabel, ownsAudiobookReadingContext, resolveChapterResumePosition, resolveListeningQuestionPosition } from "@/components/notebook/AudiobookChapterPlayer";
 
 describe("audiobook chapter status and resume", () => {
   it("keeps callback ref detach and attach bookkeeping from stopping playback", () => {
@@ -74,4 +74,12 @@ it("uses source word counts to distinguish repeated headings without renaming un
     { id: "c", title: "Introduction", narratable: true, wordCount: 100 },
   ]);
   expect([...labels.values()]).toEqual(["Section 1 · Title (1 word)", "Section 2 · Title (40 words)", "Section 3 · Introduction"]);
+});
+
+it("distinguishes a replay from completed audio and ignores stale progress for unavailable sections", () => {
+  const chapter = { audioUrl: "/track", status: "completed" } as const;
+  expect(sectionPlaybackStatus(chapter, true, true, false)).toBe("Playing");
+  expect(sectionPlaybackStatus(chapter, false, true, false)).toBe("Finished");
+  expect(sectionPlaybackStatus(chapter, false, false, false)).toBe("Ready");
+  expect(sectionPlaybackStatus({ audioUrl: null, status: "failed" }, false, true, false)).toBe("Generation failed");
 });
