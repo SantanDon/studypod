@@ -15,7 +15,7 @@ vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ isGuest: false, incremen
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock('@/components/chat/ChatInput', () => ({ default: ({ message, onMessageChange, onSend }: TestInputProps) => <><textarea aria-label="Learning draft" value={message} onChange={e => onMessageChange(e.target.value)} /><button onClick={onSend}>Send draft</button></> }));
 vi.mock('@/components/chat/SovereignChatIntro', () => ({ default: () => null }));
-vi.mock('@/components/chat/MarkdownRenderer', () => ({ default: () => null }));
+vi.mock('@/components/chat/MarkdownRenderer', () => ({ default: ({ content }: { content: string }) => <p>{content}</p> }));
 vi.mock('@/components/notebook/StudioAudioCommandCard', () => ({ default: () => null }));
 vi.mock('@/components/notebook/CaptureButtons', () => ({ default: () => null }));
 vi.mock('@/components/notebook/ChatEvidenceScope', () => ({ default: () => null }));
@@ -37,6 +37,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('source learning chat delivery', () => {
+  it('hides the starter prompt after import and keeps a custom description', () => {
+    const notebook = { id: 'book-ready', title: 'Reading' };
+    const chat = (description: string) => <ChatArea notebookId={notebook.id} hasSource notebook={{ ...notebook, description }} />;
+    const starter = 'Add sources and start exploring';
+    const { rerender } = render(chat(starter));
+    expect(screen.queryByText(starter)).toBeNull();
+    rerender(chat('Read Part I'));
+    expect(screen.getByText('Read Part I')).toBeTruthy();
+  });
+
   it('submits once, scopes evidence to the passage source, and ignores other notebooks', async () => {
     render(view('book-once'));
     const request = makeRequest('book-once');

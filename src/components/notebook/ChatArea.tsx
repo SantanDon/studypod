@@ -175,6 +175,7 @@ const ChatArea = ({
     return status === 'pending' || status === 'uploading' || status === 'extracting' || status === 'processing' || status === 'indexing';
   }) || false;
   const hasFailedSource = sources?.some((source) => getSourceProcessingStatus(source) === 'failed') || false;
+  const showDescription = isGenerating || !sourceCount || notebook?.description?.trim() !== 'Add sources and start exploring';
   const hasConversation = messages.length > 0 || !!pendingUserMessage || showAiLoading || !!failedMessage;
 
   const isChatDisabled = sourceCount === 0 || !hasReadySource || (chatScope === 'active' && !activeSourceUsable);
@@ -661,7 +662,7 @@ const ChatArea = ({
                    </div>
                  </div>
 
-                 {!hasConversation && (
+                 {!hasConversation && showDescription && (
                    <div className="mt-4 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-6 text-muted-foreground shadow-sm">
                      {isGenerating ? (
                        <p>StudyPod is reading your source and preparing an overview.</p>
