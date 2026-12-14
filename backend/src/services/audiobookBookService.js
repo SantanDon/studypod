@@ -1163,6 +1163,7 @@ export function splitTextIntoChapters(text, fallbackTitle = "Book") {
   let currentLines = [];
   let currentLength = 0;
   let syntheticPart = 1;
+  let headingTitle = "";
 
   const pushCurrent = () => {
     const sectionText = cleanPlainText(currentLines.join("\n"));
@@ -1184,6 +1185,8 @@ export function splitTextIntoChapters(text, fallbackTitle = "Book") {
     if (looksLikeChapterHeading(line)) {
       const hasTextBeforeHeading = currentLines.some((entry) => entry.trim());
       if (hasTextBeforeHeading) pushCurrent();
+      headingTitle = heading;
+      syntheticPart = 1;
       currentTitle = heading;
       currentLines = [];
       currentLength = 0;
@@ -1199,7 +1202,9 @@ export function splitTextIntoChapters(text, fallbackTitle = "Book") {
     ) {
       pushCurrent();
       syntheticPart += 1;
-      currentTitle = `${fallbackTitle} — Part ${syntheticPart}`;
+      currentTitle = headingTitle
+        ? `${headingTitle} — Section ${syntheticPart}`
+        : `${fallbackTitle} — Part ${syntheticPart}`;
       currentLines = [];
       currentLength = 0;
     }
