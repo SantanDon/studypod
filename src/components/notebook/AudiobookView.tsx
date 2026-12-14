@@ -2038,42 +2038,41 @@ export default function AudiobookView({
                       {selectedBookMetadata.chapters.map((chapter, index) => (
                         <div
                           key={chapter.id}
-                          className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg max-sm:grid-cols-[auto_auto_1fr_1fr] px-2 py-2 hover:bg-muted focus-within:bg-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
+                          className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg p-2 hover:bg-muted has-[:checked]:bg-primary/10 max-sm:grid-cols-2"
                         >
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 shrink-0 accent-primary"
-                            data-section-id={chapter.id}
-                            aria-label={`Select section ${index + 1} · ${formatChapterTitle(chapter.title, index)} for audio`}
-                            checked={selectedChapterIds.includes(chapter.id)}
-                            disabled={
-                              chapter.narratable === false ||
-                              selectedBookJob?.status === "processing" ||
-                              Boolean(savedRender.manifest?.activeJobId)
-                            }
-                            onChange={(event) => {
-                              const nextIds = event.target.checked
-                                ? [...selectedChapterIds, chapter.id]
-                                : selectedChapterIds.filter((id) => id !== chapter.id);
-                              setChapterSelection({ bookId: selectedBook.id, chapterIds: nextIds });
-                            }}
-                          />
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-medium text-muted-foreground">
-                            {index + 1}
-                          </span>
-                          <span className="min-w-0 max-sm:col-span-2 break-words text-xs font-medium text-foreground">
-                            {formatChapterTitle(chapter.title, index)}
-                            {chapter.wordCount != null && chapter.wordCount > 0 && (
-                              <span className="block font-normal text-muted-foreground">
-                                {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}
-                              </span>
-                            )}
-                          </span>
+                          <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md has-[:disabled]:cursor-default has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary max-sm:col-span-2">
+                            <input
+                              type="checkbox"
+                              className="h-5 w-5 shrink-0 accent-primary"
+                              data-section-id={chapter.id}
+                              aria-label={`Select section ${index + 1} · ${formatChapterTitle(chapter.title, index)} for audio`}
+                              checked={selectedChapterIds.includes(chapter.id)}
+                              disabled={
+                                chapter.narratable === false ||
+                                selectedBookJob?.status === "processing" ||
+                                Boolean(savedRender.manifest?.activeJobId)
+                              }
+                              onChange={(event) => {
+                                const nextIds = event.target.checked
+                                  ? [...selectedChapterIds, chapter.id]
+                                  : selectedChapterIds.filter((id) => id !== chapter.id);
+                                setChapterSelection({ bookId: selectedBook.id, chapterIds: nextIds });
+                              }}
+                            />
+                            <span className="min-w-0 break-words text-sm font-medium text-foreground">
+                              Section {index + 1} · {formatChapterTitle(chapter.title, index)}
+                              {chapter.wordCount != null && chapter.wordCount > 0 && (
+                                <span className="block text-xs font-normal text-muted-foreground">
+                                  {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}
+                                </span>
+                              )}
+                            </span>
+                          </label>
                           <Button
                             type="button"
                             size="sm"
                             variant="ghost"
-                            className="max-sm:col-start-3 px-2 text-xs"
+                            className="px-2 text-xs"
                             aria-label={`Preview section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
@@ -2134,9 +2133,10 @@ export default function AudiobookView({
                           Boolean(savedRender.manifest?.activeJobId)
                         }
                         onClick={() => {
-                          const titles = selectedSections.map((chapter, index) =>
-                            formatChapterTitle(chapter.title, selectedBookMetadata.chapters?.indexOf(chapter) ?? index),
-                          );
+                          const titles = selectedSections.map((chapter, index) => {
+                            const position = selectedBookMetadata.chapters?.indexOf(chapter) ?? index;
+                            return `Section ${position + 1} · ${formatChapterTitle(chapter.title, position)}`;
+                          });
                           if (window.confirm(
                             `Create audio for ${titles.length} selected section${titles.length === 1 ? "" : "s"}?\n\n${titles.join("\n")}\n\nYour existing audiobook will stay saved.`,
                           )) {

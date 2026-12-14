@@ -1081,9 +1081,9 @@ export default function AudiobookChapterPlayer({
               aria-label="Chapter position"
             />
             <div className="mt-1.5 flex justify-between text-xs tabular-nums text-muted-foreground">
-              <span>{formatTime(currentTime)}</span>
+              <span>Elapsed {formatTime(currentTime)}</span>
               <span>
-                {formatTime(duration || selectedChapter?.durationSeconds || 0)}
+                Total {formatTime(duration || selectedChapter?.durationSeconds || 0)}
               </span>
             </div>
           </div>
@@ -1314,7 +1314,7 @@ export default function AudiobookChapterPlayer({
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {status}
-                      {showOptions && <span className="ml-2 font-medium text-primary underline underline-offset-2">Audio options</span>}
+                      {showOptions && <span className="ml-2 font-medium text-primary underline underline-offset-2">Set up recording</span>}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
