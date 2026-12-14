@@ -744,6 +744,7 @@ export default function AudiobookView({
     await importBook(file);
   };
 
+  const voiceSelectRef = useRef<HTMLSelectElement>(null);
   const pendingSample = useRef<{ id: string; voice: string; style: string } | null>(null);
   const canPrepareSample = audiobookRuntimeAvailable && effectiveProvider === "kokoro" && !isGenerating;
   const importBook = async (file: File, prepareSample = false) => {
@@ -1646,6 +1647,7 @@ export default function AudiobookView({
                   voices={selectableVoices}
                   voiceDetails={voiceDetails}
                   selectedVoice={selectedVoice}
+                  voiceSelectRef={voiceSelectRef}
                   onVoiceChange={setSelectedVoice}
                   pronunciationCandidates={
                     selectedBookMetadata.pronunciationCandidates || []
@@ -2126,6 +2128,10 @@ export default function AudiobookView({
               <AudioPlayer
                 audioUrl={audioUrl}
                 title={playbackTitle}
+                onChangeVoice={sampleInfo?.url === audioUrl && selectedBook ? () => {
+                  voiceSelectRef.current?.focus({ preventScroll: true });
+                  voiceSelectRef.current?.scrollIntoView({ block: "center" });
+                } : undefined}
                 recordingDetails={sampleInfo?.url === audioUrl ? sampleInfo.details : undefined}
                 notebookId={notebookId}
                 mediaId={playbackMediaId}

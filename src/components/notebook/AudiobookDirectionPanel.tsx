@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type Ref, useMemo, useState } from 'react';
 import { BookOpenText, Check, Mic2, Play, Plus, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -54,6 +54,7 @@ interface AudiobookDirectionPanelProps {
   voices: string[];
   voiceDetails: Record<string, VoiceDetail>;
   selectedVoice: string;
+  voiceSelectRef?: Ref<HTMLSelectElement>;
   onVoiceChange: (voice: string) => void;
   pronunciationCandidates: PronunciationCandidate[];
   pronunciations: PronunciationEntry[];
@@ -89,6 +90,7 @@ export default function AudiobookDirectionPanel({
   voices,
   voiceDetails,
   selectedVoice,
+  voiceSelectRef,
   onVoiceChange,
   pronunciationCandidates,
   pronunciations,
@@ -222,6 +224,7 @@ export default function AudiobookDirectionPanel({
               value={compatibleVoices.includes(selectedVoice) ? selectedVoice : compatibleVoices[0] || ''}
               onChange={(event) => onVoiceChange(event.target.value)}
               className="h-10 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+              ref={voiceSelectRef}
               data-testid="audiobook-voice-select"
             >
               {compatibleVoices.map((voice) => (

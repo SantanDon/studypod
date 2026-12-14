@@ -57,6 +57,18 @@ describe("audio control accessibility", () => {
       .toHaveAttribute("aria-haspopup", "menu");
   });
 
+  it("offers a direct return to voice selection for samples without starting playback", () => {
+    const changeVoice = vi.fn();
+    render(<AudioPlayer audioUrl="blob:preview" mediaKind="audiobook" title="Part I"
+      recordingDetails="Heart · New sample" onChangeVoice={changeVoice} />);
+    expect(screen.getByText("Heart · New sample")).toBeVisible();
+    expect(screen.getByTitle("Playback speed")).toHaveAttribute("aria-haspopup", "menu");
+    fireEvent.click(screen.getByRole("button", { name: "Change voice" }));
+    expect(changeVoice).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Play" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+  });
+
   it("preserves visible labels and descriptions on the interactive thumb", () => {
     render(<><span id="chapter-label">Chapter position</span>
       <span id="chapter-help">Seek within the current chapter</span>

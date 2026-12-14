@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  ChevronDown,
   BookOpen,
   Podcast,
   Play,
@@ -27,6 +28,7 @@ interface AudioPlayerProps {
   audioUrl: string;
   title?: string;
   recordingDetails?: string;
+  onChangeVoice?: () => void;
   notebookId?: string;
   mediaId?: string;
   mediaKind?: "podcast" | "audiobook";
@@ -42,6 +44,7 @@ const AudioPlayer = ({
   audioUrl,
   title = "Deep Dive Conversation",
   recordingDetails,
+  onChangeVoice,
   notebookId,
   mediaId,
   mediaKind = "podcast",
@@ -237,9 +240,9 @@ const AudioPlayer = ({
                   variant="ghost"
                   size="sm"
                   aria-description="Change playback speed" title="Playback speed"
-                  className="min-h-11 w-14 rounded-full px-1 text-sm tabular-nums"
+                  className="min-h-11 w-16 rounded-full border border-input gap-1 px-1 text-sm tabular-nums"
                 >
-                  {playbackRate}x
+                  {playbackRate}x <ChevronDown aria-hidden="true" className="h-3 w-3" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-20">
@@ -257,8 +260,12 @@ const AudioPlayer = ({
           )}
         </div>
 
-        {/* Volume Control */}
-        {hasRecording && (
+        {onChangeVoice && (
+          <Button variant="outline" size="sm" className="min-h-11 rounded-xl" onClick={onChangeVoice}>
+            Change voice
+          </Button>
+        )}
+        {hasRecording && !onChangeVoice && (
           <div className="flex items-center gap-2 w-24">
             <Volume2 className="h-4 w-4 text-muted-foreground" />
             <Slider
