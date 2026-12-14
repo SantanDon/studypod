@@ -15,7 +15,6 @@ import {
   Headphones,
   Library,
   Loader2,
-  Play,
   Plus,
   RefreshCcw,
   Share2,
@@ -2074,6 +2073,7 @@ export default function AudiobookView({
                             type="button"
                             size="sm"
                             variant="ghost"
+                            className="px-2 text-xs"
                             aria-label={`Preview section ${index + 1} · ${formatChapterTitle(chapter.title, index)}`}
                             onClick={() => generateChapterPreview(selectedBook, chapter)}
                             disabled={isGenerating || chapter.narratable === false}
@@ -2081,14 +2081,14 @@ export default function AudiobookView({
                             {isGenerating && currentChapterId === chapter.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <Play className="h-3.5 w-3.5" />
+                              <span>Preview</span>
                             )}
-                            <span className="sr-only">Preview</span>
                           </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="px-2 text-xs"
                             title={`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
                             aria-label={`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
                             onClick={() => {
@@ -2105,7 +2105,6 @@ export default function AudiobookView({
                               Boolean(savedRender.manifest?.activeJobId)
                             }
                           >
-                            <Headphones className="h-3.5 w-3.5" />
                             <span>{recordedSections.has(chapter.id) ? "Recreate" : "Create"}</span>
                           </Button>
                         </div>
