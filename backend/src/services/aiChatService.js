@@ -514,6 +514,29 @@ export function restrictToExplicitDocumentSection(content, query) {
   return hasSubstantiveBody(sectionText) ? sectionText : "";
 }
 
+// Keep a quotation spanning PDF lines or sentences in one literal excerpt.
+// Search only inside the already restricted document section.
+function prioritizeQuotedPassage(content, query, chunks, budget) {
+  const phrase = String(query || "").match(/["“](.{5,400})["”]/u)?.[1]?.trim();
+  if (!phrase || !chunks.length) return -1;
+  const words = phrase.split(/\s+/);
+  if (words.length > 60) return -1;
+  const literal = words.map(word => word.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&")).join("\\s+");
+  const hit = new RegExp(literal, "iu").exec(content);
+  if (!hit) return -1;
+  const end = hit.index + hit[0].length;
+  const first = chunks.findIndex(c => c.start + c.text.length > hit.index);
+  if (first < 0 || chunks[first].start > hit.index) return -1;
+  let last = first;
+  while (last < chunks.length && chunks[last].start + chunks[last].text.length < end) last++;
+  if (last === chunks.length || chunks[last].start >= end) return -1;
+  const start = chunks[first].start;
+  const stop = chunks[last].start + chunks[last].text.length;
+  if (stop - start > budget) return -1;
+  chunks.splice(first, last - first + 1, { start, text: content.slice(start, stop) });
+  return first;
+}
+
 export function selectRelevantContent(
   content,
   query,
@@ -543,6 +566,7 @@ export function selectRelevantContent(
     }
   }
 
+  const quoted = prioritizeQuotedPassage(cleanContent, query, chunks, maxChars);
   const focusedQuery = buildFocusedContentQuery(query, sourceTitle);
   const focusedTerms = [...new Set(tokenize(focusedQuery))];
   const metadataQuery =
@@ -620,6 +644,7 @@ export function selectRelevantContent(
     seenIndexes.add(chunk.index);
     candidateOrder.push(chunk);
   };
+  if (quoted >= 0) addCandidate({ ...chunks[quoted], index: quoted });
   let leadUsed = 0;
   for (let index = 0; index < chunks.length; index += 1) {
     const chunk = chunks[index];
