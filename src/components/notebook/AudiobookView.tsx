@@ -359,7 +359,7 @@ export default function AudiobookView({
   const [gutenbergId, setGutenbergId] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [scanProgress, setScanProgress] = useState("");
-  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; acceptRemaining?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
+  const [scanDraft, setScanDraft] = useState<{ name: string; pages: string[]; words: string[][]; edited?: boolean; scores: (number | undefined)[]; flagged: number[]; reviewPages: number[]; index: number } | null>(null);
   const scanEditor = useRef<HTMLTextAreaElement>(null);
   const wordAnnouncement = useRef<HTMLSpanElement>(null);
   const scanSuggestions = scanDraft ? remainingScanWords(scanDraft.pages[scanDraft.index], scanDraft.words[scanDraft.index]) : [];
@@ -1363,15 +1363,11 @@ export default function AudiobookView({
                 onChange={e => {
                   const pages = scanDraft.pages.slice();
                   pages[scanDraft.index] = e.target.value;
-                  setScanDraft({ ...scanDraft, pages, edited: true });
+                  const flagged = scanDraft.reviewPages.includes(scanDraft.index) && !scanDraft.flagged.includes(scanDraft.index)
+                    ? [...scanDraft.flagged, scanDraft.index].sort((a, b) => a - b)
+                    : scanDraft.flagged;
+                  setScanDraft({ ...scanDraft, pages, flagged, edited: true });
                 }} />
-              {scanDraft.flagged.length > 0 && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={!!scanDraft.acceptRemaining} disabled={isUploadingBook}
-                    onChange={e => setScanDraft({ ...scanDraft, acceptRemaining: e.target.checked })} />
-                  Accept possible errors on {scanDraft.flagged.length} unchecked {scanDraft.flagged.length === 1 ? "page" : "pages"}
-                </label>
-              )}
               <DialogFooter className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap sm:space-x-0">
                 <Button variant="ghost" disabled={isUploadingBook || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => {
@@ -1379,13 +1375,12 @@ export default function AudiobookView({
                     triggerAudiobookDownload(URL.createObjectURL(text), scanDraft.name, true);
                   }}>Save text locally</Button>
                 <Button variant="outline" disabled={isUploadingBook} onClick={closeScanReview}>Cancel</Button>
-                <Button className="col-span-2" disabled={isUploadingBook || (scanDraft.flagged.length > 0 && !scanDraft.acceptRemaining) || !scanDraft.pages.some(text => text.trim())}
+                <Button className="col-span-2" disabled={isUploadingBook || scanDraft.flagged.length > 0 || !scanDraft.pages.some(text => text.trim())}
                   onClick={() => importBook(new File([scanDraft.pages.join("\n\n")], scanDraft.name, { type: "text/plain" }))}>
                   {isUploadingBook ? "Adding…"
                     : !scanDraft.pages.some(text => text.trim()) ? "Enter text to add book"
                     : !scanDraft.flagged.length ? "Add reviewed book"
-                    : scanDraft.acceptRemaining ? "Add with warnings"
-                    : "Check pages or accept errors first"}
+                    : `Check ${scanDraft.flagged.length} more ${scanDraft.flagged.length === 1 ? "page" : "pages"} to add`}
                 </Button>
               </DialogFooter>
             </>
