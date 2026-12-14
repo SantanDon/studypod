@@ -479,6 +479,16 @@ export default function AudiobookView({
     authHeaders,
   });
 
+  const [playerManifest, setPlayerManifest] = useState<AudiobookPlaybackManifest | null>(null);
+  const currentRenderId = selectedBookJob?.renderId || savedRender.manifest?.renderId;
+  const activeManifest = currentRenderId && playerManifest?.renderId === currentRenderId
+    ? playerManifest
+    : savedRender.manifest;
+  const recordedSections = useMemo(
+    () => new Set(activeManifest?.chapters?.filter(section => section.audioUrl).map(section => section.id)),
+    [activeManifest],
+  );
+
   const selectableVoices = useMemo(
     () =>
       voices.filter(
@@ -1992,6 +2002,7 @@ export default function AudiobookView({
                       selectedBookJob?.playbackManifestUrl
                     }
                     authHeaders={authHeaders}
+                    onManifestChange={setPlayerManifest}
                     onSectionOptions={selectedBookMetadata.chapters?.length ? (chapterId) => {
                       const panel = audioOptionsRef.current;
                       if (!panel) return;
@@ -2078,11 +2089,11 @@ export default function AudiobookView({
                             type="button"
                             size="sm"
                             variant="outline"
-                            title={`Create audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
-                            aria-label={`Create audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
+                            title={`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
+                            aria-label={`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · ${formatChapterTitle(chapter.title, index)} only`}
                             onClick={() => {
                               const sectionTitle = formatChapterTitle(chapter.title, index);
-                              if (window.confirm(`Create audiobook audio for “${sectionTitle}” only?\n\nScope: 1 section of “${selectedBookTitle}”. The full book will not be generated.`)) {
+                              if (window.confirm(`${recordedSections.has(chapter.id) ? "Recreate" : "Create"} audio for section ${index + 1} · “${sectionTitle}” only?\n\nScope: 1 section of “${selectedBookTitle}”. The full book will not be generated.`)) {
                                 void generateFullBook(selectedBook, [chapter.id]);
                               }
                             }}
@@ -2095,7 +2106,7 @@ export default function AudiobookView({
                             }
                           >
                             <Headphones className="h-3.5 w-3.5" />
-                            <span>Create</span>
+                            <span>{recordedSections.has(chapter.id) ? "Recreate" : "Create"}</span>
                           </Button>
                         </div>
                       ))}
