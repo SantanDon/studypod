@@ -66,3 +66,12 @@ it("numbers repeated titles by original book position, including non-spoken head
   ]);
   expect([...labels]).toEqual([["intro", "Section 1 · Introduction"], ["a", "Section 2 · The Plague"], ["b", "Section 3 · The Plague"]]);
 });
+
+it("uses source word counts to distinguish repeated headings without renaming unique ones", () => {
+  const labels = playbackChapterLabels([
+    { id: "a", title: "Title", narratable: true, wordCount: 1 },
+    { id: "b", title: "Title", narratable: true, wordCount: 40 },
+    { id: "c", title: "Introduction", narratable: true, wordCount: 100 },
+  ]);
+  expect([...labels.values()]).toEqual(["Section 1 · Title (1 word)", "Section 2 · Title (40 words)", "Section 3 · Introduction"]);
+});

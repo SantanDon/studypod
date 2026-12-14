@@ -162,13 +162,25 @@ const nextNarratableChapter = (
   );
 };
 
-export function playbackChapterLabels(chapters: readonly Pick<AudiobookPlaybackChapter, "id" | "title" | "narratable">[]) {
+export function playbackChapterLabels(chapters: readonly Pick<AudiobookPlaybackChapter, "id" | "title" | "narratable" | "wordCount">[]) {
   const labels = new Map<string, string>();
+  const titles = chapters.map(chapter => formatChapterTitle(chapter.title));
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const title of titles) {
+    if (seen.has(title)) repeated.add(title);
+    seen.add(title);
+  }
   let number = 0;
   for (const chapter of chapters) {
     // Keep original book positions even for partial recordings and dividers.
     number += 1;
-    labels.set(chapter.id, `Section ${number} · ${formatChapterTitle(chapter.title)}`);
+    const title = titles[number - 1];
+    const words = chapter.wordCount;
+    const detail = repeated.has(title) && words && words > 0
+      ? ` (${words} ${words === 1 ? "word" : "words"})`
+      : "";
+    labels.set(chapter.id, `Section ${number} · ${title}${detail}`);
   }
   return labels;
 }
@@ -960,11 +972,7 @@ export default function AudiobookChapterPlayer({
               {formatDisplayTitle(title, manifest.title || "Audiobook")}
             </p>
           </div>
-          <div className="text-right text-[11px] text-muted-foreground">
-            <p className="font-medium text-foreground">
-              {manifest.availableChapterCount}/{manifest.totalNarratableChapters}{" "}
-              chapters ready
-            </p>
+          <div className="text-right text-xs text-muted-foreground">
             <p>{audiobookStatusLabel(manifest.status, manifest.availableChapterCount, manifest.totalNarratableChapters)}</p>
             <Button variant="ghost" size="sm" disabled={deletingAudio || manifest.status === "processing" || manifest.status === "pending"}
               onClick={deleteSavedAudio}>
@@ -986,7 +994,7 @@ export default function AudiobookChapterPlayer({
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <span className="w-10 text-right text-[11px] font-medium text-muted-foreground">
+          <span className="w-10 text-right text-xs font-medium text-muted-foreground">
             {progressPercent}%
           </span>
         </div>
@@ -996,16 +1004,16 @@ export default function AudiobookChapterPlayer({
         <div className="rounded-xl border border-border bg-background p-4">
           <div className="flex min-h-12 items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {selectedChapter ? "Now playing" : "Waiting for audio"}
               </p>
-              <h3 aria-live="polite" className="mt-1 line-clamp-2 text-sm font-semibold leading-5">
+              <h3 aria-live="polite" className="mt-1 break-words text-lg font-semibold leading-snug">
                 {selectedChapter
                   ? chapterLabels.get(selectedChapter.id)
                   : "The first chapter will appear here when it is ready"}
               </h3>
               {selectedChapter?.pageStart ? (
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Page {selectedChapter.pageStart}
                   {selectedChapter.pageEnd &&
                   selectedChapter.pageEnd !== selectedChapter.pageStart
@@ -1019,7 +1027,7 @@ export default function AudiobookChapterPlayer({
               onChange={(event) =>
                 changePlaybackRate(Number(event.target.value))
               }
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              className="min-h-11 rounded-md border border-input bg-background px-2 text-sm text-foreground"
               aria-label="Playback speed"
             >
               {[0.75, 1, 1.15, 1.25, 1.5, 1.75, 2].map((rate) => (
@@ -1046,7 +1054,7 @@ export default function AudiobookChapterPlayer({
               }
               aria-label="Chapter position"
             />
-            <div className="mt-1.5 flex justify-between text-[10px] tabular-nums text-muted-foreground">
+            <div className="mt-1.5 flex justify-between text-xs tabular-nums text-muted-foreground">
               <span>{formatTime(currentTime)}</span>
               <span>
                 {formatTime(duration || selectedChapter?.durationSeconds || 0)}
@@ -1058,6 +1066,7 @@ export default function AudiobookChapterPlayer({
             <Button
               variant="ghost"
               size="icon"
+              className="h-11 w-11 shrink-0"
               onClick={() => goToAdjacentChapter(-1)}
               disabled={!selectedChapter}
               aria-label="Previous chapter"
@@ -1067,6 +1076,7 @@ export default function AudiobookChapterPlayer({
             <Button
               variant="ghost"
               size="icon"
+              className="h-11 w-11 shrink-0"
               onClick={() => seekBy(-15)}
               disabled={!audioBlobUrl}
               aria-label="Rewind 15 seconds"
@@ -1091,6 +1101,7 @@ export default function AudiobookChapterPlayer({
             <Button
               variant="ghost"
               size="icon"
+              className="h-11 w-11 shrink-0"
               onClick={() => seekBy(15)}
               disabled={!audioBlobUrl}
               aria-label="Forward 15 seconds"
@@ -1100,6 +1111,7 @@ export default function AudiobookChapterPlayer({
             <Button
               variant="ghost"
               size="icon"
+              className="h-11 w-11 shrink-0"
               onClick={() => goToAdjacentChapter(1)}
               disabled={!selectedChapter}
               aria-label="Next ready chapter"
@@ -1146,7 +1158,7 @@ export default function AudiobookChapterPlayer({
                   <p className="text-xs font-medium">
                     Ask at {formatTime(currentTime)}
                   </p>
-                  <p className="truncate text-[11px] text-muted-foreground">
+                  <p className="truncate text-xs text-muted-foreground">
                     {chapterLabels.get(selectedChapter.id)}
                     {selectedChapter.pageStart
                       ? ` · Page ${selectedChapter.pageStart}${selectedChapter.pageEnd && selectedChapter.pageEnd !== selectedChapter.pageStart ? `–${selectedChapter.pageEnd}` : ""}`
@@ -1185,18 +1197,18 @@ export default function AudiobookChapterPlayer({
           )}
 
           {waitingAfterChapterId && (
-            <p className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-center text-[11px] leading-5 text-muted-foreground">
+            <p className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-center text-xs leading-5 text-muted-foreground">
               The next chapter is still generating. Playback will continue
               automatically when it is ready.
             </p>
           )}
           {audiobookBufferingStatus(isBuffering, error) && (
-            <p role="status" className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-center text-[11px] leading-5 text-muted-foreground">
+            <p role="status" className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-center text-xs leading-5 text-muted-foreground">
               {audiobookBufferingStatus(isBuffering, error)}
             </p>
           )}
           {error && (
-            <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[11px] leading-5 text-destructive">
+            <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs leading-5 text-destructive">
               {error}
             </p>
           )}
@@ -1208,6 +1220,9 @@ export default function AudiobookChapterPlayer({
               <ListMusic className="h-3.5 w-3.5 text-muted-foreground" />
               <span className="text-xs font-medium">Book sections</span>
             </div>
+            <span className="ml-auto mr-2 text-xs tabular-nums text-muted-foreground">
+              {manifest.availableChapterCount} of {manifest.totalNarratableChapters} ready
+            </span>
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition group-open:rotate-180" />
           </summary>
           <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">
@@ -1235,7 +1250,7 @@ export default function AudiobookChapterPlayer({
                   disabled={!chapter.audioUrl}
                   className={`flex w-full items-center gap-2 rounded-lg py-2 pr-2 text-left transition ${
                     selected
-                      ? "bg-primary/10 text-primary"
+                      ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/40"
                       : "hover:bg-muted disabled:hover:bg-transparent"
                   } disabled:cursor-not-allowed disabled:text-muted-foreground`}
                   style={{
