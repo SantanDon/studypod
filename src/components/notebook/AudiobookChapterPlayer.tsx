@@ -12,7 +12,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Circle,
+  Minus,
   Clock3,
   ListMusic,
   Loader2,
@@ -168,8 +168,13 @@ export function sectionPlaybackStatus(
   playing: boolean,
   listened: boolean,
   generating: boolean,
+  paused = false,
 ) {
-  if (chapter.audioUrl) return playing ? "Playing" : listened ? "Finished" : "Ready";
+  if (chapter.audioUrl) {
+    if (playing) return "Playing";
+    if (paused) return "Paused";
+    return listened ? "Finished" : "Ready";
+  }
   if (chapter.status === "failed") return "Generation failed";
   if (chapter.status === "processing") return "Generating now";
   return generating ? "No audio yet" : "Not recorded";
@@ -926,6 +931,12 @@ export default function AudiobookChapterPlayer({
     () => new Set(listenerState.completedChapterIds),
     [listenerState.completedChapterIds],
   );
+  const selectedStatus = selectedChapter
+    ? sectionPlaybackStatus(
+        selectedChapter, isPlaying, completedChapterIds.has(selectedChapter.id),
+        Boolean(manifest?.activeJobId), currentTime > 0 && currentTime < duration,
+      )
+    : "Waiting for audio";
   const sortedBookmarks = useMemo(
     () => [...(manifest?.bookmarks || [])].reverse(),
     [manifest?.bookmarks],
@@ -1018,7 +1029,7 @@ export default function AudiobookChapterPlayer({
           <div className="flex min-h-12 items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {selectedChapter ? "Now playing" : "Waiting for audio"}
+                {selectedStatus === "Playing" ? "Now playing" : selectedStatus}
               </p>
               <h3 aria-live="polite" className="mt-1 break-words text-lg font-semibold leading-snug">
                 {selectedChapter
@@ -1094,7 +1105,10 @@ export default function AudiobookChapterPlayer({
               disabled={!audioBlobUrl}
               aria-label="Rewind 15 seconds"
             >
-              <RotateCcw />
+              <span aria-hidden="true" className="flex flex-col items-center gap-0.5">
+                <RotateCcw />
+                <span className="text-xs leading-none">15s</span>
+              </span>
             </Button>
             <Button
               size="icon"
@@ -1119,7 +1133,10 @@ export default function AudiobookChapterPlayer({
               disabled={!audioBlobUrl}
               aria-label="Forward 15 seconds"
             >
-              <RotateCw />
+              <span aria-hidden="true" className="flex flex-col items-center gap-0.5">
+                <RotateCw />
+                <span className="text-xs leading-none">15s</span>
+              </span>
             </Button>
             <Button
               variant="ghost"
@@ -1242,6 +1259,9 @@ export default function AudiobookChapterPlayer({
             {manifest.chapters.map((chapter) => {
               const listened = completedChapterIds.has(chapter.id);
               const selected = chapter.id === selectedChapterId;
+              const status = selected
+                ? selectedStatus
+                : sectionPlaybackStatus(chapter, false, listened, Boolean(manifest.activeJobId));
               const structural = chapter.narratable === false;
               if (structural) {
                 return (
@@ -1271,18 +1291,18 @@ export default function AudiobookChapterPlayer({
                   }}
                 >
                   <span className="shrink-0">
-                    {selected && isPlaying && chapter.audioUrl ? (
+                    {status === "Playing" ? (
                       <Volume2 className="h-4 w-4 text-primary" />
-                    ) : listened && chapter.audioUrl ? (
+                    ) : status === "Finished" ? (
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                    ) : chapter.status === "processing" ? (
+                    ) : status === "Generating now" ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                    ) : chapter.status === "failed" ? (
+                    ) : status === "Generation failed" ? (
                       <AlertCircle className="h-3.5 w-3.5 text-destructive" />
                     ) : chapter.audioUrl ? (
                       <Play className="h-3.5 w-3.5" />
                     ) : (
-                      <Circle className="h-3.5 w-3.5 text-muted-foreground" />
+                      <Minus className="h-3.5 w-3.5 text-muted-foreground" />
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -1290,13 +1310,13 @@ export default function AudiobookChapterPlayer({
                       {chapterLabels.get(chapter.id)}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {sectionPlaybackStatus(chapter, selected && isPlaying, listened, Boolean(manifest.activeJobId))}
+                      {status}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                     {chapter.audioUrl && chapter.durationSeconds > 0
                       ? formatTime(chapter.durationSeconds)
-                      : <span aria-hidden="true">—</span>}
+                      : null}
                   </span>
                 </button>
               );

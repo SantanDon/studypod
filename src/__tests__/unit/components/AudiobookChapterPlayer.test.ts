@@ -83,3 +83,10 @@ it("distinguishes a replay from completed audio and ignores stale progress for u
   expect(sectionPlaybackStatus(chapter, false, false, false)).toBe("Ready");
   expect(sectionPlaybackStatus({ audioUrl: null, status: "failed" }, false, true, false)).toBe("Generation failed");
 });
+
+it("shows a paused replay ahead of earlier completion and never marks missing audio paused", () => {
+  const track = { audioUrl: "/track", status: "completed" } as const;
+  expect(sectionPlaybackStatus(track, false, true, false, true)).toBe("Paused");
+  expect(sectionPlaybackStatus(track, true, false, false, true)).toBe("Playing");
+  expect(sectionPlaybackStatus({ ...track, audioUrl: null }, false, true, false, true)).toBe("Not recorded");
+});
