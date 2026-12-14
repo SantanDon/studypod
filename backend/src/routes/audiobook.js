@@ -46,6 +46,8 @@ import {
   canonicalAudiobookWavArgs,
   chapterCacheKeyFor,
   createBookContentSignature,
+  audiobookChapterMetadata,
+  wavDurationSeconds,
   finalAudiobookEncodingArgs,
   hasCompleteChapterDuration,
   isCanonicalAudiobookWav,
@@ -381,7 +383,7 @@ const NARRATION_PROFILES = {
 
 const DEFAULT_NARRATION_STYLE = "auto";
 const AUDIOBOOK_PIPELINE_VERSION = "v2";
-const AUDIOBOOK_EXPORT_VERSION = "e2";
+const AUDIOBOOK_EXPORT_VERSION = "e3";
 const CHATTERBOX_BASE_URL = String(
   process.env.AUDIOBOOK_CHATTERBOX_URL || "",
 ).replace(/\/+$/, "");
@@ -1140,6 +1142,7 @@ const escapeFfmpegConcatPath = (filePath) =>
   filePath.replace(/\\/g, "/").replace(/'/g, "'\\''");
 
 const encodeFullAudiobook = async ({
+  chapterTitles,
   chapterPaths,
   outputPath,
   format = "mp3",
@@ -1148,9 +1151,10 @@ const encodeFullAudiobook = async ({
 }) => {
   if (chapterPaths.length === 0)
     throw new Error("No chapter audio available for encoding");
-  const suffix = `${Date.now()}_${process.pid}`;
+  const suffix = randomUUID();
   const listPath = path.join(TEMP_DIR, `audiobook_concat_${suffix}.txt`);
   const silencePath = path.join(TEMP_DIR, `audiobook_silence_${suffix}.wav`);
+  const metadataPath = listPath + '.ffmeta';
   const temporaryNormalizedPaths = [];
   const normalizedChapterPaths = [];
 
@@ -1210,6 +1214,17 @@ const encodeFullAudiobook = async ({
         );
       }
     });
+    if (format !== "wav") {
+      fs.writeFileSync(
+        metadataPath,
+        audiobookChapterMetadata(
+          chapterTitles,
+          normalizedChapterPaths.map(wavDurationSeconds),
+          chapterPauseMs,
+        ),
+        "utf8",
+      );
+    }
     fs.writeFileSync(listPath, `${entries.join("\n")}\n`, "utf8");
 
     const normalizedFormat = ["mp3", "m4b", "wav"].includes(format)
@@ -1218,6 +1233,7 @@ const encodeFullAudiobook = async ({
     await execFileCancellable(
       "ffmpeg",
       finalAudiobookEncodingArgs({
+        metadataPath,
         listPath,
         outputPath,
         format: normalizedFormat,
@@ -1226,6 +1242,9 @@ const encodeFullAudiobook = async ({
     );
     return normalizedFormat;
   } finally {
+    try {
+      fs.unlinkSync(metadataPath);
+    } catch (_) {}
     try {
       fs.unlinkSync(listPath);
     } catch (_) {}
@@ -2187,6 +2206,7 @@ export const runFullAudiobookJob = async ({
   try {
     const profile = getNarrationProfile(style);
     const engine = normalizedProvider === "kokoro" ? await getTTS() : null;
+    const chapterTitles = [];
     const chapterPaths = [];
     const chapterDurations = [];
     const safeName = safeCachePart(fileName);
@@ -2366,6 +2386,7 @@ export const runFullAudiobookJob = async ({
       if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
         throw new Error(`Chapter audio has no valid duration: ${cid}`);
       }
+      chapterTitles.push(chapter.title);
       chapterPaths.push(cachePath);
       chapterDurations.push(durationSeconds);
       availableChapterCount += 1;
@@ -2455,6 +2476,7 @@ export const runFullAudiobookJob = async ({
         `  📎 Encoding ${chapterPaths.length} chapter files as ${outputFormat}...`,
       );
       await encodeFullAudiobook({
+        chapterTitles,
         chapterPaths,
         outputPath: finalPath,
         format: outputFormat,

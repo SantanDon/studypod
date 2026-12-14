@@ -151,7 +151,38 @@ export function canonicalAudiobookWavArgs({ inputPath, outputPath }) {
   ];
 }
 
+export function audiobookChapterMetadata(titles, durations, pauseMs) {
+  if (titles.length !== durations.length || !titles.length) {
+    throw new Error("Missing audiobook chapter details");
+  }
+  // Round cumulative boundaries only, so sub-millisecond errors never compound.
+  let elapsed = 0;
+  const lines = [";FFMETADATA1"];
+  durations.forEach((seconds, index) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      throw new Error("Invalid audiobook chapter duration");
+    }
+    const start = Math.round(elapsed);
+    elapsed += seconds * 1000;
+    if (index < durations.length - 1) elapsed += pauseMs;
+    // Book headings are untrusted. Keep each title on one metadata line.
+    const title = String(titles[index] || "")
+      .replace(/\p{Cc}+/gu, " ")
+      .trim()
+      .replace(/[\\;#=]/g, "\\$&");
+    lines.push(
+      "[CHAPTER]",
+      "TIMEBASE=1/1000",
+      "START=" + start,
+      "END=" + Math.round(elapsed),
+      "title=" + (index + 1) + (title ? ". " + title : ""),
+    );
+  });
+  return lines.join("\n") + "\n";
+}
+
 export function finalAudiobookEncodingArgs({
+  metadataPath,
   listPath,
   outputPath,
   format = "mp3",
@@ -161,6 +192,9 @@ export function finalAudiobookEncodingArgs({
     : "mp3";
   const inputArgs = ["-y", "-f", "concat", "-safe", "0", "-i", listPath];
 
+  if (metadataPath && normalizedFormat !== "wav") {
+    inputArgs.push("-f", "ffmetadata", "-i", metadataPath, "-map", "0:a:0", "-map_chapters", "1");
+  }
   if (normalizedFormat === "wav") {
     return [...inputArgs, "-c:a", "pcm_s16le", "-rf64", "auto", outputPath];
   }
