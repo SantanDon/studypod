@@ -18,7 +18,6 @@ import { FEATURE_FLAGS } from '@/config/featureFlags';
 import SignalQueuePanel from './SignalQueuePanel';
 import ResearchGoalsPanel from './ResearchGoalsPanel';
 import AgentMissionPanel from './AgentMissionPanel';
-import AudiobookView from './AudiobookView';
 import TaskPulse from './TaskPulse';
 import {
   Bot,
@@ -33,6 +32,8 @@ import {
   Target,
 } from 'lucide-react';
 
+
+const AudiobookView = React.lazy(() => import('./AudiobookView'));
 
 interface StudioSidebarProps {
   notebookId?: string;
@@ -286,7 +287,9 @@ const StudioSidebar = ({
   if (activeWorkspace === 'audiobook' && notebookId) {
     return (
       <div className="flex h-full w-full flex-col overflow-hidden border-l border-border bg-background">
-        <AudiobookView notebookId={notebookId} onClose={() => setActiveWorkspace('studio')} />
+        <React.Suspense fallback={<p role="status" className="p-4 text-sm">Loading audiobook studio…</p>}>
+          <AudiobookView notebookId={notebookId} onClose={() => setActiveWorkspace('studio')} />
+        </React.Suspense>
       </div>
     );
   }
