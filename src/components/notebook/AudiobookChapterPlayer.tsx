@@ -59,6 +59,7 @@ interface AudiobookChapterPlayerProps {
   playbackManifestUrl?: string;
   authHeaders: () => Record<string, string>;
   onManifestChange?: (manifest: AudiobookPlaybackManifest) => void;
+  onSectionOptions?: (id: string) => void;
   onAudioDeleted?: () => void;
 }
 
@@ -212,6 +213,7 @@ export default function AudiobookChapterPlayer({
   playbackManifestUrl,
   authHeaders,
   onManifestChange,
+  onSectionOptions,
   onAudioDeleted,
 }: AudiobookChapterPlayerProps) {
   const setReadingContext = useAudiobookStore((state) => state.setReadingContext);
@@ -1028,7 +1030,7 @@ export default function AudiobookChapterPlayer({
         <div className="rounded-xl border border-border bg-background p-4">
           <div className="flex min-h-12 items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <p className={`text-xs font-semibold uppercase tracking-wide ${isPlaying ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
                 {selectedStatus === "Playing" ? "Now playing" : selectedStatus}
               </p>
               <h3 aria-live="polite" className="mt-1 break-words text-lg font-semibold leading-snug">
@@ -1120,9 +1122,9 @@ export default function AudiobookChapterPlayer({
               {isLoadingAudio ? (
                 <Loader2 className="animate-spin" />
               ) : isPlaying ? (
-                <Pause />
+                <Pause className="fill-current" />
               ) : (
-                <Play />
+                <Play className="fill-current" />
               )}
             </Button>
             <Button
@@ -1251,7 +1253,7 @@ export default function AudiobookChapterPlayer({
               <span className="text-xs font-medium">Book sections</span>
             </div>
             <span className="ml-auto mr-2 text-xs tabular-nums text-muted-foreground">
-              {manifest.availableChapterCount} of {manifest.totalNarratableChapters} ready
+              {manifest.availableChapterCount} of {manifest.totalNarratableChapters} recorded
             </span>
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition group-open:rotate-180" />
           </summary>
@@ -1262,6 +1264,7 @@ export default function AudiobookChapterPlayer({
               const status = selected
                 ? selectedStatus
                 : sectionPlaybackStatus(chapter, false, listened, Boolean(manifest.activeJobId));
+              const showOptions = !chapter.audioUrl && !manifest.activeJobId && Boolean(onSectionOptions);
               const structural = chapter.narratable === false;
               if (structural) {
                 return (
@@ -1278,9 +1281,9 @@ export default function AudiobookChapterPlayer({
                 <button
                   key={chapter.id}
                   type="button"
-                  onClick={() => chooseChapter(chapter, 0, true)}
+                  onClick={() => showOptions ? onSectionOptions?.(chapter.id) : chooseChapter(chapter, 0, true)}
                   aria-current={selected ? 'true' : undefined}
-                  disabled={!chapter.audioUrl}
+                  disabled={!chapter.audioUrl && !showOptions}
                   className={`flex w-full items-center gap-2 rounded-lg py-2 pr-2 text-left transition ${
                     selected
                       ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/40"
@@ -1311,6 +1314,7 @@ export default function AudiobookChapterPlayer({
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {status}
+                      {showOptions && <span className="ml-2 font-medium text-primary underline underline-offset-2">Audio options</span>}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

@@ -309,6 +309,7 @@ export default function AudiobookView({
   onClose,
 }: AudiobookViewProps) {
   const { sources, addSourceAsync, updateSourceAsync } = useSources(notebookId);
+  const audioOptionsRef = useRef<HTMLDetailsElement>(null);
   const currentSourcesRef = useRef(sources);
   currentSourcesRef.current = sources;
   const { notebooks } = useNotebooks();
@@ -1991,6 +1992,16 @@ export default function AudiobookView({
                       selectedBookJob?.playbackManifestUrl
                     }
                     authHeaders={authHeaders}
+                    onSectionOptions={selectedBookMetadata.chapters?.length ? (chapterId) => {
+                      const panel = audioOptionsRef.current;
+                      if (!panel) return;
+                      panel.open = true;
+                      const input = Array.from(panel.querySelectorAll<HTMLInputElement>("input[data-section-id]"))
+                        .find(item => item.dataset.sectionId === chapterId && !item.disabled);
+                      const target = input ?? panel.querySelector("summary");
+                      target?.focus({ preventScroll: true });
+                      target?.scrollIntoView({ block: "center" });
+                    } : undefined}
                     onAudioDeleted={() => {
                       clearJob(selectedBook.id);
                       setAudioUrl(null);
@@ -2003,7 +2014,7 @@ export default function AudiobookView({
               {selectedBookMetadata.chapters &&
                 selectedBookMetadata.chapters.length > 0 &&
                 selectedBook && (
-                  <details className="group overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                  <details ref={audioOptionsRef} className="group overflow-hidden rounded-xl border border-border bg-card shadow-sm">
                     <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
                       <div>
                         <p className="text-sm font-semibold">Sections</p>
@@ -2017,11 +2028,12 @@ export default function AudiobookView({
                       {selectedBookMetadata.chapters.map((chapter, index) => (
                         <div
                           key={chapter.id}
-                          className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-muted"
+                          className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-muted focus-within:bg-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
                         >
                           <input
                             type="checkbox"
                             className="h-4 w-4 shrink-0 accent-primary"
+                            data-section-id={chapter.id}
                             aria-label={`Select section ${index + 1} · ${formatChapterTitle(chapter.title, index)} for audio`}
                             checked={selectedChapterIds.includes(chapter.id)}
                             disabled={
@@ -2039,8 +2051,13 @@ export default function AudiobookView({
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-medium text-muted-foreground">
                             {index + 1}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                          <span className="min-w-0 flex-1 break-words text-xs font-medium text-foreground">
                             {formatChapterTitle(chapter.title, index)}
+                            {chapter.wordCount != null && chapter.wordCount > 0 && (
+                              <span className="block font-normal text-muted-foreground">
+                                {chapter.wordCount} {chapter.wordCount === 1 ? "word" : "words"}
+                              </span>
+                            )}
                           </span>
                           <Button
                             type="button"
