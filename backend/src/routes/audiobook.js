@@ -1811,7 +1811,7 @@ router.get("/chapter-audio", requireRuntime, (req, res) => {
   const playbackPath = compactAsset?.filePath || audioPath;
   res.setHeader("Content-Type", compactAsset?.contentType || "audio/wav");
   res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+  res.setHeader("Cache-Control", "private, no-store");
   return res.sendFile(playbackPath);
 });
 
@@ -1836,6 +1836,7 @@ router.get("/render-download", requireRuntime, (req, res) => {
   if (!isUsableAudioFile(finalPath)) {
     return res.status(404).json({ error: "Audiobook export is not ready" });
   }
+  res.setHeader("Cache-Control", "private, no-store");
   return res.download(finalPath);
 });
 
@@ -3189,6 +3190,7 @@ router.get("/download/:jobId/:filename", requireRuntime, (req, res) => {
   const filePath = path.join(AUDIO_CACHE_DIR, fileName);
   if (!fs.existsSync(filePath))
     return res.status(404).json({ error: "File not found" });
+  res.setHeader("Cache-Control", "private, no-store");
   res.download(filePath);
 });
 

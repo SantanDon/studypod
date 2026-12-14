@@ -501,6 +501,34 @@ describe("release audiobook cancellation lifecycle", () => {
     expect(fs.existsSync(markerPathFor(ids.jobId))).toBe(false);
   });
 
+  it("restricts chapter, export and job audio to the owner without browser caching", async () => {
+    const { bookFile, renderId, jobId } = freshIds("private");
+    seedManifest({ fileName: bookFile, renderId, renderStatus: "completed", finalStatus: "completed" });
+    const manifest = loadBookManifest(MANIFEST_DIR, bookFile);
+    const render = manifest.renders[renderId];
+    const fileName = render.final.fileName;
+    render.chapters["ch-1"].audioFileName = fileName;
+    saveBookManifest(MANIFEST_DIR, manifest);
+    seedJob(jobId, { status: "completed", fileName, renderId, bookFileName: bookFile });
+    // Stub media bytes. This exercises HTTP access and range handling, not decoding.
+    const bytes = Buffer.alloc(100, 42);
+    fs.writeFileSync(path.join(tmpRoot, "audio_cache", fileName), bytes);
+    const query = new URLSearchParams({ file: bookFile, renderId });
+    for (const endpoint of [
+      `chapter-audio?${query}&chapterId=ch-1`,
+      `render-download?${query}`,
+      `download/${jobId}/${fileName}`,
+    ]) {
+      const url = `${baseUrl}/api/audiobook/${endpoint}`;
+      const response = await fetch(url, { headers: { Range: "bytes=0-15" } });
+      expect(response.status).toBe(206);
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes.subarray(0, 16));
+      const other = await fetch(url, { headers: { "x-test-user": "owner-b", Range: "bytes=0-15" } });
+      expect(other.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+
   it("stale completed writes cannot resurrect a cancelled job or its downloads", async () => {
     const ids = seedProcessingFixture("stale");
     const cancel = await fetch(
