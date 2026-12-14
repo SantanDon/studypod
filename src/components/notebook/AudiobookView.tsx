@@ -900,6 +900,7 @@ export default function AudiobookView({
     }
   };
 
+  const [sampleInfo, setSampleInfo] = useState<{ url: string; details: string } | null>(null);
   const previewController = useRef<AbortController | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const stopPreview = useCallback(() => {
@@ -948,7 +949,9 @@ export default function AudiobookView({
       });
       if (!response.ok) {
         if (controller.signal.aborted) return;
-        toast.error(response.status === 503
+        toast.error(response.status === 429
+          ? "Sample generation is busy. Wait a moment and try again."
+          : response.status === 503
           ? "The narrator is temporarily unavailable. Try again shortly."
           : "Could not create the sample. Check your voice settings and try again.");
         return;
@@ -961,6 +964,14 @@ export default function AudiobookView({
         `audiobook-preview:${book.id}:${chapter.id}:${effectiveProvider}:${selectedVoice}:${selectedStyle}`,
       );
       setPlaybackTitle(`${formatChapterTitle(chapter.title)} - preview`);
+      const style = response.headers.get("X-StudyPod-Literary-Style") || selectedStyle;
+      const cache = response.headers.get("X-StudyPod-Preview");
+      const details = [
+        voiceDetails[selectedVoice]?.name || selectedVoice,
+        literaryPresets[style]?.label || style,
+        cache === "cached" ? "Reused sample" : cache === "fresh" ? "New sample" : "",
+      ].filter(Boolean).join(" · ");
+      setSampleInfo({ url: nextUrl, details });
       setAudioUrl(nextUrl);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -2088,6 +2099,7 @@ export default function AudiobookView({
               <AudioPlayer
                 audioUrl={audioUrl}
                 title={playbackTitle}
+                recordingDetails={sampleInfo?.url === audioUrl ? sampleInfo.details : undefined}
                 notebookId={notebookId}
                 mediaId={playbackMediaId}
                 mediaKind="audiobook"

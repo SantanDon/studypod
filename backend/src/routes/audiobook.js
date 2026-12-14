@@ -35,7 +35,7 @@ import {
   sanitizeFileName,
   saveBookManifestAsync,
 } from "../services/audiobookBookService.js";
-import { narrationPreview } from "../services/narrationPreview.js";
+import { narrationPreview, previewCacheKey, runPreview } from "../services/narrationPreview.js";
 import { prepareNarrationText } from "../services/audiobookNarrationTextService.js";
 import { generateKokoroAudio, prepareKokoroSegments } from "../services/kokoroGenerationService.js";
 import {
@@ -2119,8 +2119,8 @@ router.post(
         provider,
       });
       const sampleText = narrationPreview(humanizeNarrationText(chapter.text));
-      const cacheKey = chapterCacheKeyFor({
-        fileName: `${fileName}_preview_short_v1`,
+      const cacheKey = previewCacheKey(ownerId, {
+        fileName, sampleText, style,
         pipelineVersion: AUDIOBOOK_PIPELINE_VERSION,
         chapterId,
         voice,
@@ -2130,20 +2130,27 @@ router.post(
       });
       const cachePath = path.join(AUDIO_CACHE_DIR, cacheKey);
 
-      if (!fs.existsSync(cachePath) || fs.statSync(cachePath).size < 44) {
-        const engine = provider === "kokoro" ? await getTTS() : null;
-        await generateChunkedAudio({
-          engine,
-          text: sampleText,
-          voice,
-          cachePath,
-          provider,
-          style,
-          analysis,
-          pronunciations,
+      const reused = isUsableAudioFile(cachePath);
+      if (!reused) {
+        const generated = await runPreview(ownerId, async () => {
+          const engine = provider === "kokoro" ? await getTTS() : null;
+          await generateChunkedAudio({
+            engine,
+            text: sampleText,
+            voice,
+            cachePath,
+            provider,
+            style,
+            analysis,
+            pronunciations,
+          });
         });
+        if (!generated) return res.status(429).json({ error: "Sample already in progress" });
+        if (!isUsableAudioFile(cachePath)) return res.status(503).json({ error: "Sample unavailable" });
       }
 
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-StudyPod-Preview", reused ? "cached" : "fresh");
       res.setHeader("Content-Type", "audio/wav");
       res.setHeader("Accept-Ranges", "bytes");
       res.setHeader("X-StudyPod-TTS-Provider", provider);

@@ -324,7 +324,7 @@ const SourceContentViewer = ({
 
       {/* Content */}
       <ScrollArea className="flex-1 h-full" ref={scrollAreaViewportRef}>
-        <div className="p-4 pb-24 sm:pb-4" role="region" aria-label="Source passage" tabIndex={0}>
+        <div className="p-4 pb-24" role="region" aria-label="Source passage" tabIndex={0}>
           <div className="prose prose-gray max-w-none space-y-1">
             {renderHighlightedContent()}
           </div>

@@ -26,6 +26,7 @@ import { useAudioPlayer } from "./hooks/useAudioPlayer";
 interface AudioPlayerProps {
   audioUrl: string;
   title?: string;
+  recordingDetails?: string;
   notebookId?: string;
   mediaId?: string;
   mediaKind?: "podcast" | "audiobook";
@@ -40,6 +41,7 @@ interface AudioPlayerProps {
 const AudioPlayer = ({
   audioUrl,
   title = "Deep Dive Conversation",
+  recordingDetails,
   notebookId,
   mediaId,
   mediaKind = "podcast",
@@ -106,6 +108,7 @@ const AudioPlayer = ({
               {mediaKind === "audiobook" ? "Audiobook" : "Podcast"}
             </p>
             <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
+            {recordingDetails && <p className="mt-1 break-words text-sm text-muted-foreground">{recordingDetails}</p>}
             {resumedFrom > 0 && (
               <p className="mt-1 text-xs text-muted-foreground" role="status">
                 Resumed at {formatTime(resumedFrom)} - progress saves

@@ -508,11 +508,6 @@ export function useAudioPlayer({
 
       const blob = await response.blob();
       downloadAudioBlob(blob, title);
-
-      toast({
-        title: "Download Started",
-        description: "Your audio file is being downloaded.",
-      });
     } catch (error) {
       console.error("Download failed:", error);
       toast({
