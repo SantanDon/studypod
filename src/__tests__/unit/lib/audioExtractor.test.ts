@@ -30,7 +30,9 @@ describe('browser audio transcription boundaries', () => {
     vi.stubEnv('VITE_AUDIO_TRANSCRIPTION_MODEL', configured);
     const { extractAudio } = await import('@/lib/extraction/audioExtractor');
     const result = await extractAudio(new File(['audio'], 'lecture.wav'));
-    expect(pipeline).toHaveBeenCalledWith('automatic-speech-recognition', expected, expect.any(Object));
+    expect(pipeline).toHaveBeenCalledWith('automatic-speech-recognition', expected, expect.objectContaining({
+      revision: expect.stringMatching(/^[a-f0-9]{40}$/), dtype: 'q8',
+    }));
     expect(result.metadata.model).toBe(expected);
   });
 

@@ -5,9 +5,12 @@
 
 import { pipeline, env } from '@huggingface/transformers';
 
+import { verifiedWhisperFetch, whisperRevisions } from './whisperIntegrity';
+
 // Configuration for browser environment
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+env.fetch = verifiedWhisperFetch(env.fetch);
 const wasm = env.backends?.onnx?.wasm;
 if (wasm && import.meta.env.PROD) {
   wasm.numThreads = 1;
@@ -18,7 +21,7 @@ if (wasm && import.meta.env.PROD) {
 class SpeechRecognitionPipeline {
   static task = 'automatic-speech-recognition';
   // Default to Base for transcript fidelity; Tiny remains an explicit comparison opt-in.
-  static model = import.meta.env.VITE_AUDIO_TRANSCRIPTION_MODEL === 'onnx-community/whisper-tiny'
+  static readonly model = import.meta.env.VITE_AUDIO_TRANSCRIPTION_MODEL === 'onnx-community/whisper-tiny'
     ? 'onnx-community/whisper-tiny'
     : 'onnx-community/whisper-base';
   static instance: unknown = null;
@@ -29,6 +32,8 @@ class SpeechRecognitionPipeline {
       console.log(`Loading Whisper model: ${this.model}...`);
       if (!this.loading) {
         this.loading = pipeline(this.task as "automatic-speech-recognition", this.model, {
+          revision: whisperRevisions[this.model],
+          dtype: 'q8',
           progress_callback
         }).then(instance => {
           this.instance = instance;
