@@ -18,3 +18,9 @@ describe('reader-supplied YouTube captions', () => {
     expect(() => pastedCaptions(input, 'OQ0OOzOwsJY')).toThrow();
   });
 });
+
+it('checks the exported video ID and keeps metadata out of evidence', () => {
+  const raw = 'YouTube transcript\r\nVideo ID: I8t4ZL7ZL64\r\nLanguage: en\r\nCaptions: authored or unspecified\r\n\r\n[0:13] Hello';
+  expect(pastedCaptions(raw, 'I8t4ZL7ZL64').content).toBe('[0:13] Hello');
+  expect(() => pastedCaptions(raw, 'OQ0OOzOwsJY')).toThrow(/different video/);
+});

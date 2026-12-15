@@ -58,3 +58,21 @@ it('pastes captions without using the automatic extraction allowance', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '1:25 Words'));
 });
+
+it('previews a transcript file before saving and rejects another video', async () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  const url = 'https://youtu.be/I8t4ZL7ZL64';
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+  fireEvent.click(screen.getByRole('button', { name: 'Paste transcript' }));
+  const input = screen.getByLabelText(/Import a transcript file/);
+  const upload = (text: string) => fireEvent.change(input, { target: { files: [new File([text], 'video.txt')] } });
+  upload('YouTube transcript\nVideo ID: OQ0OOzOwsJY\nLanguage: en\nCaptions: auto-generated\n[0:08] Other');
+  expect(await screen.findByRole('alert')).toHaveTextContent('different video');
+  expect(screen.getByRole('button', { name: 'Add Source' })).toBeDisabled();
+  upload('[0:08] Right');
+  await waitFor(() => expect(screen.getByLabelText('Video transcript')).toHaveValue('[0:08] Right'));
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:08] Right'));
+});

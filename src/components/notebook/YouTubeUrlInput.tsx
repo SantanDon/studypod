@@ -23,6 +23,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const [url, setUrl] = useState('');
   const [manual, setManual] = useState(false);
   const [text, setText] = useState('');
+  const reader = React.useRef<FileReader | null>(null);
+  React.useEffect(() => () => reader.current?.abort(), [open]);
   const [issue, setIssue] = useState('');
   React.useEffect(() => {
     if (!open) { setText(''); setIssue(''); setManual(false); setUrl(''); }
@@ -94,7 +96,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               placeholder="https://www.youtube.com/watch?v=..."
               value={url}
               disabled={isLoading}
-              onChange={(e) => { setUrl(e.target.value); setText(''); setIssue(''); }}
+              onChange={(e) => { reader.current?.abort(); setUrl(e.target.value); setText(''); setIssue(''); }}
               className="bg-background border-input h-12 text-base"
               required
             />
@@ -104,7 +106,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                   aria-pressed={manual === Boolean(index)}
                   variant={manual === Boolean(index) ? 'secondary' : 'ghost'}
                   className="h-auto min-h-10 whitespace-normal px-1 text-sm aria-pressed:bg-background aria-pressed:shadow-sm"
-                  onClick={() => { setManual(Boolean(index)); setIssue(''); }}>
+                  onClick={() => { reader.current?.abort(); setManual(Boolean(index)); setIssue(''); }}>
                   {label}
                 </Button>
               ))}
@@ -117,7 +119,34 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               <textarea id="youtube-words" aria-describedby="youtube-hint" aria-invalid={!!issue}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
                 rows={5} placeholder="0:12 The first idea…" value={text} required disabled={isLoading}
-                onChange={e => { setText(e.target.value); setIssue(''); }} />
+                onChange={e => { reader.current?.abort(); setText(e.target.value); setIssue(''); }} />
+              <Label className="block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
+                Import a transcript file (.txt)
+                <input type="file" accept=".txt,text/plain" className="sr-only" disabled={isLoading || !isValidYoutubeUrl}
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (!file) return;
+                    reader.current?.abort();
+                    setText('');
+                    setIssue('');
+                    if (!/\.txt$/i.test(file.name) || file.size > 1_000_000) {
+                      setIssue('Choose a .txt file up to 1 MB.');
+                      return;
+                    }
+                    const next = new FileReader();
+                    reader.current = next;
+                    next.onerror = () => setIssue('Could not read this file. Paste the transcript instead.');
+                    next.onload = () => {
+                      const words = String(next.result);
+                      try {
+                        pastedCaptions(words, extractVideoId(url.trim())!);
+                        setText(words);
+                      } catch (error) { setIssue((error as Error).message); }
+                    };
+                    next.readAsText(file);
+                  }} />
+              </Label>
               {issue && <p role="alert" className="text-sm text-destructive">{issue}</p>}
             </div> : <>
             <div className="space-y-2">
