@@ -135,7 +135,7 @@ const ChatArea = ({
     ? state.readingContextByNotebook?.[notebookId]
     : undefined);
   
-  const { isGuest, incrementUsage, showAuthPrompt } = useGuest();
+  const { isGuest, sendGuestMessage, showAuthPrompt } = useGuest();
   const { canSendMessage, messagesRemaining } = useNotebookLimits(notebookId);
   
   const isGenerating = notebook?.generation_status === 'generating' || notebook?.generation_status === 'processing';
@@ -285,7 +285,7 @@ const ChatArea = ({
         setShowAiLoading(true);
 
         // Use sendMessageAsync to properly await the response
-        await sendMessageAsync({
+        const send = () => sendMessageAsync({
           notebookId: notebookId,
           role: 'user',
           ...(passageSearch ? { localPassageOnly: true } : {}),
@@ -301,11 +301,8 @@ const ChatArea = ({
           }),
         });
 
-        // Track guest usage
-        if (isGuest) {
-          incrementUsage('messages', notebookId);
-        }
-
+        if (isGuest) await sendGuestMessage(notebookId, send);
+        else await send();
 
         // Clear pending message, draft, and loading state after response
         setPendingUserMessage(null);
@@ -331,7 +328,7 @@ const ChatArea = ({
     chatScope,
     hasExplicitAllScope,
     failedMessage,
-    incrementUsage,
+    sendGuestMessage,
     isGuest,
     isSending,
     message,

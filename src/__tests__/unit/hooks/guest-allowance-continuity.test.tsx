@@ -13,7 +13,7 @@ const mount = () => renderHook(() => ({ guest: useGuest(), a: useNotebookLimits(
 
 describe('guest allowance continuity', () => {
   beforeEach(() => { localStorage.clear(); auth.isAuthenticated = false; auth.loading = false; });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   it('counts generation per notebook and preserves it after reload and source deletion', () => {
     const first = mount();
@@ -62,7 +62,7 @@ describe('guest allowance continuity', () => {
 
   it('does not silently delete guest identity and usage when migration is unavailable', async () => {
     const hook = mount();
-    act(() => hook.result.current.guest.incrementUsage('notebooks'));
+    act(() => { hook.result.current.guest.incrementUsage('notebooks'); });
     const saved = localStorage.getItem('guest_mode_data');
     const id = hook.result.current.guest.guestId;
     await expect(hook.result.current.guest.migrateToUser()).rejects.toThrow('preserved');
@@ -78,7 +78,7 @@ describe('guest allowance continuity', () => {
     expect(hook.result.current.guest.canCreateNotebook).toBe(false);
     expect(hook.result.current.a.sourcesRemaining).toBe(0);
     expect(hook.result.current.a.messagesRemaining).toBe(0);
-    act(() => hook.result.current.guest.incrementUsage('quizzes', 'b'));
+    act(() => { hook.result.current.guest.incrementUsage('quizzes', 'b'); });
     expect(hook.result.current.guest.usage.quizzes).toBe(1);
     expect(hook.result.current.b.canCreateQuiz).toBe(true);
   });
@@ -117,12 +117,12 @@ describe('guest allowance continuity', () => {
     auth.loading = true;
     const hook = mount();
     expect(hook.result.current.a.canAddSource).toBe(false);
-    act(() => hook.result.current.guest.incrementUsage('notebooks'));
+    act(() => { hook.result.current.guest.incrementUsage('notebooks'); });
     expect(hook.result.current.guest.usage.notebooks).toBe(0);
     expect(localStorage.getItem('guest_mode_data')).toBeNull();
     auth.loading = false;
     hook.rerender();
-    act(() => hook.result.current.guest.incrementUsage('notebooks'));
+    act(() => { hook.result.current.guest.incrementUsage('notebooks'); });
     expect(hook.result.current.guest.usage.notebooks).toBe(1);
   });
 
@@ -137,4 +137,95 @@ describe('guest allowance continuity', () => {
     expect(localStorage.getItem('guest_mode_data')).toBeNull();
   });
 
+  it('reloads usage changed during a signed-in session without writing it back', () => {
+    const first = mount();
+    act(() => { first.result.current.guest.incrementUsage('notebooks'); });
+    auth.isAuthenticated = true;
+    first.rerender();
+    const latest = JSON.stringify({ usage: { notebooks: 3 }, notebookUsage: {} });
+    localStorage.setItem('guest_mode_data', latest);
+    auth.isAuthenticated = false;
+    first.rerender();
+    expect(first.result.current.guest.canCreateNotebook).toBe(false);
+    expect(localStorage.getItem('guest_mode_data')).toBe(latest);
+  });
+
+  it('merges sequential writes before storage events and refreshes a stale tab', () => {
+    const first = mount();
+    const second = mount();
+    act(() => {
+      first.result.current.guest.incrementUsage('podcasts', 'a');
+      second.result.current.guest.incrementUsage('sources', 'b');
+      second.result.current.guest.releaseSourceSlot('a');
+    });
+    expect(second.result.current.a.canGeneratePodcast).toBe(false);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'guest_mode_data' })); });
+    expect(first.result.current.guest.usage.sources).toBe(1);
+    expect(first.result.current.guest.getNotebookUsage('b').sources).toBe(1);
+  });
+
+  it('blocks writes when storage becomes corrupt after mount', () => {
+    const hook = mount();
+    localStorage.setItem('guest_mode_data', '');
+    act(() => { hook.result.current.guest.incrementUsage('notebooks'); });
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+    expect(localStorage.getItem('guest_mode_data')).toBe('');
+  });
+
+  it('closes guest gates on a failed write', () => {
+    const hook = mount();
+    vi.stubGlobal('localStorage', { getItem: localStorage.getItem.bind(localStorage), setItem() { throw new Error('Full'); } });
+    act(() => { hook.result.current.guest.incrementUsage('notebooks'); });
+    expect(hook.result.current.guest.usageAvailable).toBe(false);
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+  });
+
+  it('serializes two tabs competing for the final notebook and charges only successful saves', async () => {
+    let queue = Promise.resolve<unknown>(undefined);
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => {
+      const next = queue.then(run);
+      queue = next.catch(() => undefined);
+      return next;
+    });
+    vi.stubGlobal('navigator', { locks: { request } });
+    localStorage.setItem('guest_mode_data', JSON.stringify({ usage: { notebooks: 2 } }));
+    const first = mount();
+    const second = mount();
+    const save = vi.fn().mockResolvedValue('created');
+    await act(async () => {
+      await expect(first.result.current.guest.createGuestNotebook(async () => { throw new Error('Full'); })).rejects.toThrow('Full');
+      const results = await Promise.allSettled([
+        first.result.current.guest.createGuestNotebook(save),
+        second.result.current.guest.createGuestNotebook(save),
+      ]);
+      expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(first.result.current.guest.canCreateNotebook).toBe(false);
+    expect(second.result.current.guest.canCreateNotebook).toBe(false);
+    expect(new Set(request.mock.calls.map(call => call[0])).size).toBe(1);
+  });
+
+  it('rejects unassigned usage for notebook features', () => {
+    const hook = mount();
+    act(() => {
+      hook.result.current.guest.incrementUsage('messages');
+      hook.result.current.guest.incrementUsage('sources');
+    });
+    expect(hook.result.current.guest.usage).toEqual(getInitialUsage());
+  });
+
+  it('reserves the last message before sending and refunds a failed send', async () => {
+    const hook = mount();
+    const send = vi.fn(async () => undefined);
+    await act(async () => {
+      for (let i = 0; i < 19; i++) await hook.result.current.guest.sendGuestMessage('a', send);
+      await expect(hook.result.current.guest.sendGuestMessage('a', async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+      const race = await Promise.allSettled(['a', 'a', 'b'].map(id => hook.result.current.guest.sendGuestMessage(id, send)));
+      expect(race.filter(r => r.status === 'rejected')).toHaveLength(1);
+    });
+    expect(send).toHaveBeenCalledTimes(21);
+    expect(hook.result.current.a.canSendMessage).toBe(false);
+    expect(hook.result.current.b.canSendMessage).toBe(true);
+  });
 });

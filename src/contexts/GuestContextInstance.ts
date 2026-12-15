@@ -10,6 +10,8 @@ export interface GuestContextType {
   usage: GuestUsage;
   canCreateNotebook: boolean;
   remainingNotebooks: number;
+  createGuestNotebook: <T>(create: () => Promise<T>) => Promise<T>;
+  sendGuestMessage: (id: string, send: () => Promise<unknown>) => Promise<void>;
   incrementUsage: (type: keyof GuestUsage, notebookId?: string) => void;
   releaseSourceSlot: (notebookId: string) => void;
   getNotebookUsage: (notebookId: string) => GuestNotebookUsage;

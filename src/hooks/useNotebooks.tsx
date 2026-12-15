@@ -9,7 +9,7 @@ import { ApiService } from "@/services/apiService";
 export const useNotebooks = () => {
   const { user, isSignedIn: isAuthenticated } = useAuthState();
   const { session, loading: authLoading } = useAuth();
-  const { isGuest, guestId, incrementUsage } = useGuest();
+  const { isGuest, guestId, createGuestNotebook } = useGuest();
   const queryClient = useQueryClient();
   const { triggerSync } = useSyncTrigger();
 
@@ -93,7 +93,7 @@ export const useNotebooks = () => {
           session.access_token
         );
       } else {
-        data = await localNotebookStore.createNotebook(
+        const save = () => localNotebookStore.createNotebook(
           {
             title: notebookData.title,
             description: notebookData.description,
@@ -101,15 +101,8 @@ export const useNotebooks = () => {
           },
           effectiveUserId,
         );
+        data = isGuest ? await createGuestNotebook(save) : await save();
       }
-
-      console.log("Notebook created successfully:", data);
-      
-      // Track guest usage
-      if (isGuest) {
-        incrementUsage('notebooks');
-      }
-      
       return data;
     },
     onSuccess: (data) => {
