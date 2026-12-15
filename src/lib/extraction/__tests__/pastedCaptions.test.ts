@@ -14,7 +14,7 @@ describe('reader-supplied YouTube captions', () => {
     expect(result.metadata.timestampedTranscript).toBe(false);
     expect(result.content).toBe('Untimed words');
   });
-  it.each(['   ', '0:01', '0:51 later\n0:40 earlier', 'x'.repeat(250001)])('rejects invalid input %#', input => {
+  it.each(['   ', '0:01', '0:51 later\n0:40 earlier', 'x'.repeat(250001), '0:00 ' + 'x'.repeat(249995), '0:00 x\n'.repeat(5001)])('rejects invalid input %#', input => {
     expect(() => pastedCaptions(input, 'OQ0OOzOwsJY')).toThrow();
   });
 });

@@ -38,6 +38,7 @@ export const useYoutubeProcessing = () => {
     transcript?: string,
     onCreate?: () => void,
     onNewSourceBlocked?: () => void,
+    onMissingCaptions?: () => void,
   ): Promise<boolean> => {
     try {
       setIsProcessing(true);
@@ -93,6 +94,7 @@ export const useYoutubeProcessing = () => {
 
       const isMetadataOnly = result.metadata.transcriptStatus === "metadata_only";
       if (duplicateSource && isMetadataOnly) {
+        onMissingCaptions?.();
         toast({
           title: "Transcript still unavailable",
           description: "Your existing source was kept. Try another caption language, or choose Paste transcript for this URL.",
@@ -166,9 +168,10 @@ export const useYoutubeProcessing = () => {
       queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
 
       if (isMetadataOnly) {
+        onMissingCaptions?.();
         toast({
           title: "Video saved without a transcript",
-          description: "Chat and Studio need the transcript. Re-add this URL to retry or choose Paste transcript to attach captions.",
+          description: "Chat and Studio need the transcript. Paste captions below or try another language.",
         });
         return true;
       }

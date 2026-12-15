@@ -1,3 +1,4 @@
+import { validateManualCaptions } from '../utils/manualCaptions.js';
 import express from "express";
 import { withPersonalProvider, sendPersonalProviderError } from '../services/personalProviderService.js';
 import { v4 as uuidv4 } from "uuid";
@@ -735,7 +736,7 @@ router.post(
  * POST /api/notebooks/:id/sources
  * Create a new source in a notebook
  */
-router.post("/:id/sources", requireScope("sources:write"), async (req, res) => {
+router.post("/:id/sources", requireScope("sources:write"), validateManualCaptions, async (req, res) => {
   try {
     let notebook = await getNotebookOrRecover(
       req.params.id,
@@ -893,6 +894,7 @@ router.post(
 router.put(
   "/:id/sources/:sourceId",
   requireScope("sources:write"),
+  validateManualCaptions,
   async (req, res) => {
     try {
       const updates = { ...req.body };

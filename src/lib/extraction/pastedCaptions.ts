@@ -31,10 +31,12 @@ export function pastedCaptions(raw: string, videoId: string, title?: string): Yo
     lines.push('[' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '] ' + item.text);
   }
   if (!lines.length) throw new Error('Paste the spoken words along with any timestamps.');
+  const content = lines.join('\n');
+  if (content.length > 250_000) throw new Error('Shorten the transcript to 250,000 characters including timestamps.');
   const url = 'https://www.youtube.com/watch?v=' + videoId;
   return {
     title: title || 'YouTube transcript · ' + videoId,
-    url, content: lines.join('\n'),
+    url, content,
     description: 'Transcript supplied by the reader',
     metadata: {
       videoId, canonicalUrl: url, transcriptProvider: 'user', extractedBy: 'paste',

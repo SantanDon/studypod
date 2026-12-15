@@ -16,6 +16,17 @@ describe('YouTube URL dialog', () => {
     await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'fr'));
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   });
+  it('offers immediate recovery with the saved link intact', async () => {
+    const url = 'https://youtu.be/dQw4w9WgXcQ';
+    const close = vi.fn();
+    const submit = vi.fn().mockResolvedValue('needs-transcript');
+    render(<YouTubeUrlInput open onOpenChange={close} onSubmit={submit} />);
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+    expect(await screen.findByLabelText('Video transcript')).toBeVisible();
+    expect(screen.getByLabelText('YouTube video URL')).toHaveValue(url);
+    expect(close).not.toHaveBeenCalled();
+  });
   it('rejects deceptive hostnames and keeps a failed retry open with its URL', async () => {
     const submit = vi.fn().mockResolvedValue(false);
     const close = vi.fn();

@@ -16,7 +16,7 @@ import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
 interface YouTubeUrlInputProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (url: string, language: string, transcript?: string) => Promise<boolean | void>;
+  onSubmit: (url: string, language: string, transcript?: string) => Promise<boolean | void | 'needs-transcript'>;
 }
 
 const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps) => {
@@ -50,6 +50,11 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
         ? await onSubmit(url.trim(), language, text)
         : await onSubmit(url.trim(), language.trim() || 'en');
       if (!manual) await refreshStatus();
+      if (success === 'needs-transcript') {
+        setManual(true);
+        setText('');
+        return;
+      }
       if (success === false) return;
       setUrl('');
       onOpenChange(false);

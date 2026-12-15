@@ -119,7 +119,7 @@ describe('YouTube source recovery', () => {
     expect(mocks.process).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(localStorage.getItem(`file_${url}`)).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Video saved without a transcript', description: expect.stringContaining('Re-add this URL to retry') }));
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Video saved without a transcript', description: expect.stringContaining('Paste captions') }));
   });
   it('recovers the same local source for guest notebooks', async () => {
     mocks.auth.session = null;
