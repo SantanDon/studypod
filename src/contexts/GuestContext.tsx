@@ -100,6 +100,9 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
       let saved = readAllowance();
       const change = (previous?: string) => {
         if (previous !== undefined) saved = readAllowance(previous);
+        if (reserve && type === 'notebooks' && saved.usage.notebooks >= GUEST_LIMITS.notebooks) {
+          return JSON.stringify(saved);
+        }
         if (notebookId && type !== 'notebooks') {
           if (['__proto__', 'constructor', 'prototype'].includes(notebookId)) return JSON.stringify(saved);
           const entry = Object.prototype.hasOwnProperty.call(saved.notebookUsage, notebookId)
@@ -115,8 +118,27 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
       };
       if (typeof indexedDB === 'undefined') change();
       else await update<string>(ledgerKey(guestId), change);
-      if (localStorage.getItem(GUEST_ID_KEY) !== guestId) throw new Error('Guest identity changed');
-      if (!safeSetItem(STORAGE_KEY, JSON.stringify(saved))) throw new Error('Guest storage unavailable');
+      try {
+        if (localStorage.getItem(GUEST_ID_KEY) !== guestId) throw new Error('Guest identity changed');
+        if (!safeSetItem(STORAGE_KEY, JSON.stringify(saved))) throw new Error('Guest storage unavailable');
+      } catch (error) {
+        // No action started yet. Undo only our reservation on the latest ledger,
+        // preserving any other tab's intervening updates.
+        if (reserve && applied && typeof indexedDB !== 'undefined') {
+          await update<string>(ledgerKey(guestId), previous => {
+            if (previous === undefined) throw error;
+            const latest = readAllowance(previous);
+            if (type === 'messages' && notebookId) {
+              const entry = latest.notebookUsage[notebookId];
+              if (!entry?.messages) return previous;
+              entry.messages--;
+            }
+            latest.usage[type] = Math.max(0, latest.usage[type] - 1);
+            return JSON.stringify(latest);
+          });
+        }
+        throw error;
+      }
       setUsage(saved.usage);
       setNotebookUsage(saved.notebookUsage);
       return applied;
@@ -179,16 +201,18 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
       if (!ready || !guestId || localStorage.getItem(GUEST_ID_KEY) !== guestId) {
         throw new Error('Guest storage unavailable. Refresh and try again.');
       }
-      const record = typeof indexedDB === 'undefined' ? undefined : await get<string>(ledgerKey(guestId));
-      const latest = readAllowance(record);
-      if (latest.usage.notebooks >= GUEST_LIMITS.notebooks) {
-        setUsage(latest.usage);
+      const reserved = await writeUsage('notebooks', undefined, 1, true);
+      if (reserved === false) {
         showAuthPrompt('notebooks');
         throw new Error('Guest notebook limit reached.');
       }
-      const result = await create();
-      await writeUsage('notebooks');
-      return result;
+      if (!reserved) throw new Error('Guest storage unavailable. Refresh and try again.');
+      try {
+        return await create();
+      } catch (error) {
+        await writeUsage('notebooks', undefined, -1);
+        throw error;
+      }
     };
     // Hold the lock through the local save. A failed save costs no slot.
     return navigator.locks ? navigator.locks.request(LOCK, run) : run();

@@ -22,8 +22,13 @@ describe('guest allowance continuity', () => {
       first.result.current.guest.incrementUsage('quizzes', 'a');
       first.result.current.guest.incrementUsage('quizzes', 'a');
       for (let i = 0; i < 10; i++) first.result.current.guest.incrementUsage('flashcards', 'a');
+      first.result.current.guest.incrementUsage('sources', 'a');
+    });
+    expect(first.result.current.guest.getNotebookUsage('a').sources).toBe(1);
+    act(() => {
       first.result.current.guest.releaseSourceSlot('a');
     });
+    expect(first.result.current.guest.getNotebookUsage('a').sources).toBe(0);
     expect(first.result.current.a.canGeneratePodcast).toBe(false);
     expect(first.result.current.a.canCreateQuiz).toBe(false);
     expect(first.result.current.a.canCreateFlashcards).toBe(false);
@@ -178,6 +183,17 @@ describe('guest allowance continuity', () => {
     act(() => { hook.result.current.guest.incrementUsage('notebooks'); });
     expect(hook.result.current.guest.usageAvailable).toBe(false);
     expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+  });
+
+  it('never creates a notebook if reserving the slot fails', async () => {
+    const hook = mount();
+    const save = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: localStorage.getItem.bind(localStorage), setItem() { throw new Error('Full'); } });
+    await act(async () => {
+      await expect(hook.result.current.guest.createGuestNotebook(save)).rejects.toThrow('storage unavailable');
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(hook.result.current.guest.usageAvailable).toBe(false);
   });
 
   it('serializes two tabs competing for the final notebook and charges only successful saves', async () => {
