@@ -1,3 +1,4 @@
+import { useNotebookLayout } from '@/hooks/useNotebookLayout';
 import { NotebookBookWorkspace } from '@/components/notebook/NotebookBookWorkspace';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -33,7 +34,7 @@ const Notebook = () => {
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
   const [documentWorkspaceOpen, setDocumentWorkspaceOpen] = useState(false);
   const [initialDocumentId, setInitialDocumentId] = useState<string | null>(null);
-  const isDesktop = useIsDesktop();
+  const isDesktop = useNotebookLayout(useIsDesktop());
   const { isIngesting, ingestionStatus } = useAgentIngestion(notebookId);
 
   const notebook = notebooks?.find((n: { id: string }) => n.id === notebookId);
