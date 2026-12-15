@@ -72,6 +72,7 @@ it('previews a transcript file before saving and rejects another video', async (
   expect(screen.getByRole('button', { name: 'Add Source' })).toBeDisabled();
   upload('[0:08] Right');
   await waitFor(() => expect(screen.getByLabelText('Video transcript')).toHaveValue('[0:08] Right'));
+  expect(screen.getByRole('status')).toHaveTextContent('Unverified transcript');
   expect(submit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:08] Right'));

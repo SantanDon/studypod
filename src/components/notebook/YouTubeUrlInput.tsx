@@ -1,5 +1,5 @@
 
-import { pastedCaptions } from '@/lib/extraction/pastedCaptions';
+import { pastedCaptions, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
 import React, { useState } from 'react';
 import {
   Dialog,
@@ -32,7 +32,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
   const { status, canExtract, refreshStatus } = useUsageLimits();
-  const isValidYoutubeUrl = Boolean(extractVideoId(url.trim()));
+  const videoId = extractVideoId(url.trim());
+  const isValidYoutubeUrl = Boolean(videoId);
+  const suppliedId = transcriptVideoId(text);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,6 +149,11 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                     next.readAsText(file);
                   }} />
               </Label>
+              {!issue && text.trim() && videoId && <p role="status" className="text-sm text-muted-foreground">
+                {suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
+                  ? 'Video ID mismatch. Check the link before saving.'
+                  : 'Unverified transcript. Check that the words match this video.'}
+              </p>}
               {issue && <p role="alert" className="text-sm text-destructive">{issue}</p>}
             </div> : <>
             <div className="space-y-2">

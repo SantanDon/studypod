@@ -1,9 +1,17 @@
 import type { TranscriptItem, YoutubeTranscriptResult } from './youtubeExtractor';
 
+function transcriptHeader(raw: string) {
+  return raw.match(/^\uFEFF?YouTube transcript\r?\nVideo ID: ([\w-]{11})\r?\nLanguage: [^\r\n]*\r?\nCaptions: [^\r\n]*(?:\r?\n|$)/i);
+}
+
+export function transcriptVideoId(raw: string) {
+  return transcriptHeader(raw)?.[1];
+}
+
 // YouTube copies timestamps on separate lines or inline. Never invent missing times.
 export function pastedCaptions(raw: string, videoId: string, title?: string): YoutubeTranscriptResult {
   if (raw.length > 250_000) throw new Error('Paste up to 250,000 characters at a time.');
-  const header = raw.match(/^\uFEFF?YouTube transcript\r?\nVideo ID: ([\w-]{11})\r?\nLanguage: [^\r\n]*\r?\nCaptions: [^\r\n]*(?:\r?\n|$)/i);
+  const header = transcriptHeader(raw);
   if (header) {
     if (header[1] !== videoId) throw new Error('This transcript belongs to a different video. Check the YouTube link.');
     raw = raw.slice(header[0].length);
