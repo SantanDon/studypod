@@ -66,3 +66,28 @@ export function getInitialUsage(): GuestUsage {
     quizzes: 0,
   };
 }
+
+// Stored browser data is untrusted. Missing legacy fields start at zero; malformed
+// present fields fail closed at their allowance instead of producing NaN or credits.
+export function normalizeGuestUsage(value: unknown): GuestUsage {
+  const record = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : {};
+  const limits: GuestUsage = {
+    notebooks: GUEST_LIMITS.notebooks, sources: GUEST_LIMITS.sourcesPerNotebook,
+    messages: GUEST_LIMITS.messagesPerNotebook, podcasts: GUEST_LIMITS.podcastsPerNotebook,
+    flashcards: GUEST_LIMITS.flashcardsPerNotebook, quizzes: GUEST_LIMITS.quizzesPerNotebook,
+  };
+  const usage = getInitialUsage();
+  for (const key of Object.keys(usage) as (keyof GuestUsage)[]) {
+    const count = record[key];
+    usage[key] = count === undefined ? 0
+      : typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+        ? count : limits[key];
+  }
+  return usage;
+}
+
+export function safeSetItem(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); return true; }
+  catch (error) { console.error(`Failed to save localStorage key "${key}":`, error); return false; }
+}

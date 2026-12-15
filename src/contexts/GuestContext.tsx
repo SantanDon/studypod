@@ -1,8 +1,8 @@
 import { useState, useEffect, ReactNode, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useEncryptionStore } from '@/stores/encryptionStore';
-import { GuestUsage, getInitialUsage, generateGuestId, GUEST_LIMITS } from '@/lib/utils/contextUtils';
-import { GuestContext, GuestContextType } from './GuestContextInstance';
+import { GuestUsage, getInitialUsage, generateGuestId, GUEST_LIMITS, normalizeGuestUsage, safeSetItem } from '@/lib/utils/contextUtils';
+import { GuestContext, GuestContextType, GuestNotebookUsage } from './GuestContextInstance';
 
 const STORAGE_KEY = 'guest_mode_data';
 const GUEST_ID_KEY = 'guest_id';
@@ -11,84 +11,80 @@ const GUEST_ID_KEY = 'guest_id';
 export const GuestProvider = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated, loading: authLoading } = useAuth();
   const { isUnlocked } = useEncryptionStore();
+  const [usageAvailable, setUsageAvailable] = useState(true);
   const [isInitialized, setIsInitialized] = useState(false);
   const [guestId, setGuestId] = useState<string | null>(null);
   const [usage, setUsage] = useState<GuestUsage>(getInitialUsage());
-  const [notebookUsage, setNotebookUsage] = useState<Record<string, { sources: number; messages: number }>>({});
+  const [notebookUsage, setNotebookUsage] = useState<Record<string, GuestNotebookUsage>>({});
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [authPromptFeature, setAuthPromptFeature] = useState('');
 
   // Check if user is signed in via either auth system
   const isSignedIn = isAuthenticated || isUnlocked;
 
-  // Initialize guest mode - only after auth is done loading
+  // Initialize once auth has resolved; storage/identity failures keep guest gates closed.
   useEffect(() => {
-    if (!authLoading && !isInitialized) {
-      if (!isSignedIn) {
-        // Not authenticated - set up guest mode
-        const storedId = localStorage.getItem(GUEST_ID_KEY);
-        const storedData = localStorage.getItem(STORAGE_KEY);
-        
-        if (storedId) {
-          setGuestId(storedId);
-        } else {
-          const newId = generateGuestId();
-          setGuestId(newId);
-          localStorage.setItem(GUEST_ID_KEY, newId);
-        }
-
-        if (storedData) {
-          try {
-            const parsed = JSON.parse(storedData);
-            setUsage(parsed.usage || getInitialUsage());
-            setNotebookUsage(parsed.notebookUsage || {});
-          } catch (e) {
-            console.error('Failed to parse guest data:', e);
-          }
-        }
-      } else {
-        // Authenticated - clear any guest data
-        setGuestId(null);
-        setUsage(getInitialUsage());
-        setNotebookUsage({});
+    if (authLoading || isInitialized || isSignedIn) return;
+    try {
+      const storedId = localStorage.getItem(GUEST_ID_KEY);
+      const storedData = localStorage.getItem(STORAGE_KEY);
+      const id = storedId || generateGuestId();
+      setGuestId(id);
+      if (!storedId && !safeSetItem(GUEST_ID_KEY, id)) {
+        throw new Error('Unable to persist guest identity');
       }
+      if (storedData) {
+        const parsed = JSON.parse(storedData);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+          || !parsed.usage || typeof parsed.usage !== 'object' || Array.isArray(parsed.usage)
+          || (parsed.notebookUsage !== undefined && (!parsed.notebookUsage || typeof parsed.notebookUsage !== 'object' || Array.isArray(parsed.notebookUsage)))) {
+          throw new Error('Invalid stored guest allowance');
+        }
+        const entries = Object.entries(parsed.notebookUsage || {});
+        if (entries.some(([id, entry]) => ['__proto__', 'constructor', 'prototype'].includes(id)
+          || !entry || typeof entry !== 'object' || Array.isArray(entry))) {
+          throw new Error('Invalid stored notebook allowance');
+        }
+        setUsage(normalizeGuestUsage(parsed.usage));
+        setNotebookUsage(Object.fromEntries(entries.map(([id, entry]) => {
+          const { notebooks: _notebooks, ...counts } = normalizeGuestUsage(entry);
+          return [id, counts];
+        })));
+      }
+    } catch (error) {
+      setUsageAvailable(false);
+      console.error('Unable to initialize guest allowance:', error);
+    } finally {
       setIsInitialized(true);
     }
   }, [authLoading, isSignedIn, isInitialized]);
 
   // Persist guest data
   useEffect(() => {
-    if (!isSignedIn && guestId) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    if (isInitialized && usageAvailable && !isSignedIn && guestId) {
+      if (!safeSetItem(STORAGE_KEY, JSON.stringify({
         usage,
         notebookUsage,
-      }));
+      }))) setUsageAvailable(false);
     }
-  }, [usage, notebookUsage, guestId, isSignedIn]);
+  }, [usage, notebookUsage, guestId, isSignedIn, isInitialized, usageAvailable]);
   // Save guestId to localStorage when it changes
   useEffect(() => {
     if (guestId && !isSignedIn) {
-      localStorage.setItem(GUEST_ID_KEY, guestId);
+      if (!safeSetItem(GUEST_ID_KEY, guestId)) setUsageAvailable(false);
     }
   }, [guestId, isSignedIn]);
 
-  const isGuest = !isSignedIn && !!guestId;
+  const isGuest = !isSignedIn;
 
   // Calculate remaining quotas
   const remainingNotebooks = Math.max(0, GUEST_LIMITS.notebooks - usage.notebooks);
-  const remainingSources = GUEST_LIMITS.sourcesPerNotebook; // Per notebook limit
-  const remainingMessages = GUEST_LIMITS.messagesPerNotebook; // Per notebook limit
 
   // Check permissions
-  const canCreateNotebook = isSignedIn || remainingNotebooks > 0;
-  const canAddSource = isSignedIn || true; // Check per-notebook in component
-  const canSendMessage = isSignedIn || true; // Check per-notebook in component
-  const canGeneratePodcast = isSignedIn || usage.podcasts < GUEST_LIMITS.podcastsPerNotebook;
-  const canCreateFlashcards = isSignedIn || usage.flashcards < GUEST_LIMITS.flashcardsPerNotebook;
-  const canCreateQuiz = isSignedIn || usage.quizzes < GUEST_LIMITS.quizzesPerNotebook;
+  const canCreateNotebook = isSignedIn || (isInitialized && usageAvailable && remainingNotebooks > 0);
 
   const incrementUsage = useCallback((type: keyof GuestUsage, notebookId?: string) => {
-    if (isSignedIn) return;
+    if (isSignedIn || !isInitialized || !usageAvailable) return;
 
     setUsage(prev => ({
       ...prev,
@@ -96,33 +92,47 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
     }));
 
     // Track per-notebook usage
-    if (notebookId && (type === 'sources' || type === 'messages')) {
+    if (notebookId && type !== 'notebooks') {
       setNotebookUsage(prev => ({
         ...prev,
         [notebookId]: {
-          sources: type === 'sources' ? (prev[notebookId]?.sources || 0) + 1 : (prev[notebookId]?.sources || 0),
-          messages: type === 'messages' ? (prev[notebookId]?.messages || 0) + 1 : (prev[notebookId]?.messages || 0),
+          sources: 0,
+          messages: 0,
+          ...prev[notebookId],
+          [type]: (prev[notebookId]?.[type] || 0) + 1,
         },
       }));
     }
-  }, [isSignedIn]);
+  }, [isSignedIn, isInitialized, usageAvailable]);
 
   const releaseSourceSlot = useCallback((notebookId: string) => {
-    if (!isGuest || !notebookId) return;
+    if (!isGuest || !isInitialized || !usageAvailable || !notebookId) return;
 
     setUsage(prev => ({ ...prev, sources: Math.max(0, prev.sources - 1) }));
     setNotebookUsage(prev => ({
       ...prev,
       [notebookId]: {
+        ...prev[notebookId],
         sources: Math.max(0, (prev[notebookId]?.sources || 0) - 1),
         messages: prev[notebookId]?.messages || 0,
       },
     }));
-  }, [isGuest]);
+  }, [isGuest, isInitialized, usageAvailable]);
 
   const getNotebookUsage = useCallback((notebookId: string) => {
-    return notebookUsage[notebookId] || { sources: 0, messages: 0 };
-  }, [notebookUsage]);
+    // Old saves have only global generation totals. Keep unassigned usage
+    // conservatively charged until a server-backed migration can attribute it.
+    const unassigned = (type: 'podcasts' | 'flashcards' | 'quizzes') =>
+      Math.max(0, usage[type] - Object.values(notebookUsage).reduce((sum, entry) => sum + (entry[type] || 0), 0));
+    const entry = notebookUsage[notebookId];
+    return {
+      sources: entry?.sources || 0,
+      messages: entry?.messages || 0,
+      podcasts: (entry?.podcasts || 0) + unassigned('podcasts'),
+      flashcards: (entry?.flashcards || 0) + unassigned('flashcards'),
+      quizzes: (entry?.quizzes || 0) + unassigned('quizzes'),
+    };
+  }, [notebookUsage, usage]);
 
   const showAuthPrompt = useCallback((feature: string) => {
     setAuthPromptFeature(feature);
@@ -135,28 +145,17 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const migrateToUser = async () => {
-    // This would migrate guest data to authenticated user
-    // For now, just clear guest data
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(GUEST_ID_KEY);
-    setGuestId(null);
-    setUsage(getInitialUsage());
-    setNotebookUsage({});
+    // Do not erase notebooks' identity or reset allowances in lieu of migration.
+    throw new Error('Guest migration is not available yet. Your guest data has been preserved.');
   };
 
   const value: GuestContextType = {
     isGuest,
+    usageAvailable: isInitialized && usageAvailable,
     guestId,
     usage,
     canCreateNotebook,
-    canAddSource,
-    canSendMessage,
-    canGeneratePodcast,
-    canCreateFlashcards,
-    canCreateQuiz,
     remainingNotebooks,
-    remainingSources,
-    remainingMessages,
     incrementUsage,
     releaseSourceSlot,
     getNotebookUsage,

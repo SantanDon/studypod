@@ -1,0 +1,140 @@
+import { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GuestProvider } from '@/contexts/GuestContext';
+import { useGuest, useNotebookLimits } from '@/hooks/useGuest';
+import { getInitialUsage } from '@/lib/utils/contextUtils';
+
+const auth = vi.hoisted(() => ({ isAuthenticated: false, loading: false }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
+vi.mock('@/stores/encryptionStore', () => ({ useEncryptionStore: () => ({ isUnlocked: false }) }));
+const wrapper = ({ children }: { children: ReactNode }) => <GuestProvider>{children}</GuestProvider>;
+const mount = () => renderHook(() => ({ guest: useGuest(), a: useNotebookLimits('a'), b: useNotebookLimits('b') }), { wrapper });
+
+describe('guest allowance continuity', () => {
+  beforeEach(() => { localStorage.clear(); auth.isAuthenticated = false; auth.loading = false; });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it('counts generation per notebook and preserves it after reload and source deletion', () => {
+    const first = mount();
+    act(() => {
+      first.result.current.guest.incrementUsage('podcasts', 'a');
+      first.result.current.guest.incrementUsage('quizzes', 'a');
+      first.result.current.guest.incrementUsage('quizzes', 'a');
+      for (let i = 0; i < 10; i++) first.result.current.guest.incrementUsage('flashcards', 'a');
+      first.result.current.guest.releaseSourceSlot('a');
+    });
+    expect(first.result.current.a.canGeneratePodcast).toBe(false);
+    expect(first.result.current.a.canCreateQuiz).toBe(false);
+    expect(first.result.current.a.canCreateFlashcards).toBe(false);
+    expect(first.result.current.b.canGeneratePodcast).toBe(true);
+    expect(first.result.current.b.canCreateQuiz).toBe(true);
+    expect(first.result.current.b.canCreateFlashcards).toBe(true);
+    first.unmount();
+    const second = mount();
+    expect(second.result.current.a.canGeneratePodcast).toBe(false);
+    expect(second.result.current.b.canGeneratePodcast).toBe(true);
+  });
+
+  it('restores the existing guest identity and allowance after signing out from a signed-in mount', () => {
+    localStorage.setItem('guest_id', 'original-guest');
+    localStorage.setItem('guest_mode_data', JSON.stringify({ usage: { ...getInitialUsage(), notebooks: 3 }, notebookUsage: {} }));
+    auth.isAuthenticated = true;
+    const hook = mount();
+    expect(hook.result.current.guest.isGuest).toBe(false);
+    auth.isAuthenticated = false;
+    hook.rerender();
+    expect(hook.result.current.guest.guestId).toBe('original-guest');
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+    auth.isAuthenticated = true;
+    hook.rerender();
+    auth.isAuthenticated = false;
+    hook.rerender();
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+  });
+
+  it('retains unassigned legacy generation usage rather than granting a fresh allowance', () => {
+    localStorage.setItem('guest_mode_data', JSON.stringify({ usage: { ...getInitialUsage(), podcasts: 1 }, notebookUsage: {} }));
+    const hook = mount();
+    expect(hook.result.current.a.canGeneratePodcast).toBe(false);
+    expect(hook.result.current.b.canGeneratePodcast).toBe(false);
+  });
+
+  it('does not silently delete guest identity and usage when migration is unavailable', async () => {
+    const hook = mount();
+    act(() => hook.result.current.guest.incrementUsage('notebooks'));
+    const saved = localStorage.getItem('guest_mode_data');
+    const id = hook.result.current.guest.guestId;
+    await expect(hook.result.current.guest.migrateToUser()).rejects.toThrow('preserved');
+    expect(localStorage.getItem('guest_mode_data')).toBe(saved);
+    expect(localStorage.getItem('guest_id')).toBe(id);
+  });
+  it('normalizes partial records and rejects negative, string, and fractional counters', () => {
+    localStorage.setItem('guest_mode_data', JSON.stringify({
+      usage: { notebooks: -1, podcasts: 1 },
+      notebookUsage: { a: { sources: '5', messages: 0.5, podcasts: 1 }, b: {} },
+    }));
+    const hook = mount();
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+    expect(hook.result.current.a.sourcesRemaining).toBe(0);
+    expect(hook.result.current.a.messagesRemaining).toBe(0);
+    act(() => hook.result.current.guest.incrementUsage('quizzes', 'b'));
+    expect(hook.result.current.guest.usage.quizzes).toBe(1);
+    expect(hook.result.current.b.canCreateQuiz).toBe(true);
+  });
+
+  it.each(['{broken', 'null', '[]', '{"usage":[]}'])('preserves corrupt storage and closes limits: %s', (saved) => {
+    localStorage.setItem('guest_mode_data', saved);
+    const hook = mount();
+    expect(hook.result.current.guest.usageAvailable).toBe(false);
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+    expect(hook.result.current.a.canAddSource).toBe(false);
+    expect(hook.result.current.a.canGeneratePodcast).toBe(false);
+    expect(localStorage.getItem('guest_mode_data')).toBe(saved);
+  });
+
+  it('requires a notebook for guest checks and always returns callable checks', () => {
+    const hook = renderHook(() => useNotebookLimits(undefined), { wrapper });
+    expect(hook.result.current.checkSourceLimit()).toBe(false);
+    expect(hook.result.current.checkMessageLimit()).toBe(false);
+    auth.isAuthenticated = true;
+    hook.rerender();
+    expect(hook.result.current.checkSourceLimit()).toBe(true);
+    expect(hook.result.current.checkMessageLimit()).toBe(true);
+  });
+
+  it.each([null, 'invalid', [], 12])('preserves malformed notebook entry without resetting usage: %j', (entry) => {
+    const saved = JSON.stringify({ usage: getInitialUsage(), notebookUsage: { a: entry } });
+    localStorage.setItem('guest_mode_data', saved);
+    const hook = mount();
+    expect(hook.result.current.guest.usageAvailable).toBe(false);
+    expect(hook.result.current.a.canAddSource).toBe(false);
+    expect(hook.result.current.a.canGeneratePodcast).toBe(false);
+    expect(localStorage.getItem('guest_mode_data')).toBe(saved);
+  });
+
+  it('blocks mutations until authentication and allowance initialization finish', () => {
+    auth.loading = true;
+    const hook = mount();
+    expect(hook.result.current.a.canAddSource).toBe(false);
+    act(() => hook.result.current.guest.incrementUsage('notebooks'));
+    expect(hook.result.current.guest.usage.notebooks).toBe(0);
+    expect(localStorage.getItem('guest_mode_data')).toBeNull();
+    auth.loading = false;
+    hook.rerender();
+    act(() => hook.result.current.guest.incrementUsage('notebooks'));
+    expect(hook.result.current.guest.usage.notebooks).toBe(1);
+  });
+
+  it('keeps guest checks closed without crashing when secure identity generation fails', () => {
+    vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(() => { throw new Error('Unavailable'); });
+    const hook = mount();
+    expect(hook.result.current.guest.isGuest).toBe(true);
+    expect(hook.result.current.guest.guestId).toBeNull();
+    expect(hook.result.current.guest.usageAvailable).toBe(false);
+    expect(hook.result.current.guest.canCreateNotebook).toBe(false);
+    expect(hook.result.current.a.canGeneratePodcast).toBe(false);
+    expect(localStorage.getItem('guest_mode_data')).toBeNull();
+  });
+
+});

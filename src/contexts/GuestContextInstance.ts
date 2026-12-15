@@ -1,22 +1,18 @@
 import { createContext } from "react";
 import { GuestUsage } from "@/lib/utils/contextUtils";
 
+export type GuestNotebookUsage = { sources: number; messages: number; podcasts?: number; flashcards?: number; quizzes?: number };
+
 export interface GuestContextType {
   isGuest: boolean;
+  usageAvailable: boolean;
   guestId: string | null;
   usage: GuestUsage;
   canCreateNotebook: boolean;
-  canAddSource: boolean;
-  canSendMessage: boolean;
-  canGeneratePodcast: boolean;
-  canCreateFlashcards: boolean;
-  canCreateQuiz: boolean;
   remainingNotebooks: number;
-  remainingSources: number;
-  remainingMessages: number;
   incrementUsage: (type: keyof GuestUsage, notebookId?: string) => void;
   releaseSourceSlot: (notebookId: string) => void;
-  getNotebookUsage: (notebookId: string) => { sources: number; messages: number };
+  getNotebookUsage: (notebookId: string) => GuestNotebookUsage;
   migrateToUser: () => Promise<void>;
   showAuthPrompt: (feature: string) => void;
   authPromptOpen: boolean;

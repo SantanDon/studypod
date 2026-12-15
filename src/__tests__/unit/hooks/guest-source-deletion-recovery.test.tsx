@@ -77,7 +77,7 @@ describe('guest source deletion restores replacement quota', () => {
     await waitFor(() => expect(hook.result.current.guest.isGuest).toBe(true));
     act(() => { for (let i = 0; i < 8; i++) hook.result.current.guest.releaseSourceSlot('notebook'); });
     expect(hook.result.current.guest.usage.sources).toBe(0);
-    expect(hook.result.current.guest.getNotebookUsage('notebook')).toEqual({ sources: 0, messages: 7 });
+    expect(hook.result.current.guest.getNotebookUsage('notebook')).toMatchObject({ sources: 0, messages: 7 });
     expect(hook.result.current.guest.usage.messages).toBe(7);
   });
 
