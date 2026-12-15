@@ -246,6 +246,25 @@ describe('guest allowance continuity', () => {
     });
   });
 
+  it('restores deleted slots exactly once even if the release arrives after recovery', async () => {
+    localStorage.setItem('guest_id', 'owner');
+    localStorage.setItem('notebooks', JSON.stringify([{id:'a',user_id:'owner'}]));
+    localStorage.setItem('sources', JSON.stringify([{notebook_id:'a'}]));
+    localStorage.setItem('guest_mode_data', JSON.stringify({
+      usage:{messages:7, sources:4}, notebookUsage:{a:{sources:2,messages:7}},
+    }));
+    const hook = mount();
+    expect(hook.result.current.a.sourcesUsed).toBe(1);
+    await act(async () => { await hook.result.current.guest.releaseSourceSlot('a'); });
+    expect(hook.result.current.a.sourcesUsed).toBe(1);
+    expect(hook.result.current.guest.usage).toMatchObject({messages:7,sources:3});
+    hook.unmount();
+    localStorage.setItem('sources', '[]');
+    const reopened = mount();
+    expect(reopened.result.current.a.sourcesUsed).toBe(0);
+    expect(reopened.result.current.guest.usage).toMatchObject({messages:7,sources:2});
+  });
+
   it('recovers committed records after a ledger interruption without charging other guests or seeded guides', () => {
     localStorage.setItem('guest_id', 'owner');
     localStorage.setItem('notebooks', JSON.stringify([{id:'a',user_id:'owner'}, {id:'b',user_id:'other'}]));

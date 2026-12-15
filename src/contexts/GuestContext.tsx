@@ -35,8 +35,8 @@ function readAllowance(raw = localStorage.getItem(STORAGE_KEY)) {
 }
 
 // A tab may exit after saving a record but before IndexedDB commits.
-// Only raise counts from this guest's surviving records. Never erase prior
-// usage, including messages and legacy counts without a notebook ID.
+// Source limits measure occupied slots. A saved deletion frees one even
+// when the tab exits before updating the ledger. Preserve historical usage.
 function reconcileRecords(saved: ReturnType<typeof readAllowance>, owner: string) {
   const books = JSON.parse(safeGetItem('notebooks') ?? '[]');
   const ids = new Set<string>();
@@ -46,17 +46,23 @@ function reconcileRecords(saved: ReturnType<typeof readAllowance>, owner: string
   }
   if (!ids.size) return;
   saved.usage.notebooks = Math.max(saved.usage.notebooks, ids.size);
-  const counts = new Map<string, number>();
-  for (const source of JSON.parse(safeGetItem('sources') ?? '[]')) {
+  const raw = safeGetItem('sources');
+  if (raw === null) return;
+  const sources = JSON.parse(raw);
+  if (!Array.isArray(sources)) throw new Error('Invalid source storage');
+  const counts = new Map(Array.from(ids, id => [id, 0]));
+  for (const source of sources) {
     const id = source?.notebook_id;
     if (ids.has(id) && !source.metadata?.revisionPlanner) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
+  const assigned = () => Object.values(saved.notebookUsage).reduce((sum, entry) => sum + entry.sources, 0);
+  const legacy = Math.max(0, saved.usage.sources - assigned());
   for (const [id, count] of counts) {
     const entry = Object.prototype.hasOwnProperty.call(saved.notebookUsage, id) ? saved.notebookUsage[id] : { messages: 0, sources: 0 };
-    saved.notebookUsage[id] = { ...entry, sources: Math.max(entry.sources, count) };
+    saved.notebookUsage[id] = { ...entry, sources: count };
   }
-  saved.usage.sources = Math.max(saved.usage.sources,
-    Object.values(saved.notebookUsage).reduce((sum, entry) => sum + entry.sources, 0));
+  saved.usage.sources = legacy + assigned();
+  return ids;
 }
 
 export const GuestProvider = ({ children }: { children: ReactNode }) => {
@@ -145,6 +151,11 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
       let saved = readAllowance();
       const change = (previous?: string) => {
         if (previous !== undefined) saved = readAllowance(previous);
+        if (type === 'sources' && delta < 0 && notebookId && reconcileRecords(saved, guestId)?.has(notebookId)) {
+          // Another tab may already have reconciled the same deletion.
+          applied = true;
+          return JSON.stringify(saved);
+        }
         if (persist) reconcileRecords(saved, guestId);
         const before = JSON.stringify(saved);
         if (reserve && type === 'notebooks' && saved.usage.notebooks >= GUEST_LIMITS.notebooks) {
@@ -155,7 +166,8 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
           const entry = Object.prototype.hasOwnProperty.call(saved.notebookUsage, notebookId)
             ? saved.notebookUsage[notebookId] : { sources: 0, messages: 0 };
           const count = entry[type] || 0;
-          if (reserve && count >= (type === 'sources' ? GUEST_LIMITS.sourcesPerNotebook : GUEST_LIMITS.messagesPerNotebook)) return JSON.stringify(saved);
+          if (reserve && ((type === 'sources' && count >= GUEST_LIMITS.sourcesPerNotebook)
+            || (type === 'messages' && count >= GUEST_LIMITS.messagesPerNotebook))) return JSON.stringify(saved);
           if (delta < 0 && !count) return JSON.stringify(saved);
           saved.notebookUsage[notebookId] = { ...entry, [type]: count + delta };
         }
