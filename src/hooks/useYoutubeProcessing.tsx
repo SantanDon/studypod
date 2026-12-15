@@ -39,6 +39,7 @@ export const useYoutubeProcessing = () => {
     onCreate?: () => void,
     onNewSourceBlocked?: () => void,
     onMissingCaptions?: () => void,
+    localSpeech?: boolean,
   ): Promise<boolean> => {
     try {
       setIsProcessing(true);
@@ -92,6 +93,10 @@ export const useYoutubeProcessing = () => {
         ? pastedCaptions(transcript, videoId, duplicateSource?.title)
         : await extractYoutubeTranscript(url, session?.access_token, language);
 
+      if (transcript && localSpeech) {
+        result.metadata.transcriptProvider = "whisper-local";
+        result.description = "Machine transcript from a local recording. Check against the video.";
+      }
       const isMetadataOnly = result.metadata.transcriptStatus === "metadata_only";
       const verification = result.metadata.availabilityReason === "YouTube requires human verification."
         ? "YouTube requires human verification. Paste captions below to continue."
@@ -100,7 +105,7 @@ export const useYoutubeProcessing = () => {
         onMissingCaptions?.();
         toast({
           title: "Transcript still unavailable",
-          description: verification || "Your existing source was kept. Try another caption language, or choose Paste transcript for this URL.",
+          description: verification || "Your existing source was kept. Try another caption language, or choose Recording or text for this URL.",
         });
         return false;
       }

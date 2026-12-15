@@ -77,3 +77,14 @@ describe('browser audio transcription boundaries', () => {
     expect(pipeline).toHaveBeenCalledTimes(2);
   });
 });
+
+it('keeps real Whisper offsets and falls back to plain speech when timing is incomplete', async () => {
+  const { formatSpeechCaptions } = await import('@/lib/extraction/audioExtractor');
+  const { pastedCaptions } = await import('@/lib/extraction/pastedCaptions');
+  const cues = [{ text: 'One', timestamp: [0, 1] }, { text: 'Two', timestamp: [83.9, null] }];
+  const text = formatSpeechCaptions(cues, 'One Two');
+  expect(pastedCaptions(text, 'OQ0OOzOwsJY').metadata.transcriptSegments)
+    .toEqual([{ text: 'One', offset: 0 }, { text: 'Two', offset: 83000 }]);
+  expect(formatSpeechCaptions(cues.reverse(), 'Two One')).toBe('Two One');
+  expect(formatSpeechCaptions([{ text: 'Unknown', timestamp: [null, 10] }], 'Unknown')).toBe('Unknown');
+});

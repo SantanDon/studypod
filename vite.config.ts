@@ -61,6 +61,16 @@ export default defineConfig(async ({ mode }) => {
 
   return {
     plugins: [react(), {
+      name: "speech-runtime",
+      apply: "build",
+      generateBundle() {
+        const dir = path.resolve("node_modules/onnxruntime-web/dist");
+        for (const name of ["ort-wasm-simd-threaded.asyncify.wasm", "ort-wasm-simd-threaded.asyncify.mjs",
+          "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) {
+          this.emitFile({ type: "asset", fileName: "assets/speech/" + name, source: readFileSync(path.join(dir, name)) });
+        }
+      },
+    }, {
       name: "pdf-character-maps",
       apply: "build",
       generateBundle() {

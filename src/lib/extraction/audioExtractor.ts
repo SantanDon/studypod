@@ -8,6 +8,11 @@ import { pipeline, env } from '@huggingface/transformers';
 // Configuration for browser environment
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+const wasm = env.backends?.onnx?.wasm;
+if (wasm && import.meta.env.PROD) {
+  wasm.numThreads = 1;
+  wasm.wasmPaths = new URL('/assets/speech/', self.location.origin).href;
+}
 
 // Singleton to manage the model pipeline
 class SpeechRecognitionPipeline {
@@ -39,6 +44,7 @@ class SpeechRecognitionPipeline {
 
 export interface AudioExtractionResult {
   text: string;
+  captionText?: string;
   language?: string;
   metadata: {
      duration?: number;
@@ -50,7 +56,7 @@ export interface AudioExtractionResult {
  * Extract text from an audio or video file using local Whisper model.
  */
 export async function extractAudio(
-    file: File, 
+    file: File | Float32Array, 
     onStatusUpdate?: (status: string) => void
 ): Promise<AudioExtractionResult> {
   
@@ -58,10 +64,10 @@ export async function extractAudio(
   let url: string | undefined;
   
   try {
-    if (typeof AudioContext === 'undefined') {
+    if (!(file instanceof Float32Array) && typeof AudioContext === 'undefined') {
       throw new Error('Audio transcription is unavailable in this browser. Use a browser with Web Audio support or upload a text transcript instead.');
     }
-    if (file.size === 0) {
+    if (!(file instanceof Float32Array) && file.size === 0) {
       throw new Error('The audio file is empty. Upload a recording containing speech or a text transcript instead.');
     }
     if (onStatusUpdate) onStatusUpdate("Loading Whisper model...");
@@ -80,11 +86,11 @@ export async function extractAudio(
     if (onStatusUpdate) onStatusUpdate("Transcribing audio (this may take a moment)...");
 
     // 2. Prepare input
-    url = URL.createObjectURL(file);
+    if (!(file instanceof Float32Array)) url = URL.createObjectURL(file);
 
     // 3. Run transcription
     // Using chunk_length_s to handle longer files better
-    const output = await transcriber(url, {
+    const output = await transcriber(url ?? file, {
       chunk_length_s: 30,
       stride_length_s: 5,
       task: 'transcribe',
@@ -104,6 +110,7 @@ export async function extractAudio(
 
     return {
         text: text.trim(),
+        captionText: formatSpeechCaptions(output?.chunks, text.trim()),
         metadata: {
             duration,
             model: SpeechRecognitionPipeline.model
@@ -116,4 +123,21 @@ export async function extractAudio(
   } finally {
     if (url) URL.revokeObjectURL(url);
   }
+}
+
+export function formatSpeechCaptions(chunks: unknown, fallback: string) {
+  if (!Array.isArray(chunks) || !chunks.length) return fallback;
+  const lines: string[] = [];
+  let previous = -1;
+  for (const chunk of chunks) {
+    const start = chunk?.timestamp?.[0];
+    if (typeof start !== 'number' || !Number.isFinite(start) || start < previous ||
+        start >= 60_000 || typeof chunk?.text !== 'string') return fallback;
+    previous = start;
+    const seconds = Math.floor(start);
+    const words = chunk.text.trim().replace(/\s+/g, ' ');
+    if (words) lines.push('[' + Math.floor(seconds / 60) + ':' +
+      String(seconds % 60).padStart(2, '0') + '] ' + words);
+  }
+  return lines.join('\n') || fallback;
 }

@@ -16,7 +16,7 @@ import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
 interface YouTubeUrlInputProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (url: string, language: string, transcript?: string) => Promise<boolean | void | 'needs-transcript'>;
+  onSubmit: (url: string, language: string, transcript?: string, localSpeech?: boolean) => Promise<boolean | void | 'needs-transcript'>;
 }
 
 const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps) => {
@@ -25,9 +25,24 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const [text, setText] = useState('');
   const reader = React.useRef<FileReader | null>(null);
   React.useEffect(() => () => reader.current?.abort(), [open]);
+  const worker = React.useRef<Worker | null>(null);
+  const generation = React.useRef(0);
+  const [progress, setProgress] = useState('');
+  const [localSpeech, setLocalSpeech] = useState(false);
+  const stopSpeech = React.useCallback(() => {
+    generation.current++;
+    worker.current?.terminate();
+    worker.current = null;
+    setProgress('');
+  }, []);
+  React.useEffect(() => () => {
+    generation.current++;
+    worker.current?.terminate();
+    worker.current = null;
+  }, [open]);
   const [issue, setIssue] = useState('');
   React.useEffect(() => {
-    if (!open) { setText(''); setIssue(''); setManual(false); setUrl(''); }
+    if (!open) { setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(false); setUrl(''); }
   }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
@@ -36,11 +51,54 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const isValidYoutubeUrl = Boolean(videoId);
   const suppliedId = transcriptVideoId(text);
 
+  const transcribe = async (file: File) => {
+    if (!videoId || progress || text.trim()) return;
+    reader.current?.abort();
+    setIssue('');
+    if (!file.size || file.size > 100_000_000 || !/^(audio|video)\//.test(file.type)) {
+      setIssue('Choose a non-empty audio or video file up to 100 MB.');
+      return;
+    }
+    const run = ++generation.current;
+    const fail = () => {
+      if (run !== generation.current) return;
+      stopSpeech();
+      setIssue('Could not transcribe this recording. Check your connection for the model download, try a WAV file or paste the transcript.');
+    };
+    try {
+      setProgress('Reading audio on this device…');
+      const context = new OfflineAudioContext(1, 1, 16000);
+      const audio = await context.decodeAudioData(await file.arrayBuffer());
+      if (run !== generation.current) return;
+      const samples = new Float32Array(audio.length);
+      for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+        const track = audio.getChannelData(channel);
+        for (let i = 0; i < track.length; i++) samples[i] += track[i] / audio.numberOfChannels;
+      }
+      setProgress('Preparing local transcription…');
+      const job = new Worker(new URL('../../lib/extraction/captionWorker.ts', import.meta.url), { type: 'module' });
+      worker.current = job;
+      job.onerror = fail;
+      job.onmessage = ({ data }) => {
+        if (run !== generation.current) return;
+        if (data.status) { setProgress(data.status); return; }
+        if (!data.words) return fail();
+        stopSpeech();
+        try {
+          pastedCaptions(data.words, videoId);
+          setLocalSpeech(true);
+          setText(data.words);
+        } catch (error) { setIssue((error as Error).message); }
+      };
+      job.postMessage(samples, [samples.buffer]);
+    } catch { fail(); }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValidYoutubeUrl) return;
 
-    if (isLoading) return;
+    if (isLoading || progress) return;
     if (manual) {
       try { pastedCaptions(text, extractVideoId(url.trim())!); }
       catch (error) { setIssue((error as Error).message); return; }
@@ -51,11 +109,12 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
     setIsLoading(true);
     try {
       const success = manual
-        ? await onSubmit(url.trim(), language, text)
+        ? localSpeech ? await onSubmit(url.trim(), language, text, true) : await onSubmit(url.trim(), language, text)
         : await onSubmit(url.trim(), language.trim() || 'en');
       if (!manual) await refreshStatus();
       if (success === 'needs-transcript') {
         setManual(true);
+        setLocalSpeech(false);
         setText('');
         return;
       }
@@ -97,14 +156,14 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               autoComplete="url"
               placeholder="https://www.youtube.com/watch?v=..."
               value={url}
-              disabled={isLoading}
-              onChange={(e) => { reader.current?.abort(); setUrl(e.target.value); setText(''); setIssue(''); }}
+              disabled={isLoading || !!progress}
+              onChange={(e) => { reader.current?.abort(); setLocalSpeech(false); setUrl(e.target.value); setText(''); setIssue(''); }}
               className="bg-background border-input h-12 text-base"
               required
             />
             <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-              {['Find captions', 'Paste transcript'].map((label, index) => (
-                <Button key={label} type="button" disabled={isLoading}
+              {['Find captions', 'Recording or text'].map((label, index) => (
+                <Button key={label} type="button" disabled={isLoading || !!progress}
                   aria-pressed={manual === Boolean(index)}
                   variant={manual === Boolean(index) ? 'secondary' : 'ghost'}
                   className="h-auto min-h-10 whitespace-normal px-1 text-sm aria-pressed:bg-background aria-pressed:shadow-sm"
@@ -114,17 +173,34 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               ))}
             </div>
             {manual ? <div className="space-y-2">
+              {!text.trim() && <div className="rounded-lg border p-3 space-y-1 text-sm">
+                {progress ? <>
+                  <p role="status">{progress}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={stopSpeech}>Stop transcription</Button>
+                </> : <>
+                  <Label className="block cursor-pointer underline focus-within:ring-2 rounded-sm">
+                    Transcribe a recording on this device
+                    <input type="file" accept="audio/*,video/*" className="sr-only" disabled={isLoading || !videoId}
+                      onChange={event => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) void transcribe(file);
+                      }} />
+                  </Label>
+                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 100 MB. The first use downloads Whisper. Only the text is saved to your notebook.</p>
+                </>}
+              </div>}
               <Label htmlFor="youtube-words">Video transcript</Label>
               <p id="youtube-hint" className="text-sm text-muted-foreground">
                 On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${extractVideoId(url.trim())}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
               </p>
               <textarea id="youtube-words" aria-describedby="youtube-hint" aria-invalid={!!issue}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
-                rows={5} placeholder="0:12 The first idea…" value={text} required disabled={isLoading}
-                onChange={e => { reader.current?.abort(); setText(e.target.value); setIssue(''); }} />
+                rows={5} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
+                onChange={e => { reader.current?.abort(); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
               <Label className="block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
                 Import a transcript file (.txt)
-                <input type="file" accept=".txt,text/plain" className="sr-only" disabled={isLoading || !isValidYoutubeUrl}
+                <input type="file" accept=".txt,text/plain" className="sr-only" disabled={isLoading || !!progress || !isValidYoutubeUrl}
                   onChange={event => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
@@ -143,14 +219,14 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                       const words = String(next.result);
                       try {
                         pastedCaptions(words, extractVideoId(url.trim())!);
-                        setText(words);
+                        setLocalSpeech(false); setText(words);
                       } catch (error) { setIssue((error as Error).message); }
                     };
                     next.readAsText(file);
                   }} />
               </Label>
               {!issue && text.trim() && videoId && <p role="status" className="text-sm text-muted-foreground">
-                {suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
+                {localSpeech ? 'Machine transcript. Check the words and timing against your video before saving.' : suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
                   ? 'Video ID mismatch. Check the link before saving.'
                   : 'Unverified transcript. Check that the words match this video.'}
               </p>}
@@ -175,7 +251,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
             <div className="flex flex-wrap gap-2 items-center px-1">
               <p className="text-xs text-muted-foreground italic">
-                Chat and Studio need captions. If none are available, paste a transcript using the same link.
+                Chat and Studio need captions. If none are available, paste a transcript or transcribe your recording using the same link.
               </p>
               {status && (
                 <div className={`flex items-center space-x-1.5 px-2 py-0.5 rounded-full border ${isLimitReached ? 'border-red-500/30 bg-red-500/10 text-red-400' : 'border-green-500/20 bg-green-500/5 text-green-400/80'} transition-colors duration-500`}>
@@ -201,7 +277,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             <Button
               type="submit"
               className="flex-1"
-              disabled={(manual && !text.trim()) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
+              disabled={!!progress || (manual && !text.trim()) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >
               {isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
             </Button>

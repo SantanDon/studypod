@@ -387,6 +387,7 @@ export function useAddSourcesHandlers(
     url: string,
     language = "en",
     transcript?: string,
+    localSpeech?: boolean,
   ): Promise<boolean | "needs-transcript"> => {
     if (!notebookId) return false;
 
@@ -396,7 +397,7 @@ export function useAddSourcesHandlers(
       let missing = false;
       const success = await addYoutubeVideoAsSource(url, notebookId, language, transcript, () => {
         if (isGuest) incrementUsage("sources", notebookId);
-      }, isGuest && !canAddSource ? () => showAuthPrompt("add more sources") : undefined, () => { missing = true; });
+      }, isGuest && !canAddSource ? () => showAuthPrompt("add more sources") : undefined, () => { missing = true; }, localSpeech);
       if (missing) return "needs-transcript";
       if (success) {
         onOpenChange(false);

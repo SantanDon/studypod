@@ -133,6 +133,11 @@ app.use(
         connectSrc: [
           "'self'",
           ...localConnectSources,
+          "blob:",
+          "https://huggingface.co",
+          "https://cdn-lfs.huggingface.co",
+          "https://cdn-lfs-us-1.huggingface.co",
+          "https://cas-bridge.xethub.hf.co",
           "https://*.supabase.co",
           "wss://*.supabase.co",
         ],
