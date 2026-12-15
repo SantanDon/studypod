@@ -134,6 +134,14 @@ export async function fetchSupadataTranscript(videoUrl, {
   includeMetadata = process.env.SUPADATA_METADATA_ENABLED !== 'false',
 } = {}) {
   if (!isSupadataConfigured()) return null;
+  // Shared test credentials may only process explicitly approved public videos.
+  if (process.env.STUDYPOD_EMPTY_PREVIEW === 'true') {
+    const approved = (process.env.SUPADATA_PREVIEW_VIDEO_IDS || '').split(',')
+      .map(id => id.trim()).filter(id => /^[a-zA-Z0-9_-]{11}$/.test(id));
+    if (!approved.some(id => videoUrl === 'https://www.youtube.com/watch?v=' + id)) return null;
+    mode = 'native';
+    includeMetadata = false;
+  }
   const normalizedMode = ['native', 'auto', 'generate'].includes(mode) ? mode : 'native';
   logger.info(`[Supadata] Requesting ${normalizedMode} timestamped transcript.`);
 

@@ -632,7 +632,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
 
   if (preferSupadata && isSupadataConfigured()) {
     try {
-      supadataResult = await fetchSupadataTranscript(normalizedVideoUrl, { language: preferredLanguage });
+      supadataResult = await fetchSupadataTranscript(normalizedVideoUrl, { lang: preferredLanguage });
       if (supadataResult?.transcript?.length) {
         transcript = supadataResult.transcript;
         metadata = { ...(supadataResult.metadata || {}), extractedBy: `supadata_${supadataResult.mode}` };
@@ -640,8 +640,8 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
         diagnostics.push({ client: 'SUPADATA', status: 'OK', reason: null, hasMetadata: Boolean(metadata.title), captionTrackCount: transcript.length });
       }
     } catch (supadataError) {
-      diagnostics.push({ client: 'SUPADATA', status: 'ERROR', reason: supadataError.message, hasMetadata: false, captionTrackCount: 0 });
-      logger.warn(`[Supadata] Preferred extraction failed; continuing with StudyPod extractors: ${supadataError.message}`);
+      diagnostics.push({ client: 'SUPADATA', status: 'ERROR', reason: 'Caption provider unavailable', hasMetadata: false, captionTrackCount: 0 });
+      logger.warn(`[Supadata] Preferred extraction failed; continuing with StudyPod extractors: ${supadataError.status || 'unavailable'}`);
     }
   }
 
@@ -705,10 +705,10 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     }
   }
 
-  if (!transcript?.length && !supadataResult && isSupadataConfigured()) {
+  if (!transcript?.length && !preferSupadata && isSupadataConfigured()) {
     try {
       logger.info('[YouTube] Native extractors unavailable; trying Supadata timestamped fallback.');
-      supadataResult = await fetchSupadataTranscript(normalizedVideoUrl, { language: preferredLanguage });
+      supadataResult = await fetchSupadataTranscript(normalizedVideoUrl, { lang: preferredLanguage });
       if (supadataResult?.transcript?.length) {
         transcript = supadataResult.transcript;
         metadata = {
@@ -721,8 +721,8 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
         diagnostics.push({ client: 'SUPADATA', status: 'OK', reason: null, hasMetadata: Boolean(metadata.title), captionTrackCount: transcript.length });
       }
     } catch (supadataError) {
-      diagnostics.push({ client: 'SUPADATA', status: 'ERROR', reason: supadataError.message, hasMetadata: false, captionTrackCount: 0 });
-      logger.warn(`[Supadata] Fallback failed: ${supadataError.message}`);
+      diagnostics.push({ client: 'SUPADATA', status: 'ERROR', reason: 'Caption provider unavailable', hasMetadata: false, captionTrackCount: 0 });
+      logger.warn(`[Supadata] Fallback failed: ${supadataError.status || 'unavailable'}`);
     }
   }
 

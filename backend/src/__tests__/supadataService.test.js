@@ -24,6 +24,23 @@ describe('Supadata transcript provider', () => {
     global.fetch = vi.fn();
   });
 
+  it('does not send unapproved preview URLs, even without a configured list', async () => {
+    process.env.STUDYPOD_EMPTY_PREVIEW = 'true';
+    delete process.env.SUPADATA_PREVIEW_VIDEO_IDS;
+    const { fetchSupadataTranscript } = await loadService();
+    const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    expect(await fetchSupadataTranscript(url)).toBeNull();
+    process.env.SUPADATA_PREVIEW_VIDEO_IDS = 'dQw4w9WgXcQ';
+    expect(await fetchSupadataTranscript(url + '&extra=1')).toBeNull();
+    expect(await fetchSupadataTranscript(url.slice(0,-1) + 'A')).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+    global.fetch.mockResolvedValueOnce(jsonResponse(200, { content: [{ text: 'Bonjour', offset: 0, duration: 500 }] }));
+    const data = await fetchSupadataTranscript(url, { lang: 'fr', mode: 'generate', includeMetadata: true });
+    expect(data.mode).toBe('native');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(new URL(global.fetch.mock.calls[0][0]).searchParams.get('lang')).toBe('fr');
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     process.env = { ...originalEnv };
