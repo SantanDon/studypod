@@ -31,6 +31,8 @@ describe('YouTube URL dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
     expect(await screen.findByLabelText('Video transcript')).toHaveValue('0:15 Preserve these notes');
     expect(screen.getByLabelText('YouTube video URL')).toHaveValue(url);
+    expect(screen.getByText('Show transcript')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Open video on YouTube/ })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     expect(close).not.toHaveBeenCalled();
   });
   it('rejects deceptive hostnames and keeps a failed retry open with its URL', async () => {
@@ -196,6 +198,7 @@ it('requires signed-in consent for the current transcript, even on keyboard subm
     expect(save).toBeEnabled();
     fireEvent.change(input, { target: { value: '0:01 Edited' } });
     expect(consent).not.toBeChecked();
+    expect(screen.getByText(/Confirm saving to your account again/)).toBeInTheDocument();
     fireEvent.click(consent);
     fireEvent.click(save);
     await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '0:01 Edited'));

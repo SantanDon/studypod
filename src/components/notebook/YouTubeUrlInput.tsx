@@ -47,6 +47,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const [url, setUrl] = useState('');
   const [manual, setManual] = useState(true);
   const [text, setText] = useState('');
+  const [needsHelp, setNeedsHelp] = useState(false);
+  const [resetNotice, setResetNotice] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const timestamps = React.useMemo(() => text.match(/^[ \t]*\[?(?:\d{1,2}:)?\d{1,3}:[0-5]\d\]?(?=\s|$)/gm)?.length ?? 0, [text]);
   const [reading, setReading] = useState(false);
@@ -69,7 +71,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   }, [open]);
   const [issue, setIssue] = useState('');
   React.useEffect(() => {
-    if (!open) { setExpanded(false); setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
+    if (!open) { setNeedsHelp(false); setResetNotice(false); setExpanded(false); setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
   }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
@@ -150,6 +152,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
         : await onSubmit(url.trim(), language.trim() || 'en');
       if (!manual) await refreshStatus();
       if (success === 'needs-transcript') {
+        setNeedsHelp(true);
         setManual(true);
         return;
       }
@@ -167,7 +170,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-expanded={expanded} className="data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-hidden p-4 sm:p-5 border-border bg-background text-foreground">
+      <DialogContent data-expanded={expanded} className="data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-y-auto p-4 sm:p-5 border-border bg-background text-foreground">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
@@ -180,7 +183,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className={expanded ? "flex min-h-20 flex-1 flex-col" : "-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-2"}>
+          <div className={expanded ? "flex min-h-36 flex-1 flex-col" : "-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-2"}>
             <div className={expanded ? "hidden" : "space-y-3"}>
             <Label htmlFor="youtube-url" className="text-muted-foreground text-sm">
               YouTube video URL
@@ -193,7 +196,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               placeholder="https://www.youtube.com/watch?v=..."
               value={url}
               disabled={isLoading || !!progress}
-              onChange={(e) => { reader.current?.abort(); setLocalSpeech(false); setUrl(e.target.value); setText(''); setIssue(''); }}
+              onChange={(e) => { reader.current?.abort(); setLocalSpeech(false); setNeedsHelp(false); setUrl(e.target.value); setText(''); setIssue(''); }}
               className="bg-background border-input h-12 text-base"
               required
             />
@@ -210,6 +213,12 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             </div>
             </div>
             {manual ? <div className={expanded ? "flex min-h-0 flex-1 flex-col gap-2 pb-2" : "space-y-2"}>
+              {needsHelp && !expanded && videoId && (
+                <div className="space-y-1 rounded-lg bg-muted p-3 text-sm" role="status">
+                  <p>Captions unavailable here. On YouTube, expand the description and select <strong>Show transcript</strong> if available. Copy the text with timestamps and paste it below.</p>
+                  <a className="inline-block py-2 underline" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer">Open video on YouTube (new tab)</a>
+                </div>
+              )}
               {!expanded && !text.trim() && <div className="rounded-lg border p-3 space-y-1 text-sm">
                 {progress ? <>
                   <p role="status">{progress}</p>
@@ -242,9 +251,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                 On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${extractVideoId(url.trim())}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
               </p>}
               <textarea id="youtube-words" aria-describedby={expanded || text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
-                data-expanded={expanded} className="w-full rounded-md border border-input bg-background px-3 py-2 text-base data-[expanded=true]:flex-1 data-[expanded=true]:min-h-0 data-[expanded=true]:resize-none"
+                data-expanded={expanded} className="w-full rounded-md border border-input bg-background px-3 py-2 text-base data-[expanded=true]:flex-1 data-[expanded=true]:min-h-20 scroll-pb-4 data-[expanded=true]:resize-none"
                 rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
-                onChange={e => { reader.current?.abort(); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
+                onChange={e => { reader.current?.abort(); if (allowUpload) setResetNotice(true); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
               <Label data-expanded={expanded} className="data-[expanded=true]:hidden block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
                 Import a transcript file (.txt, .srt, .vtt)
                 <input type="file" accept=".txt,.srt,.vtt,text/plain,text/vtt" className="sr-only" disabled={isLoading || !!progress || !isValidYoutubeUrl}
@@ -313,10 +322,11 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               ? 'Video ID mismatch. Check the link before saving.'
               : 'Unverified transcript. Check that the words match this video.'}
           </p>}
+          <span aria-live="polite" className="sr-only">{accountSave && resetNotice && !allowUpload ? 'Transcript changed. Confirm saving to your account again.' : ''}</span>
           {accountSave && !issue && text.trim() && videoId && (
             <label className="flex items-center gap-2 py-1 text-sm text-foreground">
               <input type="checkbox" className="size-4 shrink-0" checked={allowUpload}
-                onChange={e => setAllowUpload(e.target.checked)} />
+                onChange={e => { setResetNotice(false); setAllowUpload(e.target.checked); }} />
               Save the link and transcript to my StudyPod account. Audio stays on this device.
             </label>
           )}
