@@ -108,7 +108,7 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
           const entry = Object.prototype.hasOwnProperty.call(saved.notebookUsage, notebookId)
             ? saved.notebookUsage[notebookId] : { sources: 0, messages: 0 };
           const count = entry[type] || 0;
-          if (reserve && count >= GUEST_LIMITS.messagesPerNotebook) return JSON.stringify(saved);
+          if (reserve && count >= (type === 'sources' ? GUEST_LIMITS.sourcesPerNotebook : GUEST_LIMITS.messagesPerNotebook)) return JSON.stringify(saved);
           if (delta < 0 && !count) return JSON.stringify(saved);
           saved.notebookUsage[notebookId] = { ...entry, [type]: count + delta };
         }
@@ -128,10 +128,10 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
           await update<string>(ledgerKey(guestId), previous => {
             if (previous === undefined) throw error;
             const latest = readAllowance(previous);
-            if (type === 'messages' && notebookId) {
+            if (type !== 'notebooks' && notebookId) {
               const entry = latest.notebookUsage[notebookId];
-              if (!entry?.messages) return previous;
-              entry.messages--;
+              if (!entry?.[type]) return previous;
+              entry[type]--;
             }
             latest.usage[type] = Math.max(0, latest.usage[type] - 1);
             return JSON.stringify(latest);
@@ -180,6 +180,22 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
     setAuthPromptFeature(feature);
     setAuthPromptOpen(true);
   }, []);
+
+  const createGuestSource = useCallback(async <T,>(id: string, save: () => T) => {
+    if (!isGuest) return save();
+    const reserved = await updateUsage('sources', id, 1, true);
+    if (reserved === false) {
+      showAuthPrompt('add more sources');
+      throw new Error('Guest source limit reached for this notebook.');
+    }
+    if (!reserved) throw new Error('Guest storage unavailable. Refresh and try again.');
+    try {
+      return await save();
+    } catch (error) {
+      await updateUsage('sources', id, -1);
+      throw error;
+    }
+  }, [isGuest, updateUsage, showAuthPrompt]);
 
   const sendGuestMessage = useCallback(async (id: string, send: () => Promise<unknown>) => {
     const reserved = await updateUsage('messages', id, 1, true);
@@ -236,6 +252,7 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
     canCreateNotebook,
     remainingNotebooks,
     createGuestNotebook,
+    createGuestSource,
     sendGuestMessage,
     incrementUsage,
     releaseSourceSlot,

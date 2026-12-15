@@ -13,6 +13,7 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/hooks/useDocumentProcessing', () => ({ useDocumentProcessing: () => ({ processDocumentAsync: mocks.process }) }));
 vi.mock('@/hooks/useNotebookGeneration', () => ({ useNotebookGeneration: () => ({ generateNotebookContentAsync: mocks.generate }) }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidate }) }));
+vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ createGuestSource: async (_id: string, save: () => unknown) => save() }) }));
 vi.mock('@/services/apiService', () => ({ ApiService: { fetchSources: mocks.fetchSources, createSource: mocks.createSource, updateSource: mocks.updateSource } }));
 vi.mock('@/services/localStorageService', () => ({ localStorageService: { getSources: mocks.localGet, createSource: mocks.localCreate, updateSource: mocks.localUpdate, updateNotebook: mocks.updateNotebook } }));
 vi.mock('@/lib/extraction/youtubeExtractor', () => ({

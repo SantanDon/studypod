@@ -47,7 +47,7 @@ export function upsertSourceCache(
 export const useSources = (notebookId?: string) => {
   const { user, isSignedIn: isAuthenticated } = useAuthState();
   const { session } = useAuth();
-  const { guestId } = useGuest();
+  const { guestId, createGuestSource } = useGuest();
   const effectiveUserId = user?.id || guestId;
   const queryClient = useQueryClient();
 
@@ -166,7 +166,7 @@ export const useSources = (notebookId?: string) => {
         )) as Source;
       } else {
         // Create source in local storage
-        newSource = (await localStorageService.createSource({
+        newSource = (await createGuestSource(sourceData.notebookId, () => localStorageService.createSource({
           notebook_id: sourceData.notebookId,
           title,
           type: sourceData.type,
@@ -176,14 +176,12 @@ export const useSources = (notebookId?: string) => {
           file_size: sourceData.file_size,
           processing_status: initialProcessing.processing_status,
           metadata: initialProcessing.metadata,
-        })) as Source;
+        }))) as Source;
       }
 
       return newSource;
     },
     onSuccess: (newSource) => {
-      console.log("Source added successfully:", newSource);
-
       const sourceQueryKey = [
         "sources",
         notebookId,

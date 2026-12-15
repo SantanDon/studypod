@@ -1,3 +1,4 @@
+import { useGuest } from "@/hooks/useGuest";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { localStorageService, LocalSource } from "@/services/localStorageService";
@@ -13,6 +14,7 @@ export const useWebsiteProcessing = () => {
   const { toast } = useToast();
   const { processDocumentAsync } = useDocumentProcessing();
   const { generateNotebookContentAsync } = useNotebookGeneration();
+  const { createGuestSource } = useGuest();
   const queryClient = useQueryClient();
   const { session } = useAuth();
 
@@ -138,11 +140,11 @@ export const useWebsiteProcessing = () => {
         if (session?.access_token) {
           savedSource = await ApiService.createSource(notebookId, sourcePayload, session.access_token);
         } else {
-          savedSource = localStorageService.createSource({
+          savedSource = await createGuestSource(notebookId, () => localStorageService.createSource({
             notebook_id: notebookId,
             ...sourcePayload,
             type: "website" as const
-          });
+          }));
         }
         
         // Invalidate sources query to refresh UI

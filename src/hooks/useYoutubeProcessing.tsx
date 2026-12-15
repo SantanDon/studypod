@@ -1,3 +1,4 @@
+import { useGuest } from "@/hooks/useGuest";
 import { pastedCaptions } from "@/lib/extraction/pastedCaptions";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -28,6 +29,7 @@ export const useYoutubeProcessing = () => {
   const { toast } = useToast();
   const { processDocumentAsync } = useDocumentProcessing();
   const { generateNotebookContentAsync } = useNotebookGeneration();
+  const { createGuestSource } = useGuest();
   const queryClient = useQueryClient();
   const { session } = useAuth();
 
@@ -162,11 +164,11 @@ export const useYoutubeProcessing = () => {
       } else {
         const localSource = duplicateSource
           ? localStorageService.updateSource(duplicateSource.id, { ...sourcePayload, type: "youtube" })
-          : localStorageService.createSource({
+          : await createGuestSource(notebookId, () => localStorageService.createSource({
           notebook_id: notebookId,
           ...sourcePayload,
           type: "youtube" as const
-        });
+        }));
         if (!localSource) throw new Error("This source no longer exists. Add the video again.");
         savedSource = localSource;
       }

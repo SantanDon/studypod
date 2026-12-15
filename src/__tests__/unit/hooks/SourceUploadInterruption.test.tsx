@@ -85,7 +85,8 @@ describe('authenticated source save interruption', () => {
     expect(readUploadInterruptions(guestScope)).toHaveLength(5);
     expect(readUploadInterruptions(scope)).toEqual([]);
     expect(mocks.upload).toHaveBeenCalledTimes(3);
-    expect(mocks.increment).toHaveBeenCalledTimes(5);
+    expect(mocks.add).toHaveBeenCalledTimes(5);
+    expect(mocks.increment).not.toHaveBeenCalled(); // useSources owns the reservation
     expect(readRecoverableUploadInterruptions(guestScope)).toEqual([]);
     releaseUploads({ success: false, error: 'Synthetic extraction rejection' });
     await waitFor(() => expect(mocks.update.mock.calls.filter(([call]) => call.updates.processing_status === 'failed')).toHaveLength(5));

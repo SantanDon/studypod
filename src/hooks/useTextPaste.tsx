@@ -16,7 +16,7 @@ export const useTextPaste = () => {
   const { generateNotebookContentAsync } = useNotebookGeneration();
   const queryClient = useQueryClient();
   const { session } = useAuth();
-  const { isGuest, getNotebookUsage, incrementUsage, showAuthPrompt } = useGuest();
+  const { isGuest, getNotebookUsage, createGuestSource, showAuthPrompt } = useGuest();
 
   const pasteTextAsSource = async (
     text: string,
@@ -92,18 +92,17 @@ export const useTextPaste = () => {
       if (session?.access_token) {
         savedSource = await ApiService.createSource(notebookId, sourcePayload, session.access_token);
       } else {
-        savedSource = localStorageService.createSource({
+        savedSource = await createGuestSource(notebookId, () => localStorageService.createSource({
           notebook_id: notebookId,
           ...sourcePayload,
           type: "text"
-        });
+        }));
       }
       
       const normalizedSource = normalizeSourceRecord(savedSource as unknown as Record<string, unknown>);
       queryClient.setQueryData<Source[]>(sourceQueryKey, (current = []) =>
         upsertSourceCache(current, normalizedSource),
       );
-      if (isGuest) incrementUsage("sources", notebookId);
       onPersisted?.(savedSource);
       void queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
 

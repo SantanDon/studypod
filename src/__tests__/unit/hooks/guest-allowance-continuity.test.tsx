@@ -231,6 +231,21 @@ describe('guest allowance continuity', () => {
     expect(hook.result.current.guest.usage).toEqual(getInitialUsage());
   });
 
+  it('reserves before saving sources and refunds a failed save only in its notebook', async () => {
+    const hook = mount();
+    const save = vi.fn(() => true);
+    await act(async () => {
+      const create = hook.result.current.guest.createGuestSource;
+      for (let i = 0; i < 4; i++) await create('a', save);
+      await expect(create('a', () => { throw new Error('full'); })).rejects.toThrow('full');
+      const results = await Promise.allSettled(['a', 'a', 'b'].map(id => create(id, save)));
+      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(2);
+    });
+    expect(save).toHaveBeenCalledTimes(6);
+    expect(hook.result.current.a.sourcesRemaining).toBe(0);
+    expect(hook.result.current.b.sourcesRemaining).toBe(4);
+  });
+
   it('reserves the last message before sending and refunds a failed send', async () => {
     const hook = mount();
     const send = vi.fn(async () => undefined);

@@ -36,7 +36,7 @@ export function useAddSourcesHandlers(
     useYoutubeProcessing();
 
   const { toast } = useToast();
-  const { isGuest, guestId, showAuthPrompt, incrementUsage } = useGuest();
+  const { isGuest, guestId, showAuthPrompt } = useGuest();
   const { canAddSource, sourcesRemaining } = useNotebookLimits(notebookId);
   const isProcessingFiles =
     isLocallyProcessing || isWebsiteProcessing || isYoutubeProcessing;
@@ -247,10 +247,6 @@ export function useAddSourcesHandlers(
           throw new Error("No source records could be created");
         }
 
-        if (isGuest) {
-          createdSources.forEach(() => incrementUsage("sources", notebookId));
-        }
-
         setIsLocallyProcessing(false);
         setPendingFileNames([]);
         onOpenChange(false);
@@ -335,7 +331,6 @@ export function useAddSourcesHandlers(
       canAddSource,
       sourcesRemaining,
       showAuthPrompt,
-      incrementUsage,
       updateNotebook,
     ],
   );
@@ -362,7 +357,6 @@ export function useAddSourcesHandlers(
     try {
       const success = await addWebsitesAsSources(urls, notebookId);
       if (success) {
-        if (isGuest) urls.forEach(() => incrementUsage("sources", notebookId));
         toast({
           title: "Websites Added",
           description: `Successfully added websites to your notebook`,
@@ -395,9 +389,7 @@ export function useAddSourcesHandlers(
 
     try {
       let missing = false;
-      const success = await addYoutubeVideoAsSource(url, notebookId, language, transcript, () => {
-        if (isGuest) incrementUsage("sources", notebookId);
-      }, isGuest && !canAddSource ? () => showAuthPrompt("add more sources") : undefined, () => { missing = true; }, localSpeech);
+      const success = await addYoutubeVideoAsSource(url, notebookId, language, transcript, undefined, isGuest && !canAddSource ? () => showAuthPrompt("add more sources") : undefined, () => { missing = true; }, localSpeech);
       if (missing) return "needs-transcript";
       if (success) {
         onOpenChange(false);
