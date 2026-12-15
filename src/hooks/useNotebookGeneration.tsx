@@ -123,7 +123,7 @@ export const useNotebookGeneration = () => {
       let cachedTitle = "Untitled";
 
       try {
-        if (filePath) {
+        if (filePath && sourceType !== "website") {
           const cachedFileStr = localStorage.getItem(`file_${filePath}`);
           if (cachedFileStr) {
             const cachedFile = JSON.parse(cachedFileStr);

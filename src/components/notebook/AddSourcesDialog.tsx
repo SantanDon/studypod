@@ -272,6 +272,11 @@ const AddSourcesDialog = ({
                     Repair a saved video
                   </Button>
                 )}
+                {sourceLimitReached && (
+                  <Button type="button" variant="ghost" size="sm" disabled={isProcessingFiles} onClick={() => setShowMultipleWebsiteDialog(true)}>
+                    Retry a failed website
+                  </Button>
+                )}
 
                 <div
                   className="mt-3 flex flex-wrap gap-1.5"

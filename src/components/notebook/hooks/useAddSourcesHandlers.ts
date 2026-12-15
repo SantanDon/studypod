@@ -338,33 +338,10 @@ export function useAddSourcesHandlers(
   const handleMultipleWebsiteSubmit = async (urls: string[]) => {
     if (!notebookId) return;
 
-    if (isGuest && !canAddSource) {
-      showAuthPrompt("add more sources");
-      return;
-    }
-
-    if (isGuest && urls.length > sourcesRemaining) {
-      toast({
-        title: "Source limit reached",
-        description: `You can only add ${sourcesRemaining} more source${sourcesRemaining !== 1 ? "s" : ""}. Sign up for unlimited.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
+    // Only new records need a slot. A failed website can retry at the limit.
     setIsLocallyProcessing(true);
-
     try {
-      const success = await addWebsitesAsSources(urls, notebookId);
-      if (success) {
-        toast({
-          title: "Websites Added",
-          description: `Successfully added websites to your notebook`,
-        });
-        onOpenChange(false);
-      } else {
-        throw new Error("Failed to add websites");
-      }
+      if (await addWebsitesAsSources(urls, notebookId)) onOpenChange(false);
     } catch (error) {
       console.error("Error adding multiple websites:", error);
       toast({

@@ -1,3 +1,4 @@
+import { GUEST_LIMITS } from "@/lib/utils/contextUtils";
 import { useGuest } from "@/hooks/useGuest";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -14,7 +15,7 @@ export const useWebsiteProcessing = () => {
   const { toast } = useToast();
   const { processDocumentAsync } = useDocumentProcessing();
   const { generateNotebookContentAsync } = useNotebookGeneration();
-  const { createGuestSource } = useGuest();
+  const { createGuestSource, isGuest, usageAvailable, getNotebookUsage, showAuthPrompt } = useGuest();
   const queryClient = useQueryClient();
   const { session } = useAuth();
 
@@ -33,7 +34,6 @@ export const useWebsiteProcessing = () => {
         throw new Error("Notebook ID is required");
       }
 
-      // Validate URLs before processing
       // Validate URLs before processing
       const validUrls = urls.map(url => {
         try {
@@ -70,6 +70,16 @@ export const useWebsiteProcessing = () => {
         existingSources = await ApiService.fetchSources(notebookId, session.access_token);
       } else {
         existingSources = (await localStorageService.getSources(notebookId)) as LocalSource[];
+      }
+      if (isGuest && !session?.access_token) {
+        const failed = new Set(existingSources
+          .filter(source => source.type === 'website' && source.processing_status === 'failed')
+          .map(source => source.url));
+        const needed = validUrls.filter(url => !failed.delete(url)).length;
+        if (!usageAvailable || getNotebookUsage(notebookId).sources + needed > GUEST_LIMITS.sourcesPerNotebook) {
+          showAuthPrompt('add more sources');
+          return false;
+        }
       }
       const isFirstSource = existingSources.length === 0;
 
@@ -140,26 +150,31 @@ export const useWebsiteProcessing = () => {
         if (session?.access_token) {
           savedSource = await ApiService.createSource(notebookId, sourcePayload, session.access_token);
         } else {
-          savedSource = await createGuestSource(notebookId, () => localStorageService.createSource({
-            notebook_id: notebookId,
-            ...sourcePayload,
-            type: "website" as const
-          }));
+          const previous = localStorageService.getSources(notebookId).find(source =>
+            source.type === 'website' && source.url === webContent.url &&
+            source.processing_status === 'failed'
+          );
+          const record = { ...sourcePayload, type: 'website' as const };
+          if (previous) {
+            const resumed = localStorageService.updateSource(previous.id, record);
+            if (!resumed) throw new Error('Website was removed. Refresh and retry.');
+            savedSource = resumed;
+          } else {
+            savedSource = await createGuestSource(notebookId, () =>
+              localStorageService.createSource({ ...record, notebook_id: notebookId })
+            );
+          }
         }
         
         // Invalidate sources query to refresh UI
         queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
 
-        // Cache the content in localStorage for the document processor
-        localStorage.setItem(`file_${webContent.url}`, JSON.stringify({
-          content: sanitizedContent,
-          metadata: sourcePayload.metadata
-        }));
-
         // Process the document to generate embeddings and chunks
         try {
           await processDocumentAsync({
             sourceId: savedSource.id,
+            content: sanitizedContent,
+            metadata: sourcePayload.metadata,
             filePath: webContent.url, // Using URL as file path for web sources
             sourceType: "website",
             notebookId
