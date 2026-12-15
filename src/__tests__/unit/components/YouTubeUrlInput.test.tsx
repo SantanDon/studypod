@@ -82,6 +82,18 @@ it('keeps a recording on device, discards stopped jobs and requires review befor
   const terminate = vi.fn();
   const submit = vi.fn().mockResolvedValue(true);
   let complete: () => void = () => {};
+  let duration = 1801;
+  const revoke = vi.fn();
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:test';
+    static revokeObjectURL = revoke;
+  });
+  vi.stubGlobal('Audio', class {
+    duration = duration;
+    onloadedmetadata?: () => void;
+    set src(value: string) { if (value) this.onloadedmetadata?.(); }
+    removeAttribute() {}
+  });
   vi.stubGlobal('OfflineAudioContext', class {
     async decodeAudioData() { return { length: 2, numberOfChannels: 1, getChannelData: () => new Float32Array(2) }; }
   });
@@ -103,6 +115,10 @@ it('keeps a recording on device, discards stopped jobs and requires review befor
       { target: { files: [{ size, type: 'audio/wav', arrayBuffer: async () => new ArrayBuffer(4) }] } });
     choose(100000001);
     expect(screen.getByRole('alert')).toHaveTextContent('100 MB');
+    choose();
+    await screen.findByText(/Choose a recording up to 30 minutes/);
+    expect(revoke).toHaveBeenCalledWith('blob:test');
+    duration = 1800;
     choose();
     await screen.findByText(/Preparing local/);
     fireEvent.click(screen.getByText('Stop transcription'));

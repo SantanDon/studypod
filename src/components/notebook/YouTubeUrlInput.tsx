@@ -13,6 +13,27 @@ import { Label } from '@/components/ui/label';
 import { useUsageLimits } from '@/hooks/useUsageLimits';
 import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
 
+// Check metadata before allocating decoded PCM for a compressed recording.
+function recordingDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const media = new Audio();
+    const url = URL.createObjectURL(file);
+    const finish = (duration?: number) => {
+      clearTimeout(timer);
+      media.onloadedmetadata = media.onerror = null;
+      media.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      if (duration && Number.isFinite(duration) && duration > 0) resolve(duration);
+      else reject(new Error('Recording duration unavailable'));
+    };
+    const timer = setTimeout(() => finish(), 10000);
+    media.onloadedmetadata = () => finish(media.duration);
+    media.onerror = () => finish();
+    media.preload = 'metadata';
+    media.src = url;
+  });
+}
+
 interface YouTubeUrlInputProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -67,9 +88,17 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
     };
     try {
       setProgress('Reading audio on this device…');
+      const duration = await recordingDuration(file);
+      if (run !== generation.current) return;
+      if (duration > 1800) {
+        stopSpeech();
+        setIssue('Choose a recording up to 30 minutes or import a transcript for longer videos.');
+        return;
+      }
       const context = new OfflineAudioContext(1, 1, 16000);
       const audio = await context.decodeAudioData(await file.arrayBuffer());
       if (run !== generation.current) return;
+      if (audio.length > 1800 * 16000) return fail();
       const samples = new Float32Array(audio.length);
       for (let channel = 0; channel < audio.numberOfChannels; channel++) {
         const track = audio.getChannelData(channel);
@@ -187,7 +216,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                         if (file) void transcribe(file);
                       }} />
                   </Label>
-                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 100 MB. The first use downloads Whisper. Only the text is saved to your notebook.</p>
+                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Only the text is saved to your notebook.</p>
                 </>}
               </div>}
               <Label htmlFor="youtube-words">Video transcript</Label>

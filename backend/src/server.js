@@ -160,6 +160,7 @@ app.use(
           "https://fonts.gstatic.com",
           "https://cdn-uicons.flaticon.com",
         ],
+        mediaSrc: ["'self'", "blob:"],
         frameSrc: ["'self'", "https://www.youtube.com"],
       },
     },
