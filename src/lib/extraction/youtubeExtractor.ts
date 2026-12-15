@@ -1,3 +1,4 @@
+import { guestRequestId } from '@/lib/utils/guestRequest';
 import { API_BASE_URL, ApiService } from '@/services/apiService';
 
 export interface YoutubeTranscriptResult {
@@ -163,7 +164,7 @@ function buildStructuredContent(
 const COOKIE_SESSION_SENTINELS = new Set(['COOKIE_SESSION', 'SESSION_MANAGED_BY_COOKIE', 'managed_by_cookie']);
 
 function getRequestToken(token?: string): string | undefined {
-  const authToken = token || localStorage.getItem('guest_id') || undefined;
+  const authToken = token || guestRequestId(localStorage.getItem('guest_id')) || undefined;
   if (!authToken || COOKIE_SESSION_SENTINELS.has(authToken)) return undefined;
   return authToken;
 }
@@ -189,7 +190,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
     console.log('📡 Fetching transcript and metadata via server API...');
     const apiUrl = `${API_BASE_URL}/youtube/youtube-transcript?url=${encodeURIComponent(normalizedUrl)}&language=${encodeURIComponent(language)}`;
     const headers: Record<string, string> = {};
-    const rawAuthToken = token || localStorage.getItem('guest_id') || undefined;
+    const rawAuthToken = token || guestRequestId(localStorage.getItem('guest_id')) || undefined;
     const authToken = getRequestToken(token);
     if (authToken) {
       headers['Authorization'] = `Bearer ${authToken}`;

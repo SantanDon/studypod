@@ -1,3 +1,4 @@
+import { generateGuestId } from '@/lib/utils/contextUtils';
 import { useCallback, useContext, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { GuestContext } from '@/contexts/GuestContextInstance';
@@ -15,7 +16,7 @@ export function useStudioIdentity(notebookId?: string) {
   const guest = useContext(GuestContext);
   let guestId = guest?.guestId || localStorage.getItem('guest_id');
   if (!auth.loading && !auth.user && !guestId) {
-    guestId = crypto.randomUUID();
+    guestId = generateGuestId();
     localStorage.setItem('guest_id', guestId);
   }
   const owner = auth.loading ? 'pending' : auth.user ? `account:${auth.user.id}` : `guest:${guestId}`;

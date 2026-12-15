@@ -1,3 +1,4 @@
+import { guestRequestId } from '@/lib/utils/guestRequest';
 /**
  * Web Content Extraction and Validation Service
  *
@@ -46,7 +47,7 @@ export async function extractWebContent(
     console.log(`[WebExtractor] Attempting smart extraction via backend: ${url}`);
     try {
       const headers: Record<string, string> = {};
-      const authToken = token || localStorage.getItem("guest_id");
+      const authToken = token || guestRequestId(localStorage.getItem('guest_id'));
       if (authToken) {
         headers["Authorization"] = `Bearer ${authToken}`;
       }

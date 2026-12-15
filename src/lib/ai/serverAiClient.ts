@@ -1,3 +1,4 @@
+import { guestRequestId } from '@/lib/utils/guestRequest';
 import { createRequestDeadline, type RequestDeadlineOptions } from './requestDeadline';
 import { API_BASE_URL } from '@/config/api';
 import { getPersonalProviderRequestHeaders, redactPersonalProviderKey } from './personalProviderContext';
@@ -23,10 +24,7 @@ export function getServerAiAuthValue(storage: Pick<Storage, 'getItem'> | null =
 
     // Guest Mode stores its bearer identity separately because notebooks and
     // sources stay local until the visitor creates an account.
-    const guestId = storage.getItem('guest_id');
-    return typeof guestId === 'string' && GUEST_TOKEN_PATTERN.test(guestId)
-      ? guestId
-      : 'COOKIE_SESSION';
+    return guestRequestId(storage.getItem('guest_id')) ?? 'COOKIE_SESSION';
   } catch {
     return 'COOKIE_SESSION';
   }
