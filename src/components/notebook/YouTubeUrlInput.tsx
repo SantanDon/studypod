@@ -224,10 +224,10 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                 </>}
               </div>}
               <Label htmlFor="youtube-words">Video transcript</Label>
-              <p id="youtube-hint" className="text-sm text-muted-foreground">
+              {!text.trim() && <p id="youtube-hint" className="text-sm text-muted-foreground">
                 On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${extractVideoId(url.trim())}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
-              </p>
-              <textarea id="youtube-words" aria-describedby="youtube-hint" aria-invalid={!!issue}
+              </p>}
+              <textarea id="youtube-words" aria-describedby={text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
                 rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
                 onChange={e => { reader.current?.abort(); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />

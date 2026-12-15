@@ -185,6 +185,8 @@ it('requires signed-in consent for the current transcript, even on keyboard subm
     expect(save).toBeDisabled();
     fireEvent.submit(save.closest('form')!);
     expect(submit).not.toHaveBeenCalled();
+    expect(screen.queryByText(/expand the description/i)).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-describedby', 'youtube-hint');
     const consent = screen.getByRole('checkbox', { name: /Save the link and transcript/ });
     fireEvent.click(consent);
     expect(save).toBeEnabled();
