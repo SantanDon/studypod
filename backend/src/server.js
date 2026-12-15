@@ -1,3 +1,4 @@
+import { browserRoutes } from "./utils/browserRoutes.js";
 import { installAcceptanceTiming } from "./utils/acceptanceTiming.js";
 // STABILITY RELAY v1.0.2 - TS: 1309
 import "dotenv/config";
@@ -337,8 +338,8 @@ app.get(
 // Static files (Production)
 app.use(express.static(path.join(__dirname, "../../dist")));
 
-app.get("*splat", (req, res, next) => {
-  if (req.path.startsWith("/api")) return next();
+app.get(browserRoutes, (_req, res) => {
+  res.set("Cache-Control", "no-cache");
   res.sendFile(path.join(__dirname, "../../dist", "index.html"));
 });
 
