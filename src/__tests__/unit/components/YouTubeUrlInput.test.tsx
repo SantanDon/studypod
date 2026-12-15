@@ -182,6 +182,10 @@ it('requires signed-in consent for the current transcript, even on keyboard subm
     const input = screen.getByLabelText('Video transcript');
     fireEvent.change(input, { target: { value: '0:01 Intro' } });
     const save = screen.getByRole('button', { name: 'Add Source' });
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(input).toHaveValue('0:01 Intro');
+    expect(screen.getByText('1 timestamp')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
     expect(save).toBeDisabled();
     fireEvent.submit(save.closest('form')!);
     expect(submit).not.toHaveBeenCalled();

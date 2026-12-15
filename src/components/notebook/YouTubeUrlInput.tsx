@@ -47,6 +47,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const [url, setUrl] = useState('');
   const [manual, setManual] = useState(true);
   const [text, setText] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const timestamps = React.useMemo(() => text.match(/^[ \t]*\[?(?:\d{1,2}:)?\d{1,3}:[0-5]\d\]?(?=\s|$)/gm)?.length ?? 0, [text]);
   const [reading, setReading] = useState(false);
   const reader = React.useRef<FileReader | null>(null);
   React.useEffect(() => () => reader.current?.abort(), [open]);
@@ -67,7 +69,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   }, [open]);
   const [issue, setIssue] = useState('');
   React.useEffect(() => {
-    if (!open) { setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
+    if (!open) { setExpanded(false); setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
   }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
@@ -165,7 +167,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-hidden p-4 sm:p-5 border-border bg-background text-foreground">
+      <DialogContent data-expanded={expanded} className="data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-hidden p-4 sm:p-5 border-border bg-background text-foreground">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
@@ -177,8 +179,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
-          <div className="-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className={expanded ? "flex min-h-20 flex-1 flex-col" : "-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-2"}>
+            <div className={expanded ? "hidden" : "space-y-3"}>
             <Label htmlFor="youtube-url" className="text-muted-foreground text-sm">
               YouTube video URL
             </Label>
@@ -205,8 +208,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                 </Button>
               ))}
             </div>
-            {manual ? <div className="space-y-2">
-              {!text.trim() && <div className="rounded-lg border p-3 space-y-1 text-sm">
+            </div>
+            {manual ? <div className={expanded ? "flex min-h-0 flex-1 flex-col gap-2 pb-2" : "space-y-2"}>
+              {!expanded && !text.trim() && <div className="rounded-lg border p-3 space-y-1 text-sm">
                 {progress ? <>
                   <p role="status">{progress}</p>
                   <Button type="button" variant="outline" size="sm" onClick={stopSpeech}>Stop transcription</Button>
@@ -223,15 +227,25 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                   <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. Add Source saves the link and transcript.</p>
                 </>}
               </div>}
-              <Label htmlFor="youtube-words">Video transcript</Label>
-              {!text.trim() && <p id="youtube-hint" className="text-sm text-muted-foreground">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <Label htmlFor="youtube-words">Video transcript</Label>
+                  {timestamps > 0 && <p className="text-xs text-muted-foreground">{timestamps} {timestamps === 1 ? 'timestamp' : 'timestamps'}</p>}
+                </div>
+                {(expanded || !!text.trim()) && <Button type="button" size="sm" variant="outline"
+                  aria-expanded={expanded} aria-controls="youtube-words" disabled={reading || isLoading}
+                  onClick={() => setExpanded(value => !value)}>
+                  {expanded ? 'Collapse' : 'Expand'}
+                </Button>}
+              </div>
+              {!expanded && !text.trim() && <p id="youtube-hint" className="text-sm text-muted-foreground">
                 On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${extractVideoId(url.trim())}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
               </p>}
-              <textarea id="youtube-words" aria-describedby={text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
+              <textarea id="youtube-words" aria-describedby={expanded || text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
+                data-expanded={expanded} className="w-full rounded-md border border-input bg-background px-3 py-2 text-base data-[expanded=true]:flex-1 data-[expanded=true]:min-h-0 data-[expanded=true]:resize-none"
                 rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
                 onChange={e => { reader.current?.abort(); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
-              <Label className="block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
+              <Label data-expanded={expanded} className="data-[expanded=true]:hidden block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
                 Import a transcript file (.txt, .srt, .vtt)
                 <input type="file" accept=".txt,.srt,.vtt,text/plain,text/vtt" className="sr-only" disabled={isLoading || !!progress || !isValidYoutubeUrl}
                   onChange={event => {
