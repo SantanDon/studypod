@@ -59,3 +59,18 @@ describe('source learning passage and delivery', () => {
     window.removeEventListener(SOURCE_LEARNING_QUESTION_EVENT, listener);
   });
 });
+
+it('finds late video passages and preserves the original offset', () => {
+  const transcriptSegments = Array.from({ length: 321 }, (_, i) => ({
+    text: i === 320 ? 'Closing remarks' : 'Line ' + i, offset: i * 5000, duration: 5000,
+  }));
+  render(<SourceContentViewer citation={{ ...citation, source_type: 'youtube' }} sourceContent={content}
+    sourceUrl="https://www.youtube.com/watch?v=OQ0OOzOwsJY" sourceMetadata={{ transcriptSegments, providerCapabilities: { seekableCitations: true } }} />);
+  fireEvent.click(screen.getByText('Show more (221 left)'));
+  expect(screen.getByText('Line 199')).toBeVisible();
+  const input = screen.getByRole('searchbox');
+  fireEvent.change(input, { target: { value: 'CLOSING' } });
+  expect(screen.getByText('Closing remarks').closest('a')).toHaveAttribute('href', 'https://www.youtube.com/watch?v=OQ0OOzOwsJY&t=1600s');
+  fireEvent.change(input, { target: { value: 'missing' } });
+  expect(screen.getByText('No matching passages.')).toBeVisible();
+});

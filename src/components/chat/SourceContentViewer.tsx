@@ -41,6 +41,9 @@ const SourceContentViewer = ({
   className = '',
   isOpenedFromSourceList = false
 }: SourceContentViewerProps) => {
+  const [filter, setFilter] = useState('');
+  const [shown, setShown] = useState(100);
+  useEffect(() => { setFilter(''); setShown(100); }, [citation?.source_id]);
   const highlightedContentRef = useRef<HTMLDivElement>(null);
   const scrollAreaViewportRef = useRef<HTMLDivElement>(null);
   
@@ -138,6 +141,8 @@ const SourceContentViewer = ({
 
 
   const timestampSegments = sourceMetadata?.transcriptSegments || [];
+  const needle = filter.trim().toLowerCase();
+  const matches = needle ? timestampSegments.filter(s => s.text.toLowerCase().includes(needle)) : timestampSegments;
   const formatMoment = (offsetMs: number) => {
     const totalSeconds = Math.max(0, Math.floor(offsetMs / 1000));
     const hours = Math.floor(totalSeconds / 3600);
@@ -257,8 +262,14 @@ const SourceContentViewer = ({
               </p>
             </div>
           </div>
-          <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
-            {timestampSegments.slice(0, 250).map((segment, index) => {
+          {timestampSegments.length > 10 && (
+            <input type="search" aria-label="Find words in transcript" placeholder="Find words in transcript"
+              className="mb-2 w-full rounded border bg-background px-2 py-2 text-sm text-foreground"
+              value={filter} onChange={e => { setFilter(e.target.value); setShown(100); }} />
+          )}
+          <div key={filter} className="max-h-40 space-y-1 overflow-y-auto pr-1">
+            {!matches.length && <p role="status" className="text-sm">No matching passages.</p>}
+            {matches.slice(0, shown).map((segment, index) => {
               const href = youtubeMomentUrl(segment.offset);
               return (
                 <a
@@ -273,6 +284,11 @@ const SourceContentViewer = ({
                 </a>
               );
             })}
+            {matches.length > shown && (
+              <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => setShown(n => n + 100)}>
+                Show more ({matches.length - shown} left)
+              </Button>
+            )}
           </div>
         </div>
       )}
