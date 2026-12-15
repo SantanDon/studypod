@@ -124,6 +124,20 @@ describe('extractYoutubeTranscript', () => {
     expect(result.metadata.providerCapabilities?.seekableCitations).toBe(true);
   });
 
+  it('offers manual recovery without repeating a human verification challenge', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      ...unavailablePayload,
+      metadata: { ...unavailablePayload.metadata, extractionDiagnostics: [
+        { status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm you are not a bot' },
+      ] },
+    }, 206));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await extractYoutubeTranscript('https://youtu.be/xmGY276gEFY');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.metadata.transcriptStatus).toBe('metadata_only');
+    expect(result.metadata.availabilityReason).toContain('human verification');
+  });
+
   it('replaces unavailable server evidence with the recovered Edge transcript', async () => {
     const transcript = [
       { text: 'The source explains the scientific method.', offset: 0, duration: 5000 },

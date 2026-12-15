@@ -112,7 +112,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             {manual ? <div className="space-y-2">
               <Label htmlFor="youtube-words">Video transcript</Label>
               <p id="youtube-hint" className="text-sm text-muted-foreground">
-                Open Show transcript on YouTube and copy the words. Keep timestamps to jump back to the video.
+                On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${extractVideoId(url.trim())}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
               </p>
               <textarea id="youtube-words" aria-describedby="youtube-hint" aria-invalid={!!issue}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"

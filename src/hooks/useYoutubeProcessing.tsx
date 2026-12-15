@@ -93,11 +93,14 @@ export const useYoutubeProcessing = () => {
         : await extractYoutubeTranscript(url, session?.access_token, language);
 
       const isMetadataOnly = result.metadata.transcriptStatus === "metadata_only";
+      const verification = result.metadata.availabilityReason === "YouTube requires human verification."
+        ? "YouTube requires human verification. Paste captions below to continue."
+        : undefined;
       if (duplicateSource && isMetadataOnly) {
         onMissingCaptions?.();
         toast({
           title: "Transcript still unavailable",
-          description: "Your existing source was kept. Try another caption language, or choose Paste transcript for this URL.",
+          description: verification || "Your existing source was kept. Try another caption language, or choose Paste transcript for this URL.",
         });
         return false;
       }
@@ -171,7 +174,7 @@ export const useYoutubeProcessing = () => {
         onMissingCaptions?.();
         toast({
           title: "Video saved without a transcript",
-          description: "Chat and Studio need the transcript. Paste captions below or try another language.",
+          description: verification || "Chat and Studio need the transcript. Paste captions below or try another language.",
         });
         return true;
       }

@@ -230,12 +230,17 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
     let payload = transcriptResponse?.ok ? await transcriptResponse.json() : {};
     let transcriptData = normalizeTranscript(payload.transcript || payload);
 
+    // Repeating the same request cannot resolve an explicit verification challenge.
+    const needsVerification = Array.isArray(payload.metadata?.extractionDiagnostics) &&
+      payload.metadata.extractionDiagnostics.some((attempt: { status?: string; reason?: string }) =>
+        attempt?.status === 'LOGIN_REQUIRED' && /confirm.*bot/i.test(attempt.reason || ''));
+
     // Native YouTube clients can occasionally return metadata-only on a cold
     // request even when captions are available. Retry the same authenticated
     // server route once before falling through to the deployment-only Edge
     // function. A metadata-only response is not counted against user quota.
     if ((!transcriptData || transcriptData.length === 0)
-      && transcriptResponse
+      && !needsVerification && transcriptResponse
       && (transcriptResponse.status === 206 || shouldTryEdgeFallback(transcriptResponse.status))) {
       console.log('🔁 Transcript unavailable on first server attempt — retrying once...');
       await new Promise((resolve) => setTimeout(resolve, 350));
@@ -267,7 +272,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
 
     // ── Edge Function Fallback ─────────────────────────────────────────────────
     // A separate extraction path may recover captions unavailable to the server.
-    if ((!transcriptData || transcriptData.length === 0) && videoId) {
+    if ((!transcriptData || transcriptData.length === 0) && videoId && !needsVerification) {
       console.log('⚡ Server returned no transcript — trying Edge Function (Cloudflare network)...');
       try {
         const edgeHeaders: Record<string, string> = {};
@@ -394,7 +399,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
         transcriptQuality: metadata.transcriptQuality?.status === transcriptStatus ? metadata.transcriptQuality : undefined,
         timingQuality: transcriptLineCount > 0 ? metadata.timingQuality || metadata.transcriptQuality?.timingQuality : 'none',
         videoAvailability: metadata.videoAvailability,
-        availabilityReason: metadata.availabilityReason || null,
+        availabilityReason: needsVerification && !transcriptLineCount ? 'YouTube requires human verification.' : metadata.availabilityReason || null,
         participants: metadata.participants || [],
         chapters: metadata.chapters || [],
         timestampedTranscript: transcriptLineCount > 0 && (metadata.timestampedTranscript ?? transcriptData.every((item: TranscriptItem) => item.timingSource === 'provider')),
