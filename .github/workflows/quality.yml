@@ -15,6 +15,10 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      # Hosted runners use the bundled CPU runtime. Skip optional GPU downloads.
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      ONNXRUNTIME_NODE_INSTALL: skip
 
     steps:
       - name: Checkout
