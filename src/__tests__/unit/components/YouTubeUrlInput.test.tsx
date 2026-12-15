@@ -2,6 +2,8 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import YouTubeUrlInput from '@/components/notebook/YouTubeUrlInput';
+const auth = vi.hoisted(() => ({ session: null as null | { access_token: string } }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
 const limits = vi.hoisted(() => ({ refreshStatus: vi.fn(), canExtract: vi.fn(() => true) }));
 vi.mock('@/hooks/useUsageLimits', () => ({ useUsageLimits: () => ({ status: null, ...limits }) }));
 describe('YouTube URL dialog', () => {
@@ -168,4 +170,28 @@ it('keeps the draft and requires a choice when replacement captions fail', async
   fireEvent.click(screen.getByText('Keep current transcript'));
   fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[00:12] My edited words'));
+});
+
+it('requires signed-in consent for the current transcript, even on keyboard submit', async () => {
+  auth.session = { access_token: 'mock' };
+  try {
+    const submit = vi.fn().mockResolvedValue(true);
+    render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+    const url = 'https://youtu.be/dQw4w9WgXcQ';
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+    const input = screen.getByLabelText('Video transcript');
+    fireEvent.change(input, { target: { value: '0:01 Intro' } });
+    const save = screen.getByRole('button', { name: 'Add Source' });
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest('form')!);
+    expect(submit).not.toHaveBeenCalled();
+    const consent = screen.getByRole('checkbox', { name: /Save the link and transcript/ });
+    fireEvent.click(consent);
+    expect(save).toBeEnabled();
+    fireEvent.change(input, { target: { value: '0:01 Edited' } });
+    expect(consent).not.toBeChecked();
+    fireEvent.click(consent);
+    fireEvent.click(save);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '0:01 Edited'));
+  } finally { auth.session = null; }
 });

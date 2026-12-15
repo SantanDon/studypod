@@ -1,3 +1,4 @@
+import { useAuth } from '@/hooks/useAuth';
 
 import { pastedCaptions, subtitlePreview, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
 import React, { useState } from 'react';
@@ -41,6 +42,8 @@ interface YouTubeUrlInputProps {
 }
 
 const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps) => {
+  const { session } = useAuth();
+  const [allowUpload, setAllowUpload] = useState(false);
   const [url, setUrl] = useState('');
   const [manual, setManual] = useState(true);
   const [text, setText] = useState('');
@@ -71,6 +74,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const { status, canExtract, refreshStatus } = useUsageLimits();
   const videoId = extractVideoId(url.trim());
   const isValidYoutubeUrl = Boolean(videoId);
+  const accountSave = manual && Boolean(session?.access_token);
+  React.useEffect(() => { setAllowUpload(false); }, [open, manual, url, text, session?.access_token]);
   const suppliedId = transcriptVideoId(text);
 
   const transcribe = async (file: File) => {
@@ -126,7 +131,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isValidYoutubeUrl) return;
+    if (!isValidYoutubeUrl || (accountSave && !allowUpload)) return;
 
     if (isLoading || progress || reading || (manual && issue)) return;
     if (manual) {
@@ -294,6 +299,13 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               ? 'Video ID mismatch. Check the link before saving.'
               : 'Unverified transcript. Check that the words match this video.'}
           </p>}
+          {accountSave && !issue && text.trim() && videoId && (
+            <label className="flex items-center gap-2 py-1 text-sm text-foreground">
+              <input type="checkbox" className="size-4 shrink-0" checked={allowUpload}
+                onChange={e => setAllowUpload(e.target.checked)} />
+              Save the link and transcript to my StudyPod account. Audio stays on this device.
+            </label>
+          )}
           {manual && issue && <div id="youtube-review" role="alert" className="text-sm text-destructive">
             {issue}
             {text.trim() && <button type="button" className="ml-1 underline text-foreground" onClick={() => setIssue('')}>Keep current transcript</button>}
@@ -311,7 +323,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               type="submit"
               aria-describedby={manual && (issue || (text.trim() && videoId)) ? "youtube-review" : undefined}
               className="flex-1"
-              disabled={reading || !!progress || (manual && (!!issue || !text.trim())) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
+              disabled={(accountSave && !allowUpload) || reading || !!progress || (manual && (!!issue || !text.trim())) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >
               {reading ? 'Reading…' : isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
             </Button>
