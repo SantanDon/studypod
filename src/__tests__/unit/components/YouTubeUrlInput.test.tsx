@@ -30,3 +30,20 @@ describe('YouTube URL dialog', () => {
     expect(input).toHaveValue('https://youtu.be/dQw4w9WgXcQ');
   });
 });
+
+it('pastes captions without using the automatic extraction allowance', async () => {
+  limits.canExtract.mockReturnValue(false);
+  const submit = vi.fn().mockResolvedValue(true);
+  const url = 'https://youtu.be/OQ0OOzOwsJY';
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+  fireEvent.click(screen.getByRole('button', { name: 'Paste transcript' }));
+  const input = screen.getByLabelText('Video transcript');
+  fireEvent.change(input, { target: { value: '1:25' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('spoken words');
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: '1:25 Words' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '1:25 Words'));
+});

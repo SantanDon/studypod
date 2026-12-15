@@ -386,19 +386,17 @@ export function useAddSourcesHandlers(
   const handleYouTubeSubmit = async (
     url: string,
     language = "en",
+    transcript?: string,
   ): Promise<boolean> => {
     if (!notebookId) return false;
 
-    if (isGuest && !canAddSource) {
-      showAuthPrompt("add more sources");
-      return;
-    }
     setIsLocallyProcessing(true);
 
     try {
-      const success = await addYoutubeVideoAsSource(url, notebookId, language);
-      if (success) {
+      const success = await addYoutubeVideoAsSource(url, notebookId, language, transcript, () => {
         if (isGuest) incrementUsage("sources", notebookId);
+      }, isGuest && !canAddSource ? () => showAuthPrompt("add more sources") : undefined);
+      if (success) {
         onOpenChange(false);
       }
       return success;

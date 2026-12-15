@@ -267,6 +267,12 @@ const AddSourcesDialog = ({
                   </Button>
                 )}
 
+                {sourceLimitReached && (
+                  <Button type="button" variant="ghost" size="sm" disabled={isProcessingFiles} onClick={() => setShowYouTubeDialog(true)}>
+                    Repair a saved video
+                  </Button>
+                )}
+
                 <div
                   className="mt-3 flex flex-wrap gap-1.5"
                   aria-label="Supported file types"

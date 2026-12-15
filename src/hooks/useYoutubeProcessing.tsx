@@ -1,3 +1,4 @@
+import { pastedCaptions } from "@/lib/extraction/pastedCaptions";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { localStorageService, LocalSource } from "@/services/localStorageService";
@@ -34,6 +35,9 @@ export const useYoutubeProcessing = () => {
     url: string,
     notebookId: string,
     language = 'en',
+    transcript?: string,
+    onCreate?: () => void,
+    onNewSourceBlocked?: () => void,
   ): Promise<boolean> => {
     try {
       setIsProcessing(true);
@@ -65,6 +69,11 @@ export const useYoutubeProcessing = () => {
           })
         : null;
 
+      if (!duplicateSource && onNewSourceBlocked) {
+        onNewSourceBlocked();
+        return false;
+      }
+
       if (duplicateSource && isSourceUsableForGroundedWork(duplicateSource)) {
         toast({
           title: "Video already added",
@@ -73,18 +82,20 @@ export const useYoutubeProcessing = () => {
         return false;
       }
 
-      toast({
+      if (!transcript) toast({
         title: duplicateSource ? "Retrying YouTube transcript" : "Processing YouTube Video",
         description: "Fetching transcript and metadata...",
       });
 
-      const result = await extractYoutubeTranscript(url, session?.access_token, language);
+      const result = transcript
+        ? pastedCaptions(transcript, videoId, duplicateSource?.title)
+        : await extractYoutubeTranscript(url, session?.access_token, language);
 
       const isMetadataOnly = result.metadata.transcriptStatus === "metadata_only";
       if (duplicateSource && isMetadataOnly) {
         toast({
           title: "Transcript still unavailable",
-          description: "Your existing source was kept. Try another caption language, or paste/upload the transcript as a text source.",
+          description: "Your existing source was kept. Try another caption language, or choose Paste transcript for this URL.",
         });
         return false;
       }
@@ -150,28 +161,25 @@ export const useYoutubeProcessing = () => {
         savedSource = localSource;
       }
       
+      if (!duplicateSource) onCreate?.();
       // Invalidate sources query to refresh UI
       queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
 
       if (isMetadataOnly) {
         toast({
           title: "Video saved without a transcript",
-          description: "Chat and Studio need the transcript. Re-add this URL to retry, choose another caption language, or paste/upload the transcript as text.",
+          description: "Chat and Studio need the transcript. Re-add this URL to retry or choose Paste transcript to attach captions.",
         });
         return true;
       }
 
-      // Cache the content in localStorage for the document processor
-      localStorage.setItem(`file_${result.url}`, JSON.stringify({
-        content: result.content,
-        metadata: sourcePayload.metadata
-      }));
-
-      // Process the document
+      // Pass the transcript directly so it never enters a shared URL cache.
       try {
         await processDocumentAsync({
           sourceId: savedSource.id,
           filePath: result.url,
+          content: result.content,
+          metadata: sourcePayload.metadata,
           sourceType: "youtube",
           notebookId
         });

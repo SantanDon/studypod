@@ -1,4 +1,5 @@
 
+import { pastedCaptions } from '@/lib/extraction/pastedCaptions';
 import React, { useState } from 'react';
 import {
   Dialog,
@@ -15,11 +16,17 @@ import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
 interface YouTubeUrlInputProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (url: string, language: string) => Promise<boolean | void>;
+  onSubmit: (url: string, language: string, transcript?: string) => Promise<boolean | void>;
 }
 
 const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps) => {
   const [url, setUrl] = useState('');
+  const [manual, setManual] = useState(false);
+  const [text, setText] = useState('');
+  const [issue, setIssue] = useState('');
+  React.useEffect(() => {
+    if (!open) { setText(''); setIssue(''); setManual(false); setUrl(''); }
+  }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
   const { status, canExtract, refreshStatus } = useUsageLimits();
@@ -29,14 +36,20 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
     e.preventDefault();
     if (!isValidYoutubeUrl) return;
 
-    if (!canExtract()) {
+    if (isLoading) return;
+    if (manual) {
+      try { pastedCaptions(text, extractVideoId(url.trim())!); }
+      catch (error) { setIssue((error as Error).message); return; }
+    } else if (!canExtract()) {
       return; // UI should handle this but safety first
     }
 
     setIsLoading(true);
     try {
-      const success = await onSubmit(url.trim(), language.trim() || 'en');
-      await refreshStatus();
+      const success = manual
+        ? await onSubmit(url.trim(), language, text)
+        : await onSubmit(url.trim(), language.trim() || 'en');
+      if (!manual) await refreshStatus();
       if (success === false) return;
       setUrl('');
       onOpenChange(false);
@@ -47,18 +60,18 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
     }
   };
 
-  const isLimitReached = status ? status.remaining <= 0 : false;
+  const isLimitReached = !manual && status ? status.remaining <= 0 : false;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md border-border bg-background text-foreground">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto max-w-md border-border bg-background text-foreground">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
               <i className="fi fi-rr-play-alt h-5 w-5 text-red-500"></i>
             </div>
             <span className="text-xl font-semibold tracking-tight text-foreground">
-              YouTube Extraction
+              Add YouTube video
             </span>
           </DialogTitle>
         </DialogHeader>
@@ -75,10 +88,33 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               autoComplete="url"
               placeholder="https://www.youtube.com/watch?v=..."
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              disabled={isLoading}
+              onChange={(e) => { setUrl(e.target.value); setText(''); setIssue(''); }}
               className="bg-background border-input h-12 text-base"
               required
             />
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+              {['Find captions', 'Paste transcript'].map((label, index) => (
+                <Button key={label} type="button" disabled={isLoading}
+                  aria-pressed={manual === Boolean(index)}
+                  variant={manual === Boolean(index) ? 'secondary' : 'ghost'}
+                  className="h-auto min-h-10 whitespace-normal px-1 text-sm aria-pressed:bg-background aria-pressed:shadow-sm"
+                  onClick={() => { setManual(Boolean(index)); setIssue(''); }}>
+                  {label}
+                </Button>
+              ))}
+            </div>
+            {manual ? <div className="space-y-2">
+              <Label htmlFor="youtube-words">Video transcript</Label>
+              <p id="youtube-hint" className="text-sm text-muted-foreground">
+                Open Show transcript on YouTube and copy the words. Keep timestamps to jump back to the video.
+              </p>
+              <textarea id="youtube-words" aria-describedby="youtube-hint" aria-invalid={!!issue}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
+                rows={5} placeholder="0:12 The first idea…" value={text} required disabled={isLoading}
+                onChange={e => { setText(e.target.value); setIssue(''); }} />
+              {issue && <p role="alert" className="text-sm text-destructive">{issue}</p>}
+            </div> : <>
             <div className="space-y-2">
               <Label htmlFor="youtube-language" className="text-muted-foreground text-sm">
                 Preferred transcript language
@@ -98,7 +134,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
             <div className="flex flex-wrap gap-2 items-center px-1">
               <p className="text-xs text-muted-foreground italic">
-                Captions are required for chat and Studio. If unavailable, save the video and re-add its URL to retry later.
+                Chat and Studio need captions. If none are available, paste a transcript using the same link.
               </p>
               {status && (
                 <div className={`flex items-center space-x-1.5 px-2 py-0.5 rounded-full border ${isLimitReached ? 'border-red-500/30 bg-red-500/10 text-red-400' : 'border-green-500/20 bg-green-500/5 text-green-400/80'} transition-colors duration-500`}>
@@ -109,6 +145,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                 </div>
               )}
             </div>
+            </>}
           </div>
 
           <div className="flex space-x-3 pt-2">
@@ -123,9 +160,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             <Button
               type="submit"
               className="flex-1"
-              disabled={!url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
+              disabled={(manual && !text.trim()) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >
-              {isLoading ? 'Extracting...' : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
+              {isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
             </Button>
           </div>
         </form>

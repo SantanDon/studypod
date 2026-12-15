@@ -61,6 +61,31 @@ describe('YouTube source recovery', () => {
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'owned-source', notebookId: 'owned-notebook' }));
     expect(mocks.generate).toHaveBeenCalledOnce();
   });
+  it('blocks new videos when all slots are used', async () => {
+    mocks.fetchSources.mockResolvedValue([]);
+    const { result } = renderHook(() => useYoutubeProcessing());
+    const blocked = vi.fn();
+    await act(async () => {
+      expect(await result.current.addYoutubeVideoAsSource(url, 'owned-notebook', 'en', '0:42 New', undefined, blocked)).toBe(false);
+    });
+    expect(blocked).toHaveBeenCalledOnce();
+    expect(mocks.createSource).not.toHaveBeenCalled();
+  });
+  it('repairs the same source with pasted captions without charging a new source', async () => {
+    const { result } = renderHook(() => useYoutubeProcessing());
+    const onCreate = vi.fn();
+    await act(async () => {
+      expect(await result.current.addYoutubeVideoAsSource(url, 'owned-notebook', 'en', '0:42 Evidence from the video', onCreate, () => { throw Error("Existing source blocked"); })).toBe(true);
+    });
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ content: "[0:42] Evidence from the video" }));
+    expect(localStorage.getItem("file_" + url)).toBeNull();
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.updateSource).toHaveBeenCalledWith('owned-notebook', 'owned-source', expect.objectContaining({
+      content: '[0:42] Evidence from the video',
+      metadata: expect.objectContaining({ transcriptProvider: 'user', transcriptSegments: [{ offset: 42000, text: 'Evidence from the video' }] })
+    }), 'qa-token');
+  });
   it('leaves an already usable duplicate untouched', async () => {
     mocks.fetchSources.mockResolvedValue([{ ...source, content: 'Existing transcript', processing_status: 'completed', metadata: { videoId: 'dQw4w9WgXcQ', transcriptStatus: 'captions' } }]);
     expect((await submit()).success).toBe(false);

@@ -25,6 +25,7 @@ describe('source entry allowance', () => {
     const picker = vi.spyOn(document.querySelector('input[type=file]') as HTMLInputElement, 'click');
     expect(screen.getByText(/reached its source limit/)).toBeVisible();
     expect(screen.getByText('Guest source limit reached')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Repair a saved video' })).toBeEnabled();
     expect(document.querySelector('input[type=file]')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Browse files' })).not.toBeInTheDocument();
     // Recovery must remain outside the disabled upload surface for assistive
