@@ -49,9 +49,9 @@ function featureHashEmbedding(content) {
 
 // Lazy-load the embedding pipeline
 async function getPipeline() {
-  if (process.env.VERCEL) {
+  if (process.env.VERCEL || process.env.RENDER === "true") {
     logger.info(
-      "[MemoryEngine] Vercel environment detected. Using deterministic lexical embeddings.",
+      "[MemoryEngine] Hosted environment detected. Using deterministic lexical embeddings.",
     );
     return async (content) => ({ data: featureHashEmbedding(content) });
   }

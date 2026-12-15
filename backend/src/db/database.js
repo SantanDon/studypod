@@ -41,7 +41,7 @@ if (!url || !authToken) {
 }
 
 if (isVercel) {
-  logger.info(`[VERCEL] Forcing Turso connection to ${url}`);
+  logger.info("[VERCEL] Using Turso");
 }
 
 let client;
@@ -50,7 +50,7 @@ let dbInstance;
 async function connectDatabase() {
   if (!dbInstance) {
     try {
-      logger.info(`Connecting to database at: ${url}`);
+      logger.info("Connecting to database");
       let createClientFn;
       if (
         url &&
@@ -92,6 +92,10 @@ const initializeOnce = createSingleFlight(runDatabaseInitialization, {
   timeoutMs: databaseInitTimeoutMs,
   timeoutMessage: `Database initialization exceeded ${databaseInitTimeoutMs}ms`,
 });
+
+export async function checkDatabase() {
+  await client.execute('SELECT 1 FROM users LIMIT 0');
+}
 
 export async function getDatabase() {
   await initializeDatabase();

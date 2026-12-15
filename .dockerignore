@@ -13,3 +13,9 @@ pnpm-debug.log*
 .DS_Store
 backend/node_modules
 tests
+
+**/.env*
+.ai-bridge
+**/uploads
+**/*.db*
+**/*.sqlite*

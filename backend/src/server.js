@@ -34,7 +34,8 @@ import oauthRoutes from "./routes/oauth.js";
 import mcpRoutes from "./routes/mcp.js";
 import aiRoutes from "./routes/ai.js";
 // Middleware / DB Imports
-import { initializeDatabase } from "./db/database.js";
+import { createReadinessCheck } from "./utils/readiness.js";
+import { initializeDatabase, checkDatabase } from "./db/database.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { authenticateToken, requireScope } from "./middleware/auth.js";
 import { normalizeBodyKeys } from "./middleware/normalizeKeys.js";
@@ -45,7 +46,7 @@ import { logger, requestLogger } from "./utils/logger.js";
 // String() wrapping prevents Vercel's Node File Tracer (nft) from statically
 // resolving this path and including the heavy deps in the serverless bundle.
 let hocuspocusServer = null;
-if (!process.env.VERCEL) {
+if (!process.env.VERCEL && process.env.RENDER !== "true") {
   try {
     const relayPath = String("./services/syncRelay.js");
     const { hocuspocusServer: hs } = await import(relayPath);
@@ -98,6 +99,13 @@ if (!jwtSecret || jwtSecret.length < 32) {
 const app = express();
 installAcceptanceTiming(app);
 const PORT = process.env.PORT || 4000;
+const onRender = process.env.RENDER === "true";
+const bindHost = onRender ? "0.0.0.0" : "127.0.0.1";
+if (onRender && (process.env.NODE_ENV !== "production" || missingEnvs.length ||
+    !/^(libsql|https):\/\//.test(process.env.TURSO_DATABASE_URL) ||
+    !/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(process.env.RENDER_EXTERNAL_URL))) {
+  throw new Error("Render requires production mode, a secure remote database and its HTTPS service URL.");
+}
 
 // Trust exactly one platform proxy hop. Using `true` lets clients spoof
 // X-Forwarded-For and bypass IP-based rate limits.
@@ -180,6 +188,7 @@ const allowedOrigins =
         "http://127.0.0.1:3000",
       ];
 
+if (onRender) allowedOrigins.push(process.env.RENDER_EXTERNAL_URL);
 if (process.env.CORS_ORIGIN) {
   process.env.CORS_ORIGIN.split(",").forEach((origin) => {
     const trimmed = origin.trim();
@@ -243,6 +252,14 @@ app.use("/api/signal", apiLimiter, signalRouter);
 app.use("/api/signal-queue", apiLimiter, signalQueueRoutes);
 app.use("/api/docx", apiLimiter, docxRouter);
 app.use("/api/audiobook", apiLimiter, audiobookRoutes);
+
+if (onRender) {
+  const isReady = createReadinessCheck(checkDatabase);
+  app.get("/api/ready", async (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.sendStatus((await isReady()) ? 200 : 503);
+  });
+}
 
 // Health check — expose both the local-process path and the Vercel API path.
 app.get(["/health", "/api/health"], (req, res) =>
@@ -331,7 +348,7 @@ app.use(errorHandler);
 const server = http.createServer(app);
 
 // WebSocket upgrade — only active when running as a long-lived process (not Vercel)
-if (!process.env.VERCEL) {
+if (!process.env.VERCEL && process.env.RENDER !== "true") {
   server.on("upgrade", async (request, socket, head) => {
     const pathname = new URL(request.url, `http://${request.headers.host}`)
       .pathname;
@@ -363,7 +380,7 @@ const listenOnce = () =>
 
     server.once("listening", handleListening);
     server.once("error", handleError);
-    server.listen(PORT, "127.0.0.1");
+    server.listen(PORT, bindHost);
   });
 
 const startServer = async (retries = 5) => {
@@ -373,7 +390,7 @@ const startServer = async (retries = 5) => {
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       try {
         await listenOnce();
-        logger.info(`StudyPod Phoenix running on http://127.0.0.1:${PORT}`);
+        logger.info(`StudyPod Phoenix running on http://${bindHost}:${PORT}`);
         return;
       } catch (error) {
         if (error?.code !== "EADDRINUSE") throw error;

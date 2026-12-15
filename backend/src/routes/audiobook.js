@@ -82,9 +82,9 @@ const requireAudiobookWrite = requireScope("sources:write");
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL;
+const ephemeralHost = Boolean(process.env.VERCEL) || process.env.RENDER === "true";
 const audiobookRuntimeCapabilities = getAudiobookRuntimeCapabilities({
-  isVercel,
+  isVercel: ephemeralHost,
 });
 const requireRuntime = requireAudiobookRuntime(audiobookRuntimeCapabilities);
 const configuredStorageRoot = String(
@@ -92,7 +92,7 @@ const configuredStorageRoot = String(
 ).trim();
 const UPLOADS_DIR = configuredStorageRoot
   ? path.resolve(configuredStorageRoot)
-  : isVercel
+  : ephemeralHost
     ? "/tmp/uploads"
     : path.join(__dirname, "../../../uploads");
 const AUDIO_CACHE_DIR = path.join(UPLOADS_DIR, "audio_cache");
@@ -431,7 +431,7 @@ const getChatterboxHealth = async ({ force = false } = {}) => {
 const getProviderDetails = (chatterboxHealth = null) => ({
   kokoro: {
     name: "Kokoro local",
-    available: !process.env.VERCEL,
+    available: !ephemeralHost,
     configured: true,
     description: "Fast lightweight local narration",
   },
@@ -715,9 +715,9 @@ const applyAudiobookCancelMarker = (jobId, job) => {
 };
 
 const getTTS = async () => {
-  if (process.env.VERCEL) {
+  if (ephemeralHost) {
     throw new Error(
-      "Kokoro TTS is not supported in the Vercel serverless environment due to bundle size constraints. Use provider=mock for diagnostics or run locally for real narration.",
+      "Run StudyPod locally to use Kokoro narration.",
     );
   }
   if (!KokoroTTS) {

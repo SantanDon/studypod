@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: studypod
+    runtime: node
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: CI=true npm ci --include=dev --ignore-scripts && npm ci --prefix backend --ignore-scripts && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: JWT_SECRET
+        sync: false

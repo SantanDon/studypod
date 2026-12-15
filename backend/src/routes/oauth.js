@@ -29,6 +29,7 @@ const oauthLimiter = rateLimit({
 function publicOrigin(req) {
   const configured =
     process.env.PUBLIC_APP_URL ||
+    (process.env.RENDER === "true" && process.env.RENDER_EXTERNAL_URL) ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : "") ||
