@@ -42,7 +42,7 @@ interface YouTubeUrlInputProps {
 
 const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps) => {
   const [url, setUrl] = useState('');
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState(true);
   const [text, setText] = useState('');
   const reader = React.useRef<FileReader | null>(null);
   React.useEffect(() => () => reader.current?.abort(), [open]);
@@ -63,7 +63,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   }, [open]);
   const [issue, setIssue] = useState('');
   React.useEffect(() => {
-    if (!open) { setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(false); setUrl(''); }
+    if (!open) { setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
   }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
@@ -143,8 +143,6 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
       if (!manual) await refreshStatus();
       if (success === 'needs-transcript') {
         setManual(true);
-        setLocalSpeech(false);
-        setText('');
         return;
       }
       if (success === false) return;
@@ -191,12 +189,12 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               required
             />
             <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-              {['Find captions', 'Recording or text'].map((label, index) => (
+              {['Recording or text', 'Find captions'].map((label, index) => (
                 <Button key={label} type="button" disabled={isLoading || !!progress}
-                  aria-pressed={manual === Boolean(index)}
-                  variant={manual === Boolean(index) ? 'secondary' : 'ghost'}
+                  aria-pressed={manual === (index === 0)}
+                  variant={manual === (index === 0) ? 'secondary' : 'ghost'}
                   className="h-auto min-h-10 whitespace-normal px-1 text-sm aria-pressed:bg-background aria-pressed:shadow-sm"
-                  onClick={() => { reader.current?.abort(); setManual(Boolean(index)); setIssue(''); }}>
+                  onClick={() => { reader.current?.abort(); setManual(index === 0); setIssue(''); }}>
                   {label}
                 </Button>
               ))}
@@ -216,7 +214,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                         if (file) void transcribe(file);
                       }} />
                   </Label>
-                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Only the text is saved to your notebook.</p>
+                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. Add Source saves the link and transcript.</p>
                 </>}
               </div>}
               <Label htmlFor="youtube-words">Video transcript</Label>
@@ -280,7 +278,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
             <div className="flex flex-wrap gap-2 items-center px-1">
               <p className="text-xs text-muted-foreground italic">
-                Chat and Studio need captions. If none are available, paste a transcript or transcribe your recording using the same link.
+                StudyPod checks YouTube for captions using this link. If unavailable, switch to Recording or text.
               </p>
               {status && (
                 <div className={`flex items-center space-x-1.5 px-2 py-0.5 rounded-full border ${isLimitReached ? 'border-red-500/30 bg-red-500/10 text-red-400' : 'border-green-500/20 bg-green-500/5 text-green-400/80'} transition-colors duration-500`}>

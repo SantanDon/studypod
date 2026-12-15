@@ -120,6 +120,7 @@ for (const format of formats) test(`shared source ${format}: upload viewer persi
     } else if (format === 'youtube') {
       await page.getByRole('button', { name: /YouTube Ingestion/ }).click();
       await page.getByLabel(/YouTube video URL/).fill('https://www.youtube.com/watch?v=eo5XndJaz-Y');
+      await page.getByRole('button', { name: 'Find captions' }).click();
       await page.getByLabel(/Preferred transcript language/).fill('en');
       await page.getByRole('dialog').getByRole('button', { name: 'Add Source', exact: true }).click();
     } else if (format.startsWith('bookmarks')) {

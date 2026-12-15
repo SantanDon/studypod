@@ -11,6 +11,7 @@ describe('YouTube URL dialog', () => {
     const close = vi.fn();
     render(<YouTubeUrlInput open onOpenChange={close} onSubmit={submit} />);
     fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find captions' }));
     fireEvent.change(screen.getByLabelText('Preferred transcript language'), { target: { value: 'fr' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
     await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'fr'));
@@ -22,8 +23,11 @@ describe('YouTube URL dialog', () => {
     const submit = vi.fn().mockResolvedValue('needs-transcript');
     render(<YouTubeUrlInput open onOpenChange={close} onSubmit={submit} />);
     fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+    expect(screen.getByRole('button', { name: 'Recording or text' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByLabelText('Video transcript'), { target: { value: '0:15 Preserve these notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find captions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
-    expect(await screen.findByLabelText('Video transcript')).toBeVisible();
+    expect(await screen.findByLabelText('Video transcript')).toHaveValue('0:15 Preserve these notes');
     expect(screen.getByLabelText('YouTube video URL')).toHaveValue(url);
     expect(close).not.toHaveBeenCalled();
   });
@@ -31,6 +35,7 @@ describe('YouTube URL dialog', () => {
     const submit = vi.fn().mockResolvedValue(false);
     const close = vi.fn();
     render(<YouTubeUrlInput open onOpenChange={close} onSubmit={submit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find captions' }));
     const input = screen.getByLabelText('YouTube video URL');
     fireEvent.change(input, { target: { value: 'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ' } });
     expect(screen.getByRole('button', { name: 'Invalid URL' })).toBeDisabled();

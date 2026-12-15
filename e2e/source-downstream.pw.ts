@@ -270,6 +270,7 @@ for (const format of formats) {
       } else if (format === 'youtube') {
         await page.getByRole('button', { name: /YouTube Ingestion/ }).click();
         await page.getByLabel('YouTube video URL').fill(sourceUrl!);
+        await page.getByRole('button', { name: 'Find captions' }).click();
         await page.getByLabel('Preferred transcript language').fill('en');
         await page.getByRole('dialog').getByRole('button', { name: 'Add Source', exact: true }).click();
       } else if (format === 'bookmarks' || format === 'bookmarks-js') {
