@@ -1,3 +1,4 @@
+import { previewBootstrap } from "./previewBootstrap.js";
 import { createClient as createWebClient } from "@libsql/client/web";
 import { construct as drizzle } from "drizzle-orm/libsql/driver-core";
 import { migrate } from "drizzle-orm/libsql/migrator";
@@ -110,21 +111,17 @@ async function runDatabaseInitialization() {
   logger.info("Initializing database schema...");
   const db = await connectDatabase();
 
-  // A brand-new local file database has no schema at all. Apply the checked-in
-  // baseline migration before the idempotent compatibility migrations below.
-  // Remote Turso databases are intentionally excluded because many predate the
-  // migration journal and already contain production data.
-  if (url?.startsWith("file:")) {
+  // Never apply the baseline to a legacy remote database.
+  if (process.env.STUDYPOD_EMPTY_PREVIEW === "true") {
+    await previewBootstrap(process.env, client, () =>
+      migrate(db, { migrationsFolder: join(__dirname, "migrations") }),
+    );
+  } else if (url?.startsWith("file:")) {
     const usersTable = await db.run(
       sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'`,
     );
-    const isBrandNewDatabase = !usersTable.rows || usersTable.rows.length === 0;
-    if (isBrandNewDatabase) {
+    if (!usersTable.rows?.length) {
       await migrate(db, { migrationsFolder: join(__dirname, "migrations") });
-    } else {
-      logger.info(
-        "Existing local schema detected; skipping baseline migration and applying compatibility checks.",
-      );
     }
   }
 
