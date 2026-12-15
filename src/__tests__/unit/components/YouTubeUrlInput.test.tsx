@@ -139,3 +139,16 @@ it('keeps a recording on device, discards stopped jobs and requires review befor
     await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:03] Speech', true));
   } finally { vi.unstubAllGlobals(); }
 });
+
+it.each(['srt', 'vtt'])('previews local %s captions without submitting until confirmed', async ext => {
+  const submit = vi.fn().mockResolvedValue(true);
+  const url = 'https://youtu.be/I8t4ZL7ZL64';
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+  const body = ext === 'srt' ? '1\n00:00:09,200 --> 00:00:11,000' : 'WEBVTT\n\n00:09.200 --> 00:11.000';
+  fireEvent.change(screen.getByLabelText(/Import a transcript file/), { target: { files: [new File([body + '\nSample'], 'captions.' + ext)] } });
+  await waitFor(() => expect(screen.getByLabelText('Video transcript')).toHaveValue('[00:09] Sample'));
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[00:09] Sample'));
+});

@@ -1,5 +1,5 @@
 
-import { pastedCaptions, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
+import { pastedCaptions, subtitlePreview, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
 import React, { useState } from 'react';
 import {
   Dialog,
@@ -226,8 +226,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                 rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
                 onChange={e => { reader.current?.abort(); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
               <Label className="block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
-                Import a transcript file (.txt)
-                <input type="file" accept=".txt,text/plain" className="sr-only" disabled={isLoading || !!progress || !isValidYoutubeUrl}
+                Import a transcript file (.txt, .srt, .vtt)
+                <input type="file" accept=".txt,.srt,.vtt,text/plain,text/vtt" className="sr-only" disabled={isLoading || !!progress || !isValidYoutubeUrl}
                   onChange={event => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
@@ -235,16 +235,17 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                     reader.current?.abort();
                     setText('');
                     setIssue('');
-                    if (!/\.txt$/i.test(file.name) || file.size > 1_000_000) {
-                      setIssue('Choose a .txt file up to 1 MB.');
+                    if (!/\.(txt|srt|vtt)$/i.test(file.name) || file.size > 1_000_000) {
+                      setIssue('Choose a .txt, .srt or .vtt file up to 1 MB.');
                       return;
                     }
                     const next = new FileReader();
                     reader.current = next;
                     next.onerror = () => setIssue('Could not read this file. Paste the transcript instead.');
                     next.onload = () => {
-                      const words = String(next.result);
+                      const raw = String(next.result);
                       try {
+                        const words = /\.txt$/i.test(file.name) ? raw : subtitlePreview(raw);
                         pastedCaptions(words, extractVideoId(url.trim())!);
                         setLocalSpeech(false); setText(words);
                       } catch (error) { setIssue((error as Error).message); }

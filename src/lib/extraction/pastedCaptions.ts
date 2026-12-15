@@ -59,3 +59,32 @@ export function pastedCaptions(raw: string, videoId: string, title?: string): Yo
     },
   };
 }
+
+// Convert subtitle files locally before preview. YouTube seek links use whole seconds.
+export function subtitlePreview(raw: string) {
+  const invalid = () => new Error('Check the subtitle timings and separate cues with a blank line.');
+  const rows: string[] = [];
+  let previous = -1;
+  for (const block of raw.replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n+/)) {
+    const lines = block.trim().split('\n');
+    if (/^(WEBVTT|NOTE|STYLE|REGION)(\s|$)/.test(lines[0]) && !block.includes('-->')) continue;
+    if (!lines[0].includes('-->')) lines.shift();
+    const timing = (lines.shift() ?? '').trim().split(/\s+-->\s+/);
+    if (timing.length !== 2 || lines.some(line => line.includes('-->'))) throw invalid();
+    const parse = (value: string) => {
+      const match = value.match(/^(?:(\d{1,2}):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/);
+      if (!match) throw invalid();
+      return (Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000 + Number(match[4]);
+    };
+    const start = parse(timing[0]);
+    if (start >= 60_000_000 || start < previous || parse(timing[1].split(/\s/)[0]) <= start) throw invalid();
+    previous = start;
+    const words = lines.join(' ').replace(/<[^<>\n]{1,128}>/g, '').replace(/\s+/g, ' ').trim();
+    if (!words) throw invalid();
+    const second = Math.floor(start / 1000);
+    const hour = Math.floor(second / 3600);
+    rows.push('[' + (hour ? hour + ':' : '') + String(Math.floor(second / 60) % 60).padStart(2, '0') + ':' + String(second % 60).padStart(2, '0') + '] ' + words);
+  }
+  if (!rows.length) throw invalid();
+  return rows.join('\n');
+}
