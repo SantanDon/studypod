@@ -253,12 +253,6 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                     next.readAsText(file);
                   }} />
               </Label>
-              {!issue && text.trim() && videoId && <p role="status" className="text-sm text-muted-foreground">
-                {localSpeech ? 'Machine transcript. Check the words and timing against your video before saving.' : suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
-                  ? 'Video ID mismatch. Check the link before saving.'
-                  : 'Unverified transcript. Check that the words match this video.'}
-              </p>}
-              {issue && <p role="alert" className="text-sm text-destructive">{issue}</p>}
             </div> : <>
             <div className="space-y-2">
               <Label htmlFor="youtube-language" className="text-muted-foreground text-sm">
@@ -293,6 +287,12 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             </>}
           </div>
 
+          {manual && !issue && text.trim() && videoId && <p id="youtube-review" role="status" className="text-sm text-muted-foreground">
+            {localSpeech ? 'Machine transcript. Check the words and timing against your video before saving.' : suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
+              ? 'Video ID mismatch. Check the link before saving.'
+              : 'Unverified transcript. Check that the words match this video.'}
+          </p>}
+          {manual && issue && <p id="youtube-review" role="alert" className="text-sm text-destructive">{issue}</p>}
           <div className="flex shrink-0 gap-2 border-t pt-3">
             <Button
               type="button"
@@ -304,6 +304,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             </Button>
             <Button
               type="submit"
+              aria-describedby={manual && (issue || (text.trim() && videoId)) ? "youtube-review" : undefined}
               className="flex-1"
               disabled={!!progress || (manual && !text.trim()) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >
