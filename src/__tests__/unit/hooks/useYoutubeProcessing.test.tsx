@@ -90,6 +90,7 @@ describe('YouTube source recovery', () => {
       expect(await result.current.addYoutubeVideoAsSource(url, 'owned-notebook', 'en', '0:42 Evidence from the video', onCreate, () => { throw Error("Existing source blocked"); })).toBe(true);
     });
     expect(onCreate).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ content: "[0:42] Evidence from the video" }));
     expect(localStorage.getItem("file_" + url)).toBeNull();
     expect(mocks.extract).not.toHaveBeenCalled();

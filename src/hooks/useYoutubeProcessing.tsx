@@ -204,8 +204,8 @@ export const useYoutubeProcessing = () => {
         // Invalidate again after processing complete
         queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
 
-        // Local transcription does not imply permission to send the text to an AI provider.
-        if (isFirstUsableSource && !localSpeech) {
+        // Supplying a transcript does not imply permission to send the text to an AI provider.
+        if (isFirstUsableSource && !transcript) {
           console.log("🚀 Triggering notebook generation for YouTube source...");
           try {
             // Mark notebook as generating
