@@ -159,7 +159,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto max-w-md border-border bg-background text-foreground">
+      <DialogContent className="flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-hidden p-4 sm:p-5 border-border bg-background text-foreground">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
@@ -171,8 +171,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6 pt-2">
-          <div className="space-y-3">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+          <div className="-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-2">
             <Label htmlFor="youtube-url" className="text-muted-foreground text-sm">
               YouTube video URL
             </Label>
@@ -223,7 +223,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               </p>
               <textarea id="youtube-words" aria-describedby="youtube-hint" aria-invalid={!!issue}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-base"
-                rows={5} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
+                rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
                 onChange={e => { reader.current?.abort(); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
               <Label className="block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
                 Import a transcript file (.txt)
@@ -292,7 +292,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             </>}
           </div>
 
-          <div className="flex space-x-3 pt-2">
+          <div className="flex shrink-0 gap-2 border-t pt-3">
             <Button
               type="button"
               variant="outline"
