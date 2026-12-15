@@ -12,8 +12,22 @@ const wrapper = ({ children }: { children: ReactNode }) => <GuestProvider>{child
 const mount = () => renderHook(() => ({ guest: useGuest(), a: useNotebookLimits('a'), b: useNotebookLimits('b') }), { wrapper });
 
 describe('guest allowance continuity', () => {
-  beforeEach(() => { localStorage.clear(); auth.isAuthenticated = false; auth.loading = false; });
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { locks: { request: (_name: string, run: () => Promise<unknown>) => run() } }); localStorage.clear(); auth.isAuthenticated = false; auth.loading = false; });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('preserves usage and refuses saves without either cross-tab mechanism', async () => {
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('indexedDB', undefined);
+    const saved = JSON.stringify({ usage: { notebooks: 2 } });
+    localStorage.setItem('guest_mode_data', saved);
+    const hook = mount();
+    const save = vi.fn();
+    expect(hook.result.current.guest.usageAvailable).toBe(false);
+    await expect(hook.result.current.guest.createGuestNotebook(save)).rejects.toThrow('storage unavailable');
+    expect(save).not.toHaveBeenCalled();
+    expect(localStorage.getItem('guest_mode_data')).toBe(saved);
+  });
 
   it('counts generation per notebook and preserves it after reload and source deletion', () => {
     const first = mount();

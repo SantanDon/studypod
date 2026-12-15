@@ -29,6 +29,7 @@ function mount() {
 
 describe('guest source deletion restores replacement quota', () => {
   beforeEach(() => {
+    vi.stubGlobal('navigator', { locks: { request: (_name: string, run: () => Promise<unknown>) => run() } });
     vi.clearAllMocks();
     localStorage.clear();
     mocks.auth = { isAuthenticated: false, loading: false, session: null };
@@ -41,7 +42,7 @@ describe('guest source deletion restores replacement quota', () => {
       notebookUsage: { notebook: { sources: 5, messages: 7 } },
     }));
   });
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
   it('successful deletion of a failed source restores one slot and survives provider reload', async () => {
     const first = mount();

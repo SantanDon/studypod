@@ -58,6 +58,7 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
     const restore = async () => {
       const current = ++revision;
       try {
+        if (typeof indexedDB === 'undefined' && !navigator.locks) throw new Error('No safe cross-tab storage');
         let saved = readAllowance();
         const storedId = localStorage.getItem(GUEST_ID_KEY);
         const id = storedId || generateGuestId();
@@ -116,7 +117,10 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
         saved.usage[type] = Math.max(0, saved.usage[type] + delta);
         return JSON.stringify(saved);
       };
-      if (typeof indexedDB === 'undefined') change();
+      if (typeof indexedDB === 'undefined') {
+        if (!navigator.locks) throw new Error('No safe cross-tab storage');
+        change();
+      }
       else await update<string>(ledgerKey(guestId), change);
       try {
         if (localStorage.getItem(GUEST_ID_KEY) !== guestId) throw new Error('Guest identity changed');
@@ -213,26 +217,21 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
   }, [updateUsage, showAuthPrompt]);
 
   const createGuestNotebook = useCallback(async <T,>(create: () => Promise<T>): Promise<T> => {
-    const run = async () => {
-      if (!ready || !guestId || localStorage.getItem(GUEST_ID_KEY) !== guestId) {
-        throw new Error('Guest storage unavailable. Refresh and try again.');
-      }
-      const reserved = await writeUsage('notebooks', undefined, 1, true);
-      if (reserved === false) {
-        showAuthPrompt('notebooks');
-        throw new Error('Guest notebook limit reached.');
-      }
-      if (!reserved) throw new Error('Guest storage unavailable. Refresh and try again.');
-      try {
-        return await create();
-      } catch (error) {
-        await writeUsage('notebooks', undefined, -1);
-        throw error;
-      }
-    };
-    // Hold the lock through the local save. A failed save costs no slot.
-    return navigator.locks ? navigator.locks.request(LOCK, run) : run();
-  }, [ready, guestId, writeUsage, showAuthPrompt]);
+    // Serialize only the ledger transaction. The reservation already protects
+    // the slot while an independent notebook save is in progress.
+    const reserved = await updateUsage('notebooks', undefined, 1, true);
+    if (reserved === false) {
+      showAuthPrompt('notebooks');
+      throw new Error('Guest notebook limit reached.');
+    }
+    if (!reserved) throw new Error('Guest storage unavailable. Refresh and try again.');
+    try {
+      return await create();
+    } catch (error) {
+      await updateUsage('notebooks', undefined, -1);
+      throw error;
+    }
+  }, [updateUsage, showAuthPrompt]);
 
   const closeAuthPrompt = useCallback(() => {
     setAuthPromptOpen(false);
