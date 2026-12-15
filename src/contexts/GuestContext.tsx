@@ -1,3 +1,4 @@
+import { safeGetItem } from '@/lib/storage/storageManager';
 import { get, update } from 'idb-keyval';
 import { useState, useEffect, ReactNode, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
@@ -31,6 +32,31 @@ function readAllowance(raw = localStorage.getItem(STORAGE_KEY)) {
     notebookUsage[id] = counts;
   }
   return { usage: normalizeGuestUsage(parsed.usage), notebookUsage };
+}
+
+// A tab may exit after saving a record but before IndexedDB commits.
+// Only raise counts from this guest's surviving records. Never erase prior
+// usage, including messages and legacy counts without a notebook ID.
+function reconcileRecords(saved: ReturnType<typeof readAllowance>, owner: string) {
+  const books = JSON.parse(safeGetItem('notebooks') ?? '[]');
+  const ids = new Set<string>();
+  for (const book of books) {
+    if (book?.user_id === owner && typeof book.id === 'string' && book.id &&
+        !['__proto__', 'constructor', 'prototype'].includes(book.id)) ids.add(book.id);
+  }
+  if (!ids.size) return;
+  saved.usage.notebooks = Math.max(saved.usage.notebooks, ids.size);
+  const counts = new Map<string, number>();
+  for (const source of JSON.parse(safeGetItem('sources') ?? '[]')) {
+    const id = source?.notebook_id;
+    if (ids.has(id) && !source.metadata?.revisionPlanner) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  for (const [id, count] of counts) {
+    const entry = Object.prototype.hasOwnProperty.call(saved.notebookUsage, id) ? saved.notebookUsage[id] : { messages: 0, sources: 0 };
+    saved.notebookUsage[id] = { ...entry, sources: Math.max(entry.sources, count) };
+  }
+  saved.usage.sources = Math.max(saved.usage.sources,
+    Object.values(saved.notebookUsage).reduce((sum, entry) => sum + entry.sources, 0));
 }
 
 export const GuestProvider = ({ children }: { children: ReactNode }) => {
@@ -68,6 +94,23 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
           if (current !== revision) return;
           if (record !== undefined) saved = readAllowance(record);
         }
+        if (current === 1) {
+          const before = JSON.stringify(saved);
+          reconcileRecords(saved, id);
+          if (before !== JSON.stringify(saved)) {
+            if (typeof indexedDB !== 'undefined') {
+              await update<string>(ledgerKey(id), previous => {
+                saved = readAllowance(previous);
+                reconcileRecords(saved, id);
+                return JSON.stringify(saved);
+              });
+              if (current !== revision) return;
+            }
+            if (localStorage.getItem(GUEST_ID_KEY) !== id || !safeSetItem(STORAGE_KEY, JSON.stringify(saved))) {
+              throw new Error('Guest storage unavailable');
+            }
+          }
+        }
         setGuestId(id);
         setUsage(saved.usage);
         setNotebookUsage(saved.notebookUsage);
@@ -91,8 +134,9 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
   const remainingNotebooks = Math.max(0, GUEST_LIMITS.notebooks - usage.notebooks);
   const canCreateNotebook = isSignedIn || (ready && remainingNotebooks > 0);
 
-  const writeUsage = useCallback(async (type: keyof GuestUsage, notebookId?: string, delta = 1, reserve = false) => {
+  const writeUsage = useCallback(async (type: keyof GuestUsage, notebookId?: string, delta = 1, reserve = false, persist?: () => void) => {
     if (!ready || !guestId || (type !== 'notebooks' && !notebookId)) return;
+    let saveFailed = false;
     try {
       if (localStorage.getItem(GUEST_ID_KEY) !== guestId) throw new Error('Guest identity changed');
       // Chrome can delay localStorage propagation even across Web Locks.
@@ -101,6 +145,8 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
       let saved = readAllowance();
       const change = (previous?: string) => {
         if (previous !== undefined) saved = readAllowance(previous);
+        if (persist) reconcileRecords(saved, guestId);
+        const before = JSON.stringify(saved);
         if (reserve && type === 'notebooks' && saved.usage.notebooks >= GUEST_LIMITS.notebooks) {
           return JSON.stringify(saved);
         }
@@ -112,6 +158,14 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
           if (reserve && count >= (type === 'sources' ? GUEST_LIMITS.sourcesPerNotebook : GUEST_LIMITS.messagesPerNotebook)) return JSON.stringify(saved);
           if (delta < 0 && !count) return JSON.stringify(saved);
           saved.notebookUsage[notebookId] = { ...entry, [type]: count + delta };
+        }
+        // A synchronous local save runs inside the serialized ledger update.
+        // If the tab exits before saving, no reservation has committed.
+        if (persist) {
+          if (localStorage.getItem(GUEST_ID_KEY) !== guestId || !safeSetItem(STORAGE_KEY, before)) {
+            throw new Error('Guest storage unavailable');
+          }
+          try { persist(); } catch (error) { saveFailed = true; throw error; }
         }
         applied = true;
         saved.usage[type] = Math.max(0, saved.usage[type] + delta);
@@ -126,9 +180,9 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
         if (localStorage.getItem(GUEST_ID_KEY) !== guestId) throw new Error('Guest identity changed');
         if (!safeSetItem(STORAGE_KEY, JSON.stringify(saved))) throw new Error('Guest storage unavailable');
       } catch (error) {
-        // No action started yet. Undo only our reservation on the latest ledger,
-        // preserving any other tab's intervening updates.
-        if (reserve && applied && typeof indexedDB !== 'undefined') {
+        // Undo a message reservation before sending. Local saves already ran,
+        // and will be reconciled against saved records on reload.
+        if (!persist && reserve && applied && typeof indexedDB !== 'undefined') {
           await update<string>(ledgerKey(guestId), previous => {
             if (previous === undefined) throw error;
             const latest = readAllowance(previous);
@@ -147,12 +201,12 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
       setNotebookUsage(saved.notebookUsage);
       return applied;
     } catch {
-      setUsageAvailable(false);
+      if (!saveFailed) setUsageAvailable(false);
     }
   }, [ready, guestId]);
 
-  const updateUsage = useCallback((type: keyof GuestUsage, notebookId?: string, delta = 1, reserve = false) => {
-    const run = () => writeUsage(type, notebookId, delta, reserve);
+  const updateUsage = useCallback((type: keyof GuestUsage, notebookId?: string, delta = 1, reserve = false, persist?: () => void) => {
+    const run = () => writeUsage(type, notebookId, delta, reserve, persist);
     if (!navigator.locks) return run();
     return navigator.locks.request(LOCK, run).catch((): undefined => { setUsageAvailable(false); return undefined; });
   }, [writeUsage]);
@@ -185,21 +239,29 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
     setAuthPromptOpen(true);
   }, []);
 
-  const createGuestSource = useCallback(async <T,>(id: string, save: () => T) => {
+  const saveLocal = useCallback(async <T,>(type: 'notebooks' | 'sources', id: string | undefined, save: () => T) => {
     if (!isGuest) return save();
-    const reserved = await updateUsage('sources', id, 1, true);
+    let result: { value: T } | undefined;
+    let failure: { error: unknown } | undefined;
+    const reserved = await updateUsage(type, id, 1, true, () => {
+      try { result = { value: save() }; }
+      catch (error) { failure = { error }; throw error; }
+    });
+    if (failure) throw failure.error;
+    // A late failure to mirror usage must never prompt a duplicate save.
+    if (result) return result.value;
     if (reserved === false) {
-      showAuthPrompt('add more sources');
-      throw new Error('Guest source limit reached for this notebook.');
+      showAuthPrompt(type === 'sources' ? 'add more sources' : 'notebooks');
+      throw new Error(type === 'sources' ? 'Guest source limit reached for this notebook.' : 'Guest notebook limit reached.');
     }
-    if (!reserved) throw new Error('Guest storage unavailable. Refresh and try again.');
-    try {
-      return await save();
-    } catch (error) {
-      await updateUsage('sources', id, -1);
-      throw error;
-    }
+    throw new Error('Guest storage unavailable. Refresh and try again.');
   }, [isGuest, updateUsage, showAuthPrompt]);
+
+  const createGuestSource = useCallback(<T,>(id: string, save: () => T) =>
+    saveLocal('sources', id, save), [saveLocal]);
+
+  const createGuestNotebook = useCallback(<T,>(save: () => T) =>
+    saveLocal('notebooks', undefined, save), [saveLocal]);
 
   const sendGuestMessage = useCallback(async (id: string, send: () => Promise<unknown>) => {
     const reserved = await updateUsage('messages', id, 1, true);
@@ -216,22 +278,7 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [updateUsage, showAuthPrompt]);
 
-  const createGuestNotebook = useCallback(async <T,>(create: () => Promise<T>): Promise<T> => {
-    // Serialize only the ledger transaction. The reservation already protects
-    // the slot while an independent notebook save is in progress.
-    const reserved = await updateUsage('notebooks', undefined, 1, true);
-    if (reserved === false) {
-      showAuthPrompt('notebooks');
-      throw new Error('Guest notebook limit reached.');
-    }
-    if (!reserved) throw new Error('Guest storage unavailable. Refresh and try again.');
-    try {
-      return await create();
-    } catch (error) {
-      await updateUsage('notebooks', undefined, -1);
-      throw error;
-    }
-  }, [updateUsage, showAuthPrompt]);
+
 
   const closeAuthPrompt = useCallback(() => {
     setAuthPromptOpen(false);

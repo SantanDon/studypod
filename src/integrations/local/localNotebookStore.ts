@@ -35,9 +35,7 @@ class LocalNotebookStore {
     });
   }
 
-  async createNotebook(notebookData: { title: string; description?: string; revisionPlanner?: boolean }, userId: string): Promise<Notebook> {
-    // Simulate async operation
-    await new Promise(resolve => setTimeout(resolve, 50));
+  createNotebook(notebookData: { title: string; description?: string; revisionPlanner?: boolean }, userId: string): Notebook {
     const newNotebook = localStorageService.createNotebook({
       title: notebookData.title,
       description: notebookData.description,

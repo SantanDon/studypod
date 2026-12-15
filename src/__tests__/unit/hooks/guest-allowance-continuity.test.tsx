@@ -221,9 +221,9 @@ describe('guest allowance continuity', () => {
     localStorage.setItem('guest_mode_data', JSON.stringify({ usage: { notebooks: 2 } }));
     const first = mount();
     const second = mount();
-    const save = vi.fn().mockResolvedValue('created');
+    const save = vi.fn().mockReturnValue('created');
     await act(async () => {
-      await expect(first.result.current.guest.createGuestNotebook(async () => { throw new Error('Full'); })).rejects.toThrow('Full');
+      await expect(first.result.current.guest.createGuestNotebook(() => { throw new Error('Full'); })).rejects.toThrow('Full');
       const results = await Promise.allSettled([
         first.result.current.guest.createGuestNotebook(save),
         second.result.current.guest.createGuestNotebook(save),
@@ -234,6 +234,31 @@ describe('guest allowance continuity', () => {
     expect(first.result.current.guest.canCreateNotebook).toBe(false);
     expect(second.result.current.guest.canCreateNotebook).toBe(false);
     expect(new Set(request.mock.calls.map(call => call[0])).size).toBe(1);
+  });
+
+  it('never persists a charge before the local record exists', async () => {
+    const hook = mount();
+    await act(async () => {
+      const counts = () => JSON.parse(localStorage.getItem('guest_mode_data')!).usage;
+      await hook.result.current.guest.createGuestNotebook(() => expect(counts().notebooks).toBe(0));
+      await hook.result.current.guest.createGuestSource('a', () => expect(counts().sources).toBe(0));
+      expect(counts()).toMatchObject({ notebooks: 1, sources: 1 });
+    });
+  });
+
+  it('recovers committed records after a ledger interruption without charging other guests or seeded guides', () => {
+    localStorage.setItem('guest_id', 'owner');
+    localStorage.setItem('notebooks', JSON.stringify([{id:'a',user_id:'owner'}, {id:'b',user_id:'other'}]));
+    localStorage.setItem('sources', JSON.stringify([{notebook_id:'a'}, {notebook_id:'b'},
+      {notebook_id:'a',metadata:{revisionPlanner:true}}]));
+    localStorage.setItem('guest_mode_data', JSON.stringify({usage:{messages:7}}));
+    for (let i = 0; i < 2; i++) {
+      const hook = mount();
+      expect(hook.result.current.guest.usage).toMatchObject({ notebooks: 1, sources: 1, messages: 7 });
+      expect(hook.result.current.a.sourcesUsed).toBe(1);
+      expect(hook.result.current.b.sourcesUsed).toBe(0);
+      hook.unmount();
+    }
   });
 
   it('rejects unassigned usage for notebook features', () => {
