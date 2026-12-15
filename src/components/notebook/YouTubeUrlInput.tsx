@@ -44,6 +44,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const [url, setUrl] = useState('');
   const [manual, setManual] = useState(true);
   const [text, setText] = useState('');
+  const [reading, setReading] = useState(false);
   const reader = React.useRef<FileReader | null>(null);
   React.useEffect(() => () => reader.current?.abort(), [open]);
   const worker = React.useRef<Worker | null>(null);
@@ -63,7 +64,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   }, [open]);
   const [issue, setIssue] = useState('');
   React.useEffect(() => {
-    if (!open) { setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
+    if (!open) { setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
   }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
@@ -127,7 +128,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
     e.preventDefault();
     if (!isValidYoutubeUrl) return;
 
-    if (isLoading || progress) return;
+    if (isLoading || progress || reading || (manual && issue)) return;
     if (manual) {
       try { pastedCaptions(text, extractVideoId(url.trim())!); }
       catch (error) { setIssue((error as Error).message); return; }
@@ -233,7 +234,6 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                     event.target.value = '';
                     if (!file) return;
                     reader.current?.abort();
-                    setText('');
                     setIssue('');
                     if (!/\.(txt|srt|vtt)$/i.test(file.name) || file.size > 1_000_000) {
                       setIssue('Choose a .txt, .srt or .vtt file up to 1 MB.');
@@ -241,6 +241,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                     }
                     const next = new FileReader();
                     reader.current = next;
+                    setReading(true);
+                    next.onloadend = () => { if (reader.current === next) setReading(false); };
                     next.onerror = () => setIssue('Could not read this file. Paste the transcript instead.');
                     next.onload = () => {
                       const raw = String(next.result);
@@ -292,7 +294,10 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               ? 'Video ID mismatch. Check the link before saving.'
               : 'Unverified transcript. Check that the words match this video.'}
           </p>}
-          {manual && issue && <p id="youtube-review" role="alert" className="text-sm text-destructive">{issue}</p>}
+          {manual && issue && <div id="youtube-review" role="alert" className="text-sm text-destructive">
+            {issue}
+            {text.trim() && <button type="button" className="ml-1 underline text-foreground" onClick={() => setIssue('')}>Keep current transcript</button>}
+          </div>}
           <div className="flex shrink-0 gap-2 border-t pt-3">
             <Button
               type="button"
@@ -306,9 +311,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
               type="submit"
               aria-describedby={manual && (issue || (text.trim() && videoId)) ? "youtube-review" : undefined}
               className="flex-1"
-              disabled={!!progress || (manual && !text.trim()) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
+              disabled={reading || !!progress || (manual && (!!issue || !text.trim())) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >
-              {isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
+              {reading ? 'Reading…' : isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
             </Button>
           </div>
         </form>

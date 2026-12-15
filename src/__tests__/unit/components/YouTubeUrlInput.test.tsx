@@ -153,3 +153,19 @@ it.each(['srt', 'vtt'])('previews local %s captions without submitting until con
   fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[00:09] Sample'));
 });
+
+it('keeps the draft and requires a choice when replacement captions fail', async () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  const url = 'https://youtu.be/I8t4ZL7ZL64';
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+  fireEvent.change(screen.getByLabelText('Video transcript'), { target: { value: '[00:12] My edited words' } });
+  fireEvent.change(screen.getByLabelText(/Import a transcript file/), { target: { files: [new File(['bad'], 'bad.srt')] } });
+  expect(screen.getByRole('button', { name: /Reading/ })).toBeDisabled();
+  await screen.findByText('Keep current transcript');
+  expect(screen.getByLabelText('Video transcript')).toHaveValue('[00:12] My edited words');
+  expect(screen.getByRole('button', { name: 'Add Source' })).toBeDisabled();
+  fireEvent.click(screen.getByText('Keep current transcript'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[00:12] My edited words'));
+});
