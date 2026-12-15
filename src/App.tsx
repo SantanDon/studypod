@@ -85,7 +85,7 @@ const AppContent = () => {
 
   return (
     <>
-      <Analytics beforeSend={redactAnalyticsEvent} />
+      {import.meta.env.VITE_VERCEL_ANALYTICS === 'true' && <Analytics beforeSend={redactAnalyticsEvent} />}
       <GuestBanner />
       <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
       <Suspense key={location.pathname} fallback={<RouteFallback />}>

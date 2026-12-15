@@ -16,22 +16,7 @@
 
     <meta name="twitter:card" content="summary_large_image" />
 
-    <script>
-      (() => {
-        try {
-          const stored = localStorage.getItem('theme');
-          const resolved = stored === 'dark'
-            ? 'dark'
-            : stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches
-              ? 'dark'
-              : 'light';
-          document.documentElement.classList.remove('light', 'dark');
-          document.documentElement.classList.add(resolved);
-        } catch {
-          document.documentElement.classList.add('light');
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
 
     <!-- Google Fonts - Space Grotesk + Source Sans Pro (from fontpair.co) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

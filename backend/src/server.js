@@ -126,9 +126,8 @@ app.use(
         defaultSrc: ["'self'"],
         scriptSrc: [
           "'self'",
-          "'unsafe-inline'",
-          "'unsafe-eval'",
-          "https://apis.google.com",
+          // On-device speech needs WebAssembly, not dynamic JavaScript.
+          "'wasm-unsafe-eval'",
         ],
         connectSrc: [
           "'self'",

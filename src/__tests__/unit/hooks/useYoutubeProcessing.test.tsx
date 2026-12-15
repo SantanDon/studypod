@@ -61,6 +61,18 @@ describe('YouTube source recovery', () => {
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'owned-source', notebookId: 'owned-notebook' }));
     expect(mocks.generate).toHaveBeenCalledOnce();
   });
+  it('indexes local speech without sending it for automatic AI generation', async () => {
+    mocks.auth.session = null;
+    const { result } = renderHook(() => useYoutubeProcessing());
+    await act(async () => {
+      expect(await result.current.addYoutubeVideoAsSource(url, 'owned-notebook', 'en', '0:42 Recorded speech', undefined, undefined, undefined, true)).toBe(true);
+    });
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: expect.objectContaining({ transcriptProvider: 'whisper-local' })
+    }));
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
   it('blocks new videos when all slots are used', async () => {
     mocks.fetchSources.mockResolvedValue([]);
     const { result } = renderHook(() => useYoutubeProcessing());
