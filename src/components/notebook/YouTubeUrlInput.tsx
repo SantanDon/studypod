@@ -170,8 +170,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-expanded={expanded} className="data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-y-auto p-4 sm:p-5 border-border bg-background text-foreground">
-        <DialogHeader>
+      <DialogContent data-expanded={expanded} className="[@media(max-height:360px)]:data-[expanded=true]:p-2 data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-y-auto p-4 sm:p-5 border-border bg-background text-foreground">
+        <DialogHeader className={expanded ? "[@media(max-height:360px)]:sr-only" : undefined}>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
               <i className="fi fi-rr-play-alt h-5 w-5 text-red-500"></i>
@@ -236,7 +236,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                   <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. Add Source saves the link and transcript.</p>
                 </>}
               </div>}
-              <div className="flex items-center justify-between gap-2">
+              <div className={expanded ? "flex items-center justify-between gap-2 [@media(max-height:360px)]:pr-8" : "flex items-center justify-between gap-2"}>
                 <div>
                   <Label htmlFor="youtube-words">Video transcript</Label>
                   {timestamps > 0 && <p className="text-xs text-muted-foreground">{timestamps} {timestamps === 1 ? 'timestamp' : 'timestamps'}</p>}
