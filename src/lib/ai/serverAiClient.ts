@@ -11,13 +11,14 @@ export interface ServerChatMessage {
 const GUEST_TOKEN_PATTERN = /^guest_[A-Za-z0-9_-]{12,128}$/;
 
 // Routing hint only. The server still validates the HttpOnly cookie.
-let cookieVerified: boolean | null = null;
-export function setVerifiedAiSession(verified: boolean | null) {
+let cookieVerified: boolean | null | 'signing-out' = null;
+export function setVerifiedAiSession(verified: boolean | null | 'signing-out') {
   cookieVerified = verified;
 }
 
 export function getServerAiAuthValue(storage: Pick<Storage, 'getItem'> | null =
   typeof window === 'undefined' ? null : window.localStorage) {
+  if (cookieVerified === 'signing-out') throw new Error('Reconnect and finish signing out before using server AI.');
   if (cookieVerified || !storage) return 'COOKIE_SESSION';
 
   try {

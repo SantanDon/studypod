@@ -780,8 +780,9 @@ router.post("/refresh", refreshLimiter, async (req, res, next) => {
 
 // Sign Out
 router.post("/signout", (req, res) => {
-  res.clearCookie("accessToken");
-  res.clearCookie("refreshToken");
+  const options = { path: "/", httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" };
+  res.clearCookie("accessToken", options);
+  res.clearCookie("refreshToken", options);
   res.json({ message: "Signed out successfully" });
 });
 

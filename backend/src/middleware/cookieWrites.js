@@ -18,7 +18,7 @@ export function protectCookieWrites(isTrusted) {
     // Browser-set metadata allows same-origin self-hosts without a CORS list.
     if (req.get("Sec-Fetch-Site") === "same-origin" && origin !== "null") return next();
     // Non-browser clients may sign in without cookies or an Origin.
-    if (!origin && !session && !req.get("Sec-Fetch-Site")) return next();
+    if (!origin && !session && !req.get("Sec-Fetch-Site") && req.is("application/json")) return next();
     return res.status(403).json({ error: "Untrusted request origin" });
   };
 }

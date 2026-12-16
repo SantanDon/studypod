@@ -4,7 +4,7 @@ import { useContext } from 'react';
 import { ApiService } from '@/services/apiService';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { AuthContext } from '@/contexts/AuthContextInstance';
-import { getServerAiAuthValue } from '@/lib/ai/serverAiClient';
+import { generateServerAiResponse, getServerAiAuthValue } from '@/lib/ai/serverAiClient';
 
 vi.mock('@/services/apiService', () => ({ ApiService: {
   getUser: async () => ({ user: { id: 'returning', displayName: 'Test' } }),
@@ -39,6 +39,9 @@ it('keeps the sign-out action available after a network failure and allows retry
   vi.mocked(ApiService.signout).mockRejectedValueOnce(new Error('Offline'));
   await act(async () => { await expect(result.current?.signOut()).rejects.toThrow('Offline'); });
   expect(result.current?.user?.id).toBe('returning');
+  const fetchSpy = vi.spyOn(globalThis, 'fetch');
+  await expect(generateServerAiResponse([])).rejects.toThrow('finish signing out');
+  expect(fetchSpy).not.toHaveBeenCalled();
   await act(async () => { await result.current?.signOut(); });
   expect(result.current?.user).toBeNull();
 });

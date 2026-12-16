@@ -142,6 +142,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const signOut = useCallback(async () => {
     clearPersonalProviderConnection();
     // Keep the sign-out action available until the server has cleared its cookie.
+    setVerifiedAiSession('signing-out');
     await ApiService.signout();
     try { localStorageService.setCurrentUser(null); }
     catch { console.warn("Could not clear the stored user."); }

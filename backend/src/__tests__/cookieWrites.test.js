@@ -17,7 +17,7 @@ it.each([
 ])("%s %s origin %s %s", (method, path, cookies, origin, allowed) => {
   const next = vi.fn();
   const res = {status: vi.fn().mockReturnThis(), json: vi.fn()};
-  guard({method, path, cookies, get: key => key === "Origin" ? origin : undefined}, res, next);
+  guard({method, path, cookies, is: () => true, get: key => key === "Origin" ? origin : undefined}, res, next);
   expect(next).toHaveBeenCalledTimes(allowed ? 1 : 0);
   if (!allowed) expect(res.status).toHaveBeenCalledWith(403);
 });
@@ -37,3 +37,12 @@ it.each([["same-origin", true], ["same-site", false], ["cross-site", false]])(
     expect(next).toHaveBeenCalledTimes(allowed ? 1 : 0);
   },
 );
+
+it("rejects an originless sign-in form even without cookies", () => {
+  const next = vi.fn();
+  const res = {status: vi.fn().mockReturnThis(), json: vi.fn()};
+  guard({method:"POST", path:"/api/auth/signin", cookies:{},
+    get: () => undefined, is: () => false}, res, next);
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(next).not.toHaveBeenCalled();
+});
