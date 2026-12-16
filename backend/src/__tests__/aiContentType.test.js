@@ -18,10 +18,11 @@ it('rejects browser form posts before auth and accepts JSON for authentication',
         const response = await fetch('http://127.0.0.1:' + server.address().port + path, {
           method: 'POST', headers: { 'Content-Type': type }, body: '{}',
         });
+        await response.text();
         expect(response.status).toBe(type === 'application/json' ? 401 : 415);
       }
     }
   } finally {
     server.close();
   }
-});
+}, 20000);

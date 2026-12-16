@@ -234,10 +234,11 @@ export const ApiService = {
   },
 
   async signout(): Promise<void> {
-    await fetch(`${API_BASE_URL}/auth/signout`, {
+    const response = await fetch(`${API_BASE_URL}/auth/signout`, {
       method: "POST",
       credentials: "include",
     });
+    if (!response.ok) throw new Error("Could not confirm sign-out.");
   },
 
   // --- MFA Endpoints ---

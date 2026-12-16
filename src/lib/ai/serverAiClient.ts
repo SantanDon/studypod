@@ -11,8 +11,8 @@ export interface ServerChatMessage {
 const GUEST_TOKEN_PATTERN = /^guest_[A-Za-z0-9_-]{12,128}$/;
 
 // Routing hint only. The server still validates the HttpOnly cookie.
-let cookieVerified = false;
-export function setVerifiedAiSession(verified: boolean) {
+let cookieVerified: boolean | null = null;
+export function setVerifiedAiSession(verified: boolean | null) {
   cookieVerified = verified;
 }
 
@@ -21,7 +21,7 @@ export function getServerAiAuthValue(storage: Pick<Storage, 'getItem'> | null =
   if (cookieVerified || !storage) return 'COOKIE_SESSION';
 
   try {
-    const stored = storage.getItem('currentSession');
+    const stored = cookieVerified === false ? null : storage.getItem('currentSession');
     let session = null;
     try {
       if (stored) session = JSON.parse(stored);

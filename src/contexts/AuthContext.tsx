@@ -141,17 +141,13 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const signOut = useCallback(async () => {
     clearPersonalProviderConnection();
-    try {
-      await ApiService.signout();
-    } catch {
-      console.warn("Could not confirm sign-out with the server.");
-    } finally {
-      try { localStorageService.setCurrentUser(null); }
-      catch { console.warn("Could not clear the stored user."); }
-      try { localStorage.removeItem("currentSession"); }
-      catch { console.warn("Could not clear the stored session."); }
-      clearAuthState();
-    }
+    // Keep the sign-out action available until the server has cleared its cookie.
+    await ApiService.signout();
+    try { localStorageService.setCurrentUser(null); }
+    catch { console.warn("Could not clear the stored user."); }
+    try { localStorage.removeItem("currentSession"); }
+    catch { console.warn("Could not clear the stored session."); }
+    clearAuthState();
   }, [clearAuthState]);
 
   useEffect(() => {
@@ -232,7 +228,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
     return () => {
       mounted = false;
-      setVerifiedAiSession(false);
+      setVerifiedAiSession(null);
     };
   }, [updateAuthState]); // updateAuthState is stable via useCallback
 
@@ -240,7 +236,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   useEffect(() => {
     const handleUnauthorized = () => {
       console.log("AuthContext: Received auth:unauthorized event, forcing signout...");
-      signOut();
+      void signOut().catch(() => setError("Could not confirm sign-out. Reconnect and try again."));
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);
