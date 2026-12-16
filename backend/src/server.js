@@ -4,6 +4,7 @@ import { installAcceptanceTiming } from "./utils/acceptanceTiming.js";
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { protectCookieWrites, trustedBrowserOrigin } from "./middleware/cookieWrites.js";
 import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -183,6 +184,7 @@ const apiLimiter = rateLimit({
 });
 
 // Middleware
+const isTrusted = (origin) => trustedBrowserOrigin(origin, allowedOrigins, process.env.NODE_ENV === "production");
 const allowedOrigins =
   process.env.NODE_ENV === "production"
     ? []
@@ -198,7 +200,7 @@ const allowedOrigins =
 if (onRender) allowedOrigins.push(process.env.RENDER_EXTERNAL_URL);
 if (process.env.CORS_ORIGIN) {
   process.env.CORS_ORIGIN.split(",").forEach((origin) => {
-    const trimmed = origin.trim();
+    const trimmed = origin.trim().replace(/\/$/, "");
     if (trimmed && !allowedOrigins.includes(trimmed))
       allowedOrigins.push(trimmed);
   });
@@ -207,14 +209,7 @@ if (process.env.CORS_ORIGIN) {
 app.use(
   cors({
     origin: (origin, callback) => {
-      const isAllowed =
-        !origin ||
-        allowedOrigins.includes(origin) ||
-        allowedOrigins.includes(origin.replace(/\/$/, "")) ||
-        (process.env.NODE_ENV !== "production" &&
-          (origin.startsWith("http://localhost:") ||
-            origin.startsWith("http://127.0.0.1:")));
-
+      const isAllowed = !origin || isTrusted(origin);
       if (isAllowed) {
         callback(null, true);
       } else {
@@ -233,6 +228,7 @@ const structuredBodyLimit = process.env.STRUCTURED_BODY_LIMIT || "20mb";
 app.use(express.json({ limit: structuredBodyLimit }));
 app.use(express.urlencoded({ extended: true, limit: structuredBodyLimit }));
 app.use(cookieParser());
+app.use(protectCookieWrites(isTrusted));
 app.use(requestLogger);
 app.use(normalizeBodyKeys);
 app.use(oauthRoutes);
