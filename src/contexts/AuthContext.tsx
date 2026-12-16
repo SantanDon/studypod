@@ -26,6 +26,12 @@ function rememberVerifiedUser(session: LocalSession, user: LocalUser) {
   }
 }
 
+const pendingKey = "studypod.signout.pending";
+function hasPendingSignOut() {
+  try { return localStorage.getItem(pendingKey) === "1"; }
+  catch { return false; }
+}
+
 interface AuthProviderProps {
   children: ReactNode;
 }
@@ -37,6 +43,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [error, setError] = useState<string | null>(null);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [locked, setLocked] = useState(hasPendingSignOut);
+  const [retrying, setRetrying] = useState(false);
+  const sessionCancelled = useRef(locked);
   const authUserIdRef = useRef<string | null>(null);
 
   const updateAuthState = useCallback(
@@ -143,7 +152,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     clearPersonalProviderConnection();
     // Keep the sign-out action available until the server has cleared its cookie.
     setVerifiedAiSession('signing-out');
-    await ApiService.signout();
+    sessionCancelled.current = true;
+    try { localStorage.setItem(pendingKey, "1"); } catch { /* Memory lock still works. */ }
+    try {
+      await ApiService.signout();
+    } catch (err) {
+      setLocked(true);
+      throw err;
+    }
+    try { localStorage.removeItem(pendingKey); } catch { /* A later retry is safe. */ }
+    setLocked(false);
+    setLoading(false);
     try { localStorageService.setCurrentUser(null); }
     catch { console.warn("Could not clear the stored user."); }
     try { localStorage.removeItem("currentSession"); }
@@ -156,13 +175,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
     const initializeAuth = async () => {
       try {
-        console.log("AuthContext: Initializing auth...");
+        if (sessionCancelled.current || hasPendingSignOut()) {
+          setVerifiedAiSession("signing-out");
+          setLocked(true);
+          return;
+        }
 
         // In cookie mode, we verify by calling /api/user/profile
         // This is safer than trusting localStorage
         try {
           const profileData = await ApiService.getUser("COOKIE_SESSION");
-          if (mounted && profileData.user) {
+          if (mounted && !sessionCancelled.current && profileData.user) {
             console.log("AuthContext: Verified session via cookie for", profileData.user.email);
             
             const mappedUser: LocalUser = {
@@ -233,6 +256,24 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     };
   }, [updateAuthState]); // updateAuthState is stable via useCallback
 
+  useEffect(() => {
+    function syncLogout(event: StorageEvent) {
+      if (event.key !== pendingKey) return;
+      sessionCancelled.current = true;
+      clearPersonalProviderConnection();
+      if (hasPendingSignOut()) {
+        setVerifiedAiSession("signing-out");
+        setLocked(true);
+      } else {
+        clearAuthState();
+        setLoading(false);
+        setLocked(false);
+      }
+    }
+    window.addEventListener("storage", syncLogout);
+    return () => window.removeEventListener("storage", syncLogout);
+  }, [clearAuthState]);
+
   // Listen for global unauthorized API responses to force signout
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -284,5 +325,20 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     },
   };
 
+  if (locked) return (
+    <main className="grid min-h-screen place-items-center bg-background p-6 text-foreground">
+      <section className="max-w-sm space-y-4">
+        <h1 className="text-xl font-semibold">Finish signing out</h1>
+        <p role="status">{error || "Your notebooks are hidden until StudyPod confirms sign-out. Check your connection and try again."}</p>
+        <button className="rounded-lg bg-primary px-4 py-3 text-primary-foreground" disabled={retrying}
+          onClick={async () => {
+            setRetrying(true);
+            try { await signOut(); }
+            catch { setError("Still unable to sign out. Reconnect and try again."); }
+            finally { setRetrying(false); }
+          }}>{retrying ? "Signing out…" : "Retry sign-out"}</button>
+      </section>
+    </main>
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

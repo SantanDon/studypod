@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, renderHook, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
 import { ApiService } from '@/services/apiService';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -38,10 +38,27 @@ it('keeps the sign-out action available after a network failure and allows retry
   await waitFor(() => expect(result.current?.user?.id).toBe('returning'));
   vi.mocked(ApiService.signout).mockRejectedValueOnce(new Error('Offline'));
   await act(async () => { await expect(result.current?.signOut()).rejects.toThrow('Offline'); });
-  expect(result.current?.user?.id).toBe('returning');
+  expect(screen.getByRole("button", {name:"Retry sign-out"})).toBeTruthy();
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
   await expect(generateServerAiResponse([])).rejects.toThrow('finish signing out');
   expect(fetchSpy).not.toHaveBeenCalled();
-  await act(async () => { await result.current?.signOut(); });
+  cleanup();
+  const restored = renderHook(() => useContext(AuthContext), {wrapper: AuthProvider});
+  expect(restored.result.current).toBeNull();
+  expect(() => getServerAiAuthValue()).toThrow("finish signing out");
+  fireEvent.click(screen.getByRole("button", {name:"Retry sign-out"}));
+  await waitFor(() => expect(restored.result.current?.user).toBeNull());
+  expect(localStorage.getItem("studypod.signout.pending")).toBeNull();
+});
+
+it("hides a second tab during logout and clears it after confirmation", async () => {
+  const {result} = renderHook(() => useContext(AuthContext), {wrapper:AuthProvider});
+  await waitFor(() => expect(result.current?.user?.id).toBe("returning"));
+  const key = "studypod.signout.pending";
+  localStorage.setItem(key, "1");
+  act(() => { window.dispatchEvent(new StorageEvent("storage", {key, newValue:"1"})); });
+  expect(screen.getByRole("button", {name:"Retry sign-out"})).toBeTruthy();
+  localStorage.removeItem(key);
+  act(() => { window.dispatchEvent(new StorageEvent("storage", {key, newValue:null})); });
   expect(result.current?.user).toBeNull();
 });
