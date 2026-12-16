@@ -16,13 +16,13 @@ export function setVerifiedAiSession(verified: boolean | null | 'signing-out') {
   cookieVerified = verified;
 }
 
-export function getServerAiAuthValue(storage: Pick<Storage, 'getItem'> | null =
-  typeof window === 'undefined' ? null : window.localStorage) {
+export function getServerAiAuthValue(storage?: Pick<Storage, 'getItem'> | null) {
   if (cookieVerified === 'signing-out') throw new Error('Reconnect and finish signing out before using server AI.');
-  if (cookieVerified || !storage) return 'COOKIE_SESSION';
+  if (cookieVerified) return 'COOKIE_SESSION';
 
   try {
-    const stored = cookieVerified === false ? null : storage.getItem('currentSession');
+    if (storage === undefined && typeof window !== 'undefined') storage = window.localStorage;
+    const stored = cookieVerified === false ? null : storage?.getItem('currentSession');
     let session = null;
     try {
       if (stored) session = JSON.parse(stored);
@@ -40,10 +40,11 @@ export function getServerAiAuthValue(storage: Pick<Storage, 'getItem'> | null =
 
     // Guest Mode stores its bearer identity separately because notebooks and
     // sources stay local until the visitor creates an account.
-    return guestRequestId(storage.getItem('guest_id')) ?? 'COOKIE_SESSION';
-  } catch {
-    return 'COOKIE_SESSION';
-  }
+    const guest = guestRequestId(storage?.getItem('guest_id') ?? null);
+    if (guest) return guest;
+  } catch { /* Browser storage can be blocked. */ }
+  if (cookieVerified === false) throw new Error('Guest identity unavailable. Use a local model or restore browser storage.');
+  return 'COOKIE_SESSION';
 }
 
 export async function generateServerAiResponse(

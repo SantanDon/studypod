@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { generateServerAiResponse, getServerAiAuthValue } from '@/lib/ai/serverAiClient';
+import { generateServerAiResponse, getServerAiAuthValue, setVerifiedAiSession } from '@/lib/ai/serverAiClient';
 import { clearPersonalProviderConnection, connectPersonalProvider } from '@/lib/ai/personalProviderContext';
 
 afterEach(() => {
   clearPersonalProviderConnection();
+  setVerifiedAiSession(null);
   vi.unstubAllGlobals();
 });
 
@@ -117,4 +118,16 @@ describe('personal provider routing', () => {
     await generateServerAiResponse([{ role: 'user', content: 'Return JSON.' }], 0.7, { maxOutputTokens: 4096, jsonMode: true });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ maxOutputTokens: 4096, jsonMode: true });
   });
+});
+
+it('never falls back to a cookie for a known guest without usable storage', async () => {
+  setVerifiedAiSession(false);
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  expect(() => getServerAiAuthValue(null)).toThrow('Guest identity unavailable');
+  vi.stubGlobal('localStorage', storageWith({ guest_id: 'broken' }));
+  await expect(generateServerAiResponse([])).rejects.toThrow('Guest identity unavailable');
+  vi.stubGlobal('localStorage', { getItem() { throw new Error('Denied'); } });
+  await expect(generateServerAiResponse([])).rejects.toThrow('Guest identity unavailable');
+  expect(fetchMock).not.toHaveBeenCalled();
 });
