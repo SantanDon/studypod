@@ -17,6 +17,7 @@ import { validateCitations, validateAIResponse } from "@/lib/extraction/contentV
 import { findGuestPassage } from "@/lib/chat/guestPassage";
 import { mapPersistedMessage } from "@/lib/chat/persistedMessage";
 import { buildLocalConversation, isObviouslyIncompleteLocalAnswer, isPracticeContext, localLearningSystemPrompt } from "@/lib/chat/localLearningGuidance";
+import { getPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
 import { isOllamaEnabled } from "@/config/ollamaConfig";
 import { getLocalModelSettings, isCompatibleLocalModelSelected } from "@/config/localModelConfig";
 import { chatCompletion } from "@/lib/ai/ollamaService";
@@ -519,7 +520,8 @@ ${evidence}` },
       // Guest account - local processing
       const notebookSources = localStorageService.getSources(messageData.notebookId);
       const selected = messageData.sourceIds ? notebookSources.filter(source => messageData.sourceIds!.includes(source.id)) : notebookSources;
-      if (/^find (?:a )?passage:/i.test(messageData.content) || selected.some(source => source.metadata?.revisionPlanner === true)) {
+      const searchOnly = !isOllamaEnabled() && !isCompatibleLocalModelSelected() && !getPersonalProviderConnection();
+      if (searchOnly || /^find (?:a )?passage:/i.test(messageData.content) || selected.some(source => source.metadata?.revisionPlanner === true)) {
         const citation = findGuestPassage(messageData.content.replace(/^find (?:a )?passage:/i, ''), selected);
         const conversationPair = localStorageService.createChatMessage({
           notebook_id: messageData.notebookId, message: messageData.content,

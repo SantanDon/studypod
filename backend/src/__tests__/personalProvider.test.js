@@ -5,6 +5,7 @@ import {
 } from '../services/personalProviderService.js';
 import { dispatchToTitan } from '../services/titanProvider.js';
 
+vi.mock('../db/database.js', () => ({ dbHelpers: {} }));
 vi.mock('../utils/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const groq = { provider: 'groq', key: 'groq-fixture-secret', model: 'llama-3.3-70b-versatile' };
@@ -15,6 +16,37 @@ const response = (data, status = 200) => ({ ok: status < 400, status, json: asyn
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
 describe('personal cloud provider request isolation', () => {
+  it('keeps concurrent guest requests isolated from auth through dispatch', async () => {
+    const { authenticateToken } = await import('../middleware/auth.js');
+    const fetchMock = vi.fn().mockResolvedValue(response({ choices: [{ message: { content: 'OK' } }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const send = (headers) => {
+      const req = { headers: { authorization: 'Bearer guest_abc123def456' }, get: name => headers[name] };
+      return authenticateToken(req, {}, () => withPersonalProvider(req, {}, async () => {
+        await Promise.resolve();
+        return dispatchToTitan(request);
+      }));
+    };
+    await Promise.all([
+      expect(send({ 'X-StudyPod-Provider': 'groq', 'X-StudyPod-Api-Key': groq.key })).resolves.toBeDefined(),
+      expect(send({})).rejects.toMatchObject({ status: 403 }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getPersonalProvider()).toBeUndefined();
+  });
+
+  it('never spends shared provider capacity for guests even after disconnect', async () => {
+    const { runAsGuest } = await import('../services/guestPolicy.js');
+    const fetchMock = vi.fn().mockResolvedValue(response({ choices: [{ message: { content: 'OK' } }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    await runAsGuest(async () => {
+      await expect(dispatchToTitan(request)).rejects.toMatchObject({ status: 403 });
+      expect(fetchMock).not.toHaveBeenCalled();
+      await runWithPersonalProvider(groq, () => dispatchToTitan(request));
+      await expect(dispatchToTitan(request)).rejects.toMatchObject({ status: 403 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
   it('forwards explicit structured output controls without changing defaults', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({ choices: [{ message: { content: '{}' } }] }));
     vi.stubGlobal('fetch', fetchMock);

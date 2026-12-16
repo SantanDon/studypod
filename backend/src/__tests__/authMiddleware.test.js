@@ -217,6 +217,7 @@ describe("authenticateToken", () => {
     await authenticateToken(req, res, next);
 
     expect(res.statusCode).toBe(401);
+    expect(res.body.code).toBe("SESSION_REQUIRED");
     expect(res.body.error).toMatch(/token expired/i);
     expect(next).not.toHaveBeenCalled();
   });
@@ -236,6 +237,17 @@ describe("authenticateToken", () => {
     expect(res.statusCode).toBe(403);
     expect(res.body.error).toMatch(/invalid token/i);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it("isolates guest generation policy across asynchronous work", async () => {
+    const { isGuestRequest } = await import("../services/guestPolicy.js");
+    const { req, res } = makeReqRes({ headers: { authorization: "Bearer guest_abc123def456" } });
+    const result = authenticateToken(req, res, async () => {
+      await Promise.resolve();
+      return isGuestRequest();
+    });
+    expect(isGuestRequest()).toBe(false);
+    await expect(result).resolves.toBe(true);
   });
 
   it("handles guest_ tokens without any DB/JWT calls", async () => {

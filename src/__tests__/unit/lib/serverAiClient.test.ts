@@ -41,6 +41,27 @@ describe('server AI authentication', () => {
     ).toBe(legacyGuestId);
   });
 
+  it.each(['SESSION_MANAGED_BY_COOKIE', 'managed_by_cookie', 'COOKIE_SESSION'])(
+    'prioritizes %s until sign-out without losing the guest identity', marker => {
+      const values = { guest_id: guestCredential('d'), currentSession: JSON.stringify({ [sessionKey]: marker }) };
+      const storage = storageWith(values);
+      expect(getServerAiAuthValue(storage)).toBe('COOKIE_SESSION');
+      values.currentSession = '';
+      expect(getServerAiAuthValue(storage)).toBe(values.guest_id);
+      values.currentSession = '{';
+      expect(getServerAiAuthValue(storage)).toBe(values.guest_id);
+    },
+  );
+
+  it('offers recovery on session expiry without replaying account messages as a guest', async () => {
+    const currentSession = JSON.stringify({ [sessionKey]: 'SESSION_MANAGED_BY_COOKIE' });
+    vi.stubGlobal('localStorage', storageWith({ currentSession, guest_id: guestCredential('z') }));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Please reconnect', code: 'SESSION_REQUIRED' }), { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(generateServerAiResponse([{ role: 'user', content: 'Hello' }])).rejects.toThrow(/Reload StudyPod/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not forward malformed guest identifiers', () => {
     expect(
       getServerAiAuthValue(
@@ -65,7 +86,15 @@ describe('server AI authentication', () => {
 });
 
 describe('personal provider routing', () => {
-  it('passes the selected provider only on explicit Studio generation requests', async () => {
+  it('keeps guest messages on this device without an explicit provider', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('localStorage', storageWith({ currentSession: null, guest_id: guestCredential('a') }));
+    await expect(generateServerAiResponse([{ role: 'user', content: 'private' }])).rejects.toThrow('local model');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('passes the selected personal provider for guest chat', async () => {
+    vi.stubGlobal('localStorage', storageWith({ guest_id: guestCredential('p') }));
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ answer: 'Generated' }) });
     vi.stubGlobal('fetch', fetchMock);
     connectPersonalProvider('groq', 'groq-secret', 'llama-test');

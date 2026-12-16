@@ -22,6 +22,13 @@ const aiGenerationLimiter = rateLimit({
   message: { error: 'AI request limit reached. Please wait before generating more content.' },
 });
 
+// Require a preflight for cross-origin browser POSTs, including cookie sessions.
+router.use((req, res, next) => {
+  if (req.method === 'POST' && !req.is('application/json')) {
+    return res.status(415).json({ error: 'AI requests require application/json' });
+  }
+  next();
+});
 router.use(authenticateToken);
 router.use(aiGenerationLimiter);
 

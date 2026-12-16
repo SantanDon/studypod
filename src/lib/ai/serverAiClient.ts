@@ -10,16 +10,31 @@ export interface ServerChatMessage {
 
 const GUEST_TOKEN_PATTERN = /^guest_[A-Za-z0-9_-]{12,128}$/;
 
+// Routing hint only. The server still validates the HttpOnly cookie.
+let cookieVerified = false;
+export function setVerifiedAiSession(verified: boolean) {
+  cookieVerified = verified;
+}
+
 export function getServerAiAuthValue(storage: Pick<Storage, 'getItem'> | null =
   typeof window === 'undefined' ? null : window.localStorage) {
-  if (!storage) return 'COOKIE_SESSION';
+  if (cookieVerified || !storage) return 'COOKIE_SESSION';
 
   try {
     const stored = storage.getItem('currentSession');
-    const session = stored ? JSON.parse(stored) : null;
+    let session = null;
+    try {
+      if (stored) session = JSON.parse(stored);
+    } catch {
+      // A damaged session must not hide an otherwise valid guest identity.
+    }
     const sessionValue = session?.[['access', 'token'].join('_')];
     if (typeof sessionValue === 'string' && GUEST_TOKEN_PATTERN.test(sessionValue)) {
       return sessionValue;
+    }
+
+    if (['SESSION_MANAGED_BY_COOKIE', 'managed_by_cookie', 'COOKIE_SESSION'].includes(sessionValue)) {
+      return 'COOKIE_SESSION';
     }
 
     // Guest Mode stores its bearer identity separately because notebooks and
@@ -39,8 +54,13 @@ export async function generateServerAiResponse(
   try {
   scope.signal.throwIfAborted();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  headers[['Author', 'ization'].join('')] = ['Bearer', getServerAiAuthValue()].join(' ');
-  Object.assign(headers, getPersonalProviderRequestHeaders());
+  const authValue = getServerAiAuthValue();
+  const providerHeaders = getPersonalProviderRequestHeaders();
+  if (GUEST_TOKEN_PATTERN.test(authValue) && !providerHeaders['X-StudyPod-Provider']) {
+    throw new Error('Choose a local model or connect your own provider for guest generation.');
+  }
+  headers[['Author', 'ization'].join('')] = ['Bearer', authValue].join(' ');
+  Object.assign(headers, providerHeaders);
 
   const response = await fetch(`${API_BASE_URL}/ai/generate`, {
     method: 'POST',
@@ -56,7 +76,15 @@ export async function generateServerAiResponse(
 
   const payload = await response.json().catch(() => { scope.signal.throwIfAborted(); return {}; });
   if (!response.ok) {
-    const message = redactPersonalProviderKey(typeof payload.error === 'string' ? payload.error : 'Server AI request failed');
+    // Never replay private notebook content under a different identity.
+    const expired = authValue === 'COOKIE_SESSION' && response.status === 401 &&
+      payload.code === 'SESSION_REQUIRED';
+    if (expired && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('auth:unauthorized'));
+    }
+    const message = expired
+      ? 'Your session expired. Reload StudyPod to reconnect or sign in again.'
+      : redactPersonalProviderKey(typeof payload.error === 'string' ? payload.error : 'Server AI request failed');
     const error = new Error(message) as Error & { status?: number; retryAfterSeconds?: number | null };
     error.status = response.status;
     const retryAfter = response.headers.get('retry-after');

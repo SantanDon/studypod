@@ -14,6 +14,18 @@ import { ApiService } from "@/services/apiService";
 import { clearPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
 
 
+import { setVerifiedAiSession } from "@/lib/ai/serverAiClient";
+
+function rememberVerifiedUser(session: LocalSession, user: LocalUser) {
+  setVerifiedAiSession(true);
+  try {
+    localStorage.setItem("currentSession", JSON.stringify(session));
+    localStorageService.setCurrentUser(user);
+  } catch {
+    console.warn("Could not persist the verified session marker.");
+  }
+}
+
 interface AuthProviderProps {
   children: ReactNode;
 }
@@ -44,6 +56,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const clearAuthState = useCallback(() => {
     clearPersonalProviderConnection();
+    setVerifiedAiSession(false);
     authUserIdRef.current = null;
     console.log("AuthContext: Clearing auth state");
     setUser(null);
@@ -93,8 +106,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         user: mappedUser
       };
 
-      localStorage.setItem("currentSession", JSON.stringify(mappedSession));
-      localStorageService.setCurrentUser(mappedUser);
+      rememberVerifiedUser(mappedSession, mappedUser);
       setUnlockedOnly(userData.id);
       updateAuthState(mappedUser, mappedSession);
       setMfaRequired(false);
@@ -130,24 +142,14 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const signOut = useCallback(async () => {
     clearPersonalProviderConnection();
     try {
-      console.log("AuthContext: Starting logout process...");
-
-      // Call backend to clear cookies
-      await ApiService.signout().catch(err => console.warn("Signout request failed, continuing local clear", err));
-
-      // Clear local storage
-      localStorageService.setCurrentUser(null);
-      localStorage.removeItem("currentSession");
-
-      // Clear local state immediately
-      clearAuthState();
-
-      console.log("AuthContext: Logout successful");
-    } catch (err) {
-      console.error("AuthContext: Unexpected logout error:", err);
-      // ... same cleanup
-      localStorageService.setCurrentUser(null);
-      localStorage.removeItem("currentSession");
+      await ApiService.signout();
+    } catch {
+      console.warn("Could not confirm sign-out with the server.");
+    } finally {
+      try { localStorageService.setCurrentUser(null); }
+      catch { console.warn("Could not clear the stored user."); }
+      try { localStorage.removeItem("currentSession"); }
+      catch { console.warn("Could not clear the stored session."); }
       clearAuthState();
     }
   }, [clearAuthState]);
@@ -181,6 +183,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
               user: mappedUser
             };
 
+            rememberVerifiedUser(mappedSession, mappedUser);
             updateAuthState(mappedUser, mappedSession);
             setLoading(false);
             return;
@@ -229,6 +232,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
     return () => {
       mounted = false;
+      setVerifiedAiSession(false);
     };
   }, [updateAuthState]); // updateAuthState is stable via useCallback
 

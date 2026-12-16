@@ -1,4 +1,5 @@
 import { measureAcceptancePhase } from "../utils/acceptanceTiming.js";
+import { runAsGuest } from "../services/guestPolicy.js";
 import jwt from "jsonwebtoken";
 import { createHash } from "crypto";
 import { dbHelpers } from "../db/database.js";
@@ -84,7 +85,7 @@ export async function authenticateToken(req, res, next) {
   // Authentication mandatory for all requests
 
   if (!token) {
-    return res.status(401).json({ error: "Access token required" });
+    return res.status(401).json({ error: "Access token required", code: "SESSION_REQUIRED" });
   }
 
   // Guest identifiers are bearer credentials. Keep legacy-compatible formatting
@@ -100,7 +101,7 @@ export async function authenticateToken(req, res, next) {
       accountType: "guest",
       authMethod: "guest",
     };
-    return next();
+    return runAsGuest(next);
   }
 
   // API key path — starts with spm_
@@ -205,7 +206,7 @@ export async function authenticateToken(req, res, next) {
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       logger.debug("Authentication token expired");
-      return res.status(401).json({ error: "Token expired" });
+      return res.status(401).json({ error: "Token expired", code: "SESSION_REQUIRED" });
     }
     logger.warn(`Invalid token: ${error.name} - ${error.message}`);
     return res.status(403).json({ error: "Invalid token" });

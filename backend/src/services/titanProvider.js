@@ -6,7 +6,8 @@
  */
 
 import "dotenv/config";
-import { getPersonalProvider, generateWithPersonalProvider } from './personalProviderService.js';
+import { isGuestRequest } from './guestPolicy.js';
+import { getPersonalProvider, generateWithPersonalProvider, personalProviderError } from './personalProviderService.js';
 import { logger } from "../utils/logger.js";
 
 function boundedInteger(value, fallback, minimum, maximum) {
@@ -589,6 +590,9 @@ export async function dispatchToTitan({
 }) {
   const personalProvider = getPersonalProvider();
   if (personalProvider) return generateWithPersonalProvider(personalProvider, { messages, temperature, timeoutMs, signal, maxOutputTokens, jsonMode });
+  if (isGuestRequest()) {
+    throw personalProviderError('REQUIRED', 'Choose a local model or connect your own provider for guest generation.', 403);
+  }
   signal?.throwIfAborted();
   const budget = Number.isFinite(timeoutMs) ? Math.max(0, Math.min(TOTAL_TIMEOUT_MS, timeoutMs)) : TOTAL_TIMEOUT_MS;
   const controller = new AbortController();
