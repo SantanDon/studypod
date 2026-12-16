@@ -150,15 +150,19 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const signOut = useCallback(async () => {
     clearPersonalProviderConnection();
-    // Keep the sign-out action available until the server has cleared its cookie.
+    setLocked(true);
+    setRetrying(true);
+    setError(null);
     setVerifiedAiSession('signing-out');
     sessionCancelled.current = true;
     try { localStorage.setItem(pendingKey, "1"); } catch { /* Memory lock still works. */ }
     try {
       await ApiService.signout();
     } catch (err) {
-      setLocked(true);
+      setError('Unable to sign out. Reconnect and try again.');
       throw err;
+    } finally {
+      setRetrying(false);
     }
     try { localStorage.removeItem(pendingKey); } catch { /* A later retry is safe. */ }
     setLocked(false);
@@ -329,14 +333,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     <main className="grid min-h-screen place-items-center bg-background p-6 text-foreground">
       <section className="max-w-sm space-y-4">
         <h1 className="text-xl font-semibold">Finish signing out</h1>
-        <p role="status">{error || "Your notebooks are hidden until StudyPod confirms sign-out. Check your connection and try again."}</p>
+        <p role="status">{retrying ? "Waiting for sign-out confirmation…" : error || "Your notebooks are hidden until StudyPod confirms sign-out. Check your connection and try again."}</p>
         <button className="rounded-lg bg-primary px-4 py-3 text-primary-foreground" disabled={retrying}
-          onClick={async () => {
-            setRetrying(true);
-            try { await signOut(); }
-            catch { setError("Still unable to sign out. Reconnect and try again."); }
-            finally { setRetrying(false); }
-          }}>{retrying ? "Signing out…" : "Retry sign-out"}</button>
+          onClick={() => void signOut().catch(() => {})}>{retrying ? "Signing out…" : "Retry sign-out"}</button>
       </section>
     </main>
   );

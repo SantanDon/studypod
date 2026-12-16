@@ -62,3 +62,15 @@ it("hides a second tab during logout and clears it after confirmation", async ()
   act(() => { window.dispatchEvent(new StorageEvent("storage", {key, newValue:null})); });
   expect(result.current?.user).toBeNull();
 });
+it("hides content immediately while the server is still signing out", async () => {
+  const {result} = renderHook(() => useContext(AuthContext), {wrapper: AuthProvider});
+  await waitFor(() => expect(result.current?.user?.id).toBe("returning"));
+  let finish!: () => void;
+  vi.mocked(ApiService.signout).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  let pending: Promise<unknown> | undefined;
+  act(() => { pending = result.current?.signOut(); });
+  expect(screen.getByRole("button", {name:"Signing out…"}).hasAttribute("disabled")).toBe(true);
+  expect(() => getServerAiAuthValue()).toThrow("finish signing out");
+  await act(async () => { finish(); await pending; });
+  expect(result.current?.user).toBeNull();
+});
