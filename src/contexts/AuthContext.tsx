@@ -28,8 +28,18 @@ function rememberVerifiedUser(session: LocalSession, user: LocalUser) {
 
 const pendingKey = "studypod.signout.pending";
 function hasPendingSignOut() {
-  try { return localStorage.getItem(pendingKey) === "1"; }
+  try { if (localStorage.getItem(pendingKey) === "1") return true; }
+  catch { /* A full or blocked store can still allow first-party cookies. */ }
+  try { return document.cookie.split(";").some(pair => pair.trim() === pendingKey + "=1"); }
   catch { return false; }
+}
+
+// Lock-only marker. It carries no identity and can never establish a session.
+function markPendingCookie(active: boolean) {
+  try {
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = pendingKey + "=1; Path=/; SameSite=Strict; Max-Age=" + (active ? 31536000 : 0) + secure;
+  } catch { /* The current tab remains locked if both storage methods fail. */ }
 }
 
 interface AuthProviderProps {
@@ -155,7 +165,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     setError(null);
     setVerifiedAiSession('signing-out');
     sessionCancelled.current = true;
-    try { localStorage.setItem(pendingKey, "1"); } catch { /* Memory lock still works. */ }
+    try { localStorage.setItem(pendingKey, "1"); } catch { markPendingCookie(true); }
     try {
       await ApiService.signout();
     } catch (err) {
@@ -164,7 +174,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     } finally {
       setRetrying(false);
     }
-    try { localStorage.removeItem(pendingKey); } catch { /* A later retry is safe. */ }
+    markPendingCookie(false);
+    try { localStorage.removeItem(pendingKey); }
+    catch {
+      try { localStorage.setItem(pendingKey, "0"); } catch { /* A later retry is safe. */ }
+    }
     setLocked(false);
     setLoading(false);
     try { localStorageService.setCurrentUser(null); }

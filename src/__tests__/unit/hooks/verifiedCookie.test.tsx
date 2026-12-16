@@ -13,24 +13,34 @@ vi.mock('@/services/apiService', () => ({ ApiService: {
 vi.mock('@/services/localStorageService', () => ({ localStorageService: { setCurrentUser: vi.fn() } }));
 vi.mock('@/stores/encryptionStore', () => ({ useEncryptionStore: {} }));
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+function blockStorage(...methods: string[]) {
+  const store = localStorage;
+  vi.stubGlobal("localStorage", new Proxy(store, {
+    get(target, key) {
+      if (methods.includes(String(key))) return () => { throw new DOMException("Blocked", "SecurityError"); };
+      return Reflect.get(target, key);
+    },
+  }));
+}
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 it.each([null, '{', 'full', 'denied'])('restores a verified cookie with damaged or missing storage (%s)', async stored => {
   const guest = 'guest_abcdef123456';
   localStorage.setItem('guest_id', guest);
   if (stored === 'full') {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+    blockStorage("setItem");
   } else if (stored) localStorage.setItem('currentSession', stored);
   const { result } = renderHook(() => useContext(AuthContext), { wrapper: AuthProvider });
   await waitFor(() => expect(result.current?.user?.id).toBe('returning'));
   expect(getServerAiAuthValue()).toBe('COOKIE_SESSION');
   if (stored === 'denied') {
     expect(localStorage.getItem('currentSession')).toBeTruthy();
-    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new DOMException('Blocked', 'SecurityError'); });
+    blockStorage("removeItem");
   }
   await act(async () => { await result.current?.signOut(); });
   expect(result.current?.user).toBeNull();
   expect(getServerAiAuthValue()).toBe(guest);
+  expect(localStorage.getItem('studypod.signout.pending')).not.toBe('1');
 });
 
 it('keeps the sign-out action available after a network failure and allows retry', async () => {
@@ -73,4 +83,19 @@ it("hides content immediately while the server is still signing out", async () =
   expect(() => getServerAiAuthValue()).toThrow("finish signing out");
   await act(async () => { finish(); await pending; });
   expect(result.current?.user).toBeNull();
+});
+
+it("keeps notebooks hidden after offline reload when local storage is blocked but cookies work", async () => {
+  const {result} = renderHook(() => useContext(AuthContext), {wrapper: AuthProvider});
+  await waitFor(() => expect(result.current?.user?.id).toBe("returning"));
+  blockStorage("setItem", "getItem");
+  vi.mocked(ApiService.signout).mockRejectedValueOnce(new Error("Offline"));
+  await act(async () => { await expect(result.current?.signOut()).rejects.toThrow("Offline"); });
+  cleanup();
+  const restored = renderHook(() => useContext(AuthContext), {wrapper: AuthProvider});
+  expect(restored.result.current).toBeNull();
+  expect(document.cookie).toContain("studypod.signout.pending=1");
+  fireEvent.click(screen.getByRole("button", {name:"Retry sign-out"}));
+  await waitFor(() => expect(restored.result.current?.user).toBeNull());
+  expect(document.cookie).not.toContain("studypod.signout.pending");
 });
