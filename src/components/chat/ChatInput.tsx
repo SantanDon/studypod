@@ -109,9 +109,9 @@ const ChatInput: React.FC<ChatInputProps> = ({
   const shouldShowExamples = !disabled && !isLoading && !message.trim() && exampleQuestions.length > 0;
 
   return (
-    <div className="p-3 sm:px-5 sm:py-4 border-t border-border shrink-0 bg-background">
+    <div className="notebook-composer p-3 sm:px-5 sm:py-4 border-t border-border shrink-0 bg-background">
       <div className="max-w-4xl mx-auto">
-        <div className="flex gap-2 sm:gap-4">
+        <div className="notebook-input-row flex gap-2 sm:gap-4">
           <div className="min-w-0 flex-1 relative">
             <Input
               ref={inputRef}
@@ -136,7 +136,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
             )}
           </div>
           <Button
-            className="h-12 min-w-12 rounded-xl shrink-0"
+            className="notebook-send h-12 min-w-12 rounded-xl shrink-0"
             onClick={onSend}
             aria-label="Send message"
             disabled={!message.trim() || disabled || isLoading}

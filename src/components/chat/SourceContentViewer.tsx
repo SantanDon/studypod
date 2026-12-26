@@ -74,10 +74,14 @@ const SourceContentViewer = ({
     const viewport = scrollAreaViewportRef.current?.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
     if (!line || !viewport) return;
 
-    // Wrapping and font loads can move a passage after the first paint.
+    // At large mobile text sizes the heading, guide and passage scroll together.
+    const viewer = viewport.closest<HTMLElement>('.notebook-source-viewer');
+    const eventTarget = viewer ?? viewport;
     const align = () => {
-      const offset = line.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-      viewport.scrollTop += offset - Math.max(0, (viewport.clientHeight - line.offsetHeight) / 2);
+      const scroller = viewer && getComputedStyle(viewer).overflowY === 'auto' ? viewer : viewport;
+      if (scroller === viewer && accordionValue) return;
+      const offset = line.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      scroller.scrollTop += offset - Math.max(0, (scroller.clientHeight - line.offsetHeight) / 2);
     };
     const frame = requestAnimationFrame(align);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(align);
@@ -90,9 +94,9 @@ const SourceContentViewer = ({
     const stop = () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
-      events.forEach(event => viewport.removeEventListener(event, stop));
+      events.forEach(event => eventTarget.removeEventListener(event, stop));
     };
-    events.forEach(event => viewport.addEventListener(event, stop, { passive: true }));
+    events.forEach(event => eventTarget.addEventListener(event, stop, { passive: true }));
     return stop;
   }, [citation?.citation_id, citation?.chunk_lines_from, citation?.chunk_lines_to, citation?.source_id, hasValidCitationLines, sourceContent, accordionValue]);
 
@@ -386,7 +390,7 @@ const SourceContentViewer = ({
       )}
 
       {/* Content */}
-      <ScrollArea className="flex-1 h-full" ref={scrollAreaViewportRef}>
+      <ScrollArea className="notebook-source-passage flex-1 h-full" ref={scrollAreaViewportRef}>
         <div className="p-4 pb-24" role="region" aria-label="Source passage" tabIndex={0}>
           <div className={isVideoPassage ? "space-y-1" : "prose prose-gray max-w-none space-y-1"}>
             {renderHighlightedContent()}

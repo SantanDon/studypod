@@ -2,9 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EncryptionSettings } from "@/components/encryption/EncryptionSettings";
 
-vi.mock("@/components/encryption/SyncStatus", () => ({ SyncStatus: () => null }));
-vi.mock("@/components/encryption/SelectiveSync", () => ({ SelectiveSync: () => null }));
-vi.mock("@/components/encryption/DataExport", () => ({ DataExport: () => null }));
+const auth = vi.hoisted(() => ({ isGuest: true, authMethod: "guest" }));
+vi.mock("@/hooks/useAuthState", () => ({ useAuthState: () => auth }));
 vi.mock("@/components/encryption/SecurityLogs", () => ({ SecurityLogs: () => null }));
 vi.mock("@/components/encryption/MfaSettings", () => ({ MfaSettings: () => null }));
 vi.mock("@/components/settings/DeveloperSettings", () => ({ DeveloperSettings: () => null }));
@@ -13,13 +12,18 @@ vi.mock("@/components/settings/LocalInferenceSettings", () => ({ LocalInferenceS
 vi.mock("@/components/settings/CloudInferenceSettings", () => ({ CloudInferenceSettings: () => null }));
 vi.mock("@/components/settings/PersonalProviderConnection", () => ({ PersonalProviderConnection: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Object.assign(auth, { isGuest: true, authMethod: "guest" });
+});
 
 describe("settings tabs on small screens", () => {
   it("keeps every tab visibly labeled and named while using a compact mobile grid", () => {
     render(<EncryptionSettings />);
 
-    const tabs = ["Sync", "Security", "Selective", "Backup", "Logs", "Models", "Developer"];
+    const tabs = ["Backup", "Security", "Models", "Developer"];
+    expect(screen.getAllByRole("tab")).toHaveLength(tabs.length);
+    expect(screen.getByRole("link", { name: "Back to notebooks" }).getAttribute("href")).toBe("/");
     const list = screen.getByRole("tablist");
     expect(list.className).toContain("grid-cols-2");
     expect(list.className).toContain("h-auto");
@@ -29,5 +33,32 @@ describe("settings tabs on small screens", () => {
       expect(tab.querySelector("span")?.textContent).toBe(label);
       expect(tab.querySelector("span")?.className).not.toContain("hidden");
     }
+  });
+
+  it("limits guest restore to the notebook backup picker", () => {
+    const { container } = render(<EncryptionSettings />);
+    expect(screen.getByRole("button", { name: "Download guest notebooks" })).toBeTruthy();
+    const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const click = vi.spyOn(picker, "click").mockImplementation(() => {});
+    screen.getByRole("button", { name: "Restore guest notebooks" }).click();
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.getByText(/empty browser library/)).toBeTruthy();
+  });
+
+  it("offers an account export without any local import and separates audio", () => {
+    Object.assign(auth, { isGuest: false, authMethod: "legacy" });
+    const { container } = render(<EncryptionSettings />);
+    expect(screen.getByRole("button", { name: "Download account notebooks" })).toBeTruthy();
+    expect(screen.getByText(/cannot be imported into an account/)).toBeTruthy();
+    expect(screen.getByText(/Guest notebooks stay in this browser/)).toBeTruthy();
+    expect(screen.getByText(/Audio is excluded/)).toBeTruthy();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it("does not offer an unsupported export for encrypted sessions", () => {
+    Object.assign(auth, { isGuest: false, authMethod: "encryption" });
+    render(<EncryptionSettings />);
+    expect(screen.getByText(/unavailable for PIN/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /notebooks/i })).toBeNull();
   });
 });

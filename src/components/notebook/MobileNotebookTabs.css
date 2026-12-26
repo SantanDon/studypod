@@ -1,0 +1,141 @@
+.mobile-notebook-tabs {
+  container: notebook-tabs / inline-size;
+}
+
+/* Use the available width in text units so larger type can reflow on mobile. */
+@container notebook-tabs (max-width: 19rem) {
+  .mobile-notebook-tabs > [role="tablist"] {
+    flex-shrink: 0;
+    grid-template-columns: auto auto auto;
+    justify-content: space-around;
+    height: auto;
+    padding: 4px;
+  }
+
+  .mobile-notebook-tabs > [role="tablist"] > [role="tab"] {
+    min-height: 44px;
+    padding: 2px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-notebook-tabs > [role="tablist"] i,
+  .studypod-chat-toolbar [aria-pressed] svg {
+    display: none;
+  }
+
+  /* Fixed headers and footers can leave no height for the Radix viewport.
+     Give each tab one scrolling surface, including its controls and guide. */
+  .mobile-notebook-tabs :is(.notebook-chat, .notebook-source-viewer) {
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .notebook-chat > .flex-1,
+  .notebook-source-viewer .notebook-source-content,
+  .notebook-conversation .notebook-chat-history,
+  .notebook-source-content .notebook-source-passage {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  :is(.notebook-chat-history, .notebook-source-passage) [data-radix-scroll-area-viewport] {
+    height: auto;
+  }
+
+  /* Radix's inline table otherwise expands to the citation's intrinsic width. */
+  :is(.notebook-chat-history, .notebook-source-passage) [data-radix-scroll-area-viewport] > div {
+    display: block !important;
+  }
+
+  .notebook-chat .studypod-chat-toolbar,
+  .notebook-source-viewer .notebook-video-heading {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .notebook-chat .studypod-chat-scope {
+    order: 1 !important;
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .studypod-chat-scope select,
+  .studypod-chat-toolbar button,
+  .notebook-source-viewer button,
+  .notebook-composer button {
+    min-height: 44px;
+    height: auto;
+    padding: 4px 6px;
+    white-space: normal;
+  }
+
+  .studypod-chat-toolbar button {
+    min-width: 44px;
+    width: auto;
+  }
+
+  .notebook-video-heading h2,
+  .notebook-source-content button {
+    flex-basis: 100%;
+  }
+
+  .notebook-source-viewer > div:first-child,
+  .notebook-source-content > div:first-child,
+  .notebook-source-passage [role="region"],
+  .notebook-chat-history .max-w-4xl {
+    padding-inline: 12px;
+  }
+
+  .notebook-chat .notebook-composer,
+  .notebook-chat .notebook-chat-hint {
+    padding: 8px 12px;
+  }
+
+  .notebook-chat-hint p {
+    padding-right: 0;
+  }
+
+  .notebook-composer input,
+  .notebook-composer .notebook-send {
+    height: 56px;
+    min-width: 56px;
+    padding: 4px 8px;
+  }
+
+  .notebook-composer input + div {
+    position: static;
+    transform: none;
+    font-size: 0.75rem;
+  }
+
+  .notebook-composer section {
+    max-height: none;
+  }
+}
+
+/* Keep the whole prompt visible on narrow phones with enlarged text. */
+@container notebook-tabs (max-width: 11rem) {
+  .notebook-composer .notebook-input-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  .notebook-input-row > div {
+    display: contents;
+  }
+
+  .notebook-input-row input {
+    grid-column: 1 / -1;
+  }
+
+  .notebook-input-row input + div {
+    align-self: center;
+  }
+
+  .notebook-input-row .notebook-send {
+    grid-column: 2;
+  }
+}

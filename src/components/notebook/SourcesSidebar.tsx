@@ -524,9 +524,9 @@ const SourcesSidebar = ({
     );
 
     return (
-      <div className="w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
+      <div className="notebook-source-viewer w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
         <div className={isVideoPassage ? "shrink-0 px-4 pt-2" : "p-4 border-b border-gray-200 dark:border-border flex-shrink-0"}>
-          <div className={isVideoPassage ? "flex items-center justify-between gap-2" : "flex items-center justify-between"}>
+          <div className={isVideoPassage ? "notebook-video-heading flex items-center justify-between gap-2" : "flex items-center justify-between"}>
             <h2 ref={viewerHeadingRef} tabIndex={-1} className="min-w-0 break-words text-lg font-medium text-gray-900 dark:text-foreground outline-none">
               {!isVideoPassage && 'Source: '}{sourceRecord?.title || selectedCitation.source_title}
             </h2>
@@ -550,7 +550,7 @@ const SourcesSidebar = ({
               sourceUrl={sourceRecord.url}
               sourceMetadata={parseSourceMetadata(sourceRecord)}
               isVideoPassage={isVideoPassage}
-              className="flex-1 overflow-hidden"
+              className="notebook-source-content flex-1 overflow-hidden"
               isOpenedFromSourceList={selectedCitation.citation_id === -1}
             />
           ) : (

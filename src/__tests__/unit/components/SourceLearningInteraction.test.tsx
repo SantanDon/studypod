@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SourceContentViewer from '@/components/chat/SourceContentViewer';
 import SourcesSidebar from '@/components/notebook/SourcesSidebar';
@@ -42,6 +42,23 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 
 describe('source learning passage and delivery', () => {
+  it.each(['auto', 'hidden'])('aligns the citation in the active scroller when the viewer overflow is %s', async overflowY => {
+    const { container } = render(
+      <div className="notebook-source-viewer" style={{ overflowY }}>
+        <SourceContentViewer citation={citation} sourceContent={content} />
+      </div>
+    );
+    const viewer = container.firstElementChild as HTMLElement;
+    const viewport = container.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')!;
+    const line = container.querySelector<HTMLElement>('[data-cited-line="2"]')!;
+    vi.spyOn(line, 'getBoundingClientRect').mockReturnValue({ top: 520 } as DOMRect);
+    Object.defineProperty(viewer, 'clientHeight', { value: 400 });
+    Object.defineProperty(viewport, 'clientHeight', { value: 240 });
+    await waitFor(() => expect([viewer.scrollTop, viewport.scrollTop]).toEqual(
+      overflowY === 'auto' ? [320, 0] : [0, 400]
+    ));
+  });
+
   it('keeps one highlighted transcript with an exact keyboard-accessible video link and one return control', async () => {
     const onReturn = vi.fn();
     const onClose = vi.fn();

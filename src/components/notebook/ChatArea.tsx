@@ -241,7 +241,12 @@ const ChatArea = ({
       if (viewport) {
         // Use a small delay to ensure the DOM has updated
         setTimeout(() => {
-          latestMessageRef.current?.scrollIntoView({
+          const anchor = latestMessageRef.current;
+          const panel = anchor?.closest('.notebook-chat');
+          // When the composer scrolls with the conversation, keep the answer in view.
+          const target = panel && getComputedStyle(panel).overflowY === 'auto' && !showAiLoading
+            ? anchor?.previousElementSibling ?? anchor : anchor;
+          target?.scrollIntoView({
             behavior: 'smooth',
             block: 'start'
           });
@@ -524,7 +529,7 @@ const ChatArea = ({
     }
     return chatMode === 'agent' ? "Ask for a summary or comparison…" : "Ask about your sources…";
   };
-  return <div className="flex-1 flex flex-col h-full overflow-hidden">
+  return <div className="notebook-chat flex-1 flex flex-col h-full overflow-hidden">
       {!hasSource && sourceCount === 0 && sourcesLoading ? (
         <div role="status" className="flex-1 flex items-center justify-center p-8 text-sm text-muted-foreground">Loading sources...</div>
       ) : !hasSource && sourceCount === 0 && sourcesError ? (
@@ -535,7 +540,7 @@ const ChatArea = ({
             {sourcesFetching ? 'Retrying…' : 'Retry loading sources'}
           </Button>
         </div>
-      ) : hasSource || message.length > 0 ? <div className="flex-1 flex flex-col h-full overflow-hidden">
+      ) : hasSource || message.length > 0 ? <div className="notebook-conversation flex-1 flex flex-col h-full overflow-hidden">
         {/* Chat Header */}
           <div className="px-3 py-2 sm:px-5 sm:py-3 border-b border-border shrink-0 bg-background">
         <div className="max-w-4xl mx-auto">
@@ -616,7 +621,7 @@ const ChatArea = ({
               </Button>
             </div>
           )}
-          <ScrollArea className="flex-1 h-full bg-background dark:bg-background" ref={scrollAreaRef}>
+          <ScrollArea className="notebook-chat-history flex-1 h-full bg-background dark:bg-background" ref={scrollAreaRef}>
              <h1 className="sr-only">{formatDisplayTitle(notebook?.title, 'Untitled notebook')}</h1>
              {!hasConversation && showDescription && (
                <div className="mx-auto max-w-3xl px-5 pt-4 sm:px-8">
@@ -739,7 +744,7 @@ const ChatArea = ({
         </div>}
       
       {/* Footer */}
-      <div className="p-4 border-t border-border flex-shrink-0 bg-background dark:bg-background">
+      <div className="notebook-chat-hint p-4 border-t border-border flex-shrink-0 bg-background dark:bg-background">
         <p className="pr-16 text-center text-xs text-muted-foreground sm:pr-0">Check the cited passage to verify an answer.</p>
       </div>
       
