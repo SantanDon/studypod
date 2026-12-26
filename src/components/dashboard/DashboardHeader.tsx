@@ -26,7 +26,7 @@ const DashboardHeader = (_: DashboardHeaderProps) => {
               <span className="hidden text-sm text-muted-foreground md:inline">
                 Guest · {remainingNotebooks} notebook{remainingNotebooks === 1 ? '' : 's'} left
               </span>
-              <Link to="/auth" className="inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">
+              <Link to="/auth?mode=cloud-login" className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">
                 Sign in
               </Link>
             </>

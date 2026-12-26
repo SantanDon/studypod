@@ -53,16 +53,7 @@ export function EncryptionFlow({
       const params = new URLSearchParams(location.search);
       const mode = params.get("mode");
 
-      console.log("EncryptionFlow: Checking setup", {
-        isUnlocked,
-        userIdsCount: userIds.length,
-        currentUserId,
-        mode,
-        userIds,
-      });
-
       if (isUnlocked) {
-        console.log("EncryptionFlow: User is unlocked, calling onUnlocked");
         setFlowState("unlocked");
         onUnlocked?.();
       } else if (mode === "recover") {
@@ -73,23 +64,17 @@ export function EncryptionFlow({
         setFlowState("cloud-signup");
       } else if (mode === "cloud-login") {
         setFlowState("cloud-login");
-      } else if (mode === "authenticate") {
+      } else if (mode === "authenticate" && currentUserId && userIds.includes(currentUserId)) {
+        setSelectedUserId(currentUserId);
         setFlowState("authenticate");
       } else if (userIds.length === 0) {
         // No accounts - show account creation
-        console.log(
-          "EncryptionFlow: No accounts found, showing account creation",
-        );
         setFlowState("create-account");
       } else if (userIds.length > 1 || !currentUserId) {
         // Multiple accounts or no current user - show account selector
-        console.log(
-          "EncryptionFlow: Multiple accounts or no current user, showing account selector",
-        );
         setFlowState("select-account");
       } else {
         // Single account with current user - show authentication
-        console.log("EncryptionFlow: Single account, showing authentication");
         setSelectedUserId(currentUserId);
         setFlowState("authenticate");
       }
@@ -177,7 +162,7 @@ export function EncryptionFlow({
 
         {flowState === "recover-account" && (
           <RecoveryView
-            onBack={() => setFlowState("authenticate")}
+            onBack={() => setFlowState(selectedUserId ? "authenticate" : "cloud-login")}
             onSuccess={handleAuthenticationSuccess}
           />
         )}
@@ -185,7 +170,7 @@ export function EncryptionFlow({
         {flowState === "cloud-login" && (
           <CloudLogin
             onSuccess={handleAuthenticationSuccess}
-            onCancel={() => setFlowState("authenticate")}
+            onCancel={listAllUserIds().length ? () => setFlowState("select-account") : undefined}
             initialIsSignUp={false}
           />
         )}
@@ -200,6 +185,7 @@ export function EncryptionFlow({
 
         {allowGuest &&
           (flowState === "select-account" ||
+            flowState === "cloud-login" ||
             flowState === "create-account" ||
             flowState === "authenticate") && (
             <div className="text-center">
@@ -218,19 +204,19 @@ export function EncryptionFlow({
                     onClick={() => setFlowState("cloud-login")}
                     className="w-full text-blue-500"
                   >
-                    Already have an account? Sign in to Cloud
+                    Already have an account? Sign in
                   </Button>
                   <Button
                     variant="link"
                     onClick={() => setFlowState("cloud-signup")}
                     className="w-full text-blue-500 -mt-2"
                   >
-                    Want to sync across devices? Sign up for Cloud
+                    Sign up with email
                   </Button>
                 </div>
               )}
-              <p className="text-xs text-muted-foreground mt-2">
-                Limited features • Data stored locally only
+              <p className="text-sm text-muted-foreground mt-2">
+                Guest notebooks stay in this browser.
               </p>
             </div>
           )}

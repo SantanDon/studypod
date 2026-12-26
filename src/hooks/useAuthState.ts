@@ -56,15 +56,6 @@ export function useAuthState(): UnifiedAuthState {
       };
     }
 
-    console.log('useAuthState:', {
-      isSignedIn,
-      isGuest,
-      authMethod,
-      user: user ? { id: user.id, displayName: user.displayName } : null,
-      legacyAuth: isAuthenticated,
-      encryptionAuth: isUnlocked,
-    });
-
     return {
       isSignedIn,
       isGuest,

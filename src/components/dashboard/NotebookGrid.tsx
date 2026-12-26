@@ -144,61 +144,53 @@ const NotebookGrid = () => {
       </div>;
   }
 
+  const showBulkActions = isSelectionMode && selectedIds.length > 0;
+
   return <div className="relative">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
-        <div className="flex items-center space-x-3">
+      <div className={`mb-4 grid items-center gap-2 sm:mb-5 sm:flex sm:justify-between ${isGuest || isSelectionMode ? 'grid-cols-[auto_auto_auto]' : 'grid-cols-2'}`}>
+        <div className="contents sm:flex sm:items-center sm:gap-2">
           {!isSelectionMode ? (
-            <div className="flex items-center space-x-3">
-              <Button className="bg-black hover:bg-gray-800 text-white rounded-lg px-5" onClick={handleCreateNotebook} disabled={isCreating}>
+            <>
+              <Button className="min-h-11 rounded-lg bg-indigo-700 px-2 text-white hover:bg-indigo-800 sm:px-5" onClick={handleCreateNotebook} disabled={isCreating}>
                 {isCreating ? 'Creating...' : '+ Create new'}
               </Button>
               {!isGuest && (
-                <Button variant="outline" className="border-gray-300 dark:border-border text-foreground hover:bg-muted rounded-lg px-5" onClick={() => setIsJoinOpen(true)} disabled={isJoining}>
+                <Button variant="outline" className="min-h-11 rounded-lg px-2 sm:px-5" onClick={() => setIsJoinOpen(true)} disabled={isJoining}>
                   Join notebook
                 </Button>
               )}
-            </div>
+            </>
           ) : (
-            <div className="flex items-center space-x-2 bg-blue-50 border border-blue-100 px-4 py-2 rounded-full">
-              <span className="text-sm font-medium text-blue-700">{selectedIds.length} selected</span>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="h-8 text-blue-600 hover:text-blue-800 hover:bg-blue-100"
-                onClick={() => { setSelectedIds([]); setIsSelectionMode(false); }}
-              >
-                Cancel
-              </Button>
-            </div>
+            <span role="status" className="text-sm font-medium text-foreground">{selectedIds.length} selected</span>
           )}
         </div>
-        
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          <Button 
-            variant="outline" 
-            className={`rounded-lg ${isSelectionMode ? 'bg-blue-50 border-blue-200 text-blue-700' : ''}`}
+
+        <div className="contents sm:flex sm:items-center sm:gap-2">
+          <Button
+            variant="outline"
+            className="min-h-11 rounded-lg px-2 sm:px-4"
             onClick={() => {
               setIsSelectionMode(!isSelectionMode);
               if (isSelectionMode) setSelectedIds([]);
             }}
           >
-            <i className={`fi ${isSelectionMode ? 'fi-rr-cross-small' : 'fi-rr-list-check'} mr-2`}></i>
-            {isSelectionMode ? 'Exit Selection' : 'Select'}
+            <i aria-hidden="true" className={`fi ${isSelectionMode ? 'fi-rr-cross-small' : 'fi-rr-list-check'} hidden sm:inline`}></i>
+            {isSelectionMode ? 'Cancel' : 'Select'}
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={`Sort notebooks: ${sortBy}`} className="flex items-center space-x-2 bg-white rounded-lg border px-3 py-2 cursor-pointer hover:bg-gray-50 transition-colors">
-                <span className="text-sm text-gray-600">{sortBy}</span>
-                <i className="fi fi-rr-angle-down h-4 w-4 text-gray-400"></i>
-              </button>
+              <Button type="button" variant="outline" aria-label={`Sort notebooks: ${sortBy}`} className="min-h-11 gap-1 rounded-lg px-2 sm:gap-2 sm:px-3">
+                {sortBy}
+                <i aria-hidden="true" className="fi fi-rr-angle-down text-xs text-muted-foreground"></i>
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => setSortBy('Most recent')} className="flex items-center justify-between">
+              <DropdownMenuItem onClick={() => setSortBy('Most recent')} className="flex min-h-11 items-center justify-between">
                 Most recent
                 {sortBy === 'Most recent' && <i className="fi fi-rr-check h-4 w-4"></i>}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setSortBy('Title')} className="flex items-center justify-between">
+              <DropdownMenuItem onClick={() => setSortBy('Title')} className="flex min-h-11 items-center justify-between">
                 Title
                 {sortBy === 'Title' && <i className="fi fi-rr-check h-4 w-4"></i>}
               </DropdownMenuItem>
@@ -207,7 +199,7 @@ const NotebookGrid = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-24">
+      <div className={`grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 ${showBulkActions ? 'pb-36 sm:pb-24' : ''}`}>
         {sortedNotebooks.map(notebook => (
           <div key={notebook.id} className="relative group">
             <button type="button" onClick={() => handleNotebookClick(notebook.id)} aria-label={`${isSelectionMode ? 'Select' : 'Open'} ${notebook.title || 'Untitled'}`} aria-pressed={isSelectionMode ? selectedIds.includes(notebook.id) : undefined} className="absolute inset-0 z-10 w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" />
@@ -243,23 +235,20 @@ const NotebookGrid = () => {
         ))}
       </div>
 
-      {isSelectionMode && selectedIds.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-xl bg-white border border-gray-200 shadow-2xl rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300">
+      {showBulkActions && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-xl bg-card border shadow-2xl rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="flex flex-col">
-            <span className="text-sm font-semibold text-gray-900">{selectedIds.length} notebooks selected</span>
-            <span className="text-xs text-gray-500 italic">This will delete all content within these notebooks.</span>
+            <span className="text-sm font-semibold text-foreground">{selectedIds.length} {selectedIds.length === 1 ? 'notebook' : 'notebooks'} selected</span>
+            <span className="text-sm text-muted-foreground">Deleting also removes all contents.</span>
           </div>
-          <div className="h-8 w-px bg-gray-200"></div>
-          <div className="flex items-center space-x-3">
-             <Button 
-              variant="destructive" 
-              className="rounded-xl px-6 font-semibold"
-              onClick={handleBatchDelete}
-              disabled={isBatchDeleting}
-            >
-              {isBatchDeleting ? 'Cleaning up...' : 'Delete Permanently'}
-            </Button>
-          </div>
+          <Button
+            variant="destructive"
+            className="min-h-11 rounded-xl px-6 font-semibold"
+            onClick={handleBatchDelete}
+            disabled={isBatchDeleting}
+          >
+            {isBatchDeleting ? 'Deleting...' : 'Delete Permanently'}
+          </Button>
         </div>
       )}
 

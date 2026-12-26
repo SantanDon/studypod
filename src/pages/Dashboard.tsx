@@ -119,14 +119,14 @@ const Dashboard = () => {
       <main className="max-w-[75rem] mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {hasNotebooks ? (
           <>
-            <h1 className={`mb-6 text-3xl font-semibold tracking-tight text-foreground ${useCustomFonts ? 'font-heading' : ''}`}>Your research workspace</h1>
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
-            <div className="lg:col-span-3">
+            <h1 className={`mb-4 text-2xl font-semibold tracking-tight text-foreground sm:mb-6 sm:text-3xl ${useCustomFonts ? 'font-heading' : ''}`}>Your research workspace</h1>
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-5 lg:gap-8 items-start">
+            <div className="min-w-0 lg:col-span-3">
               <NotebookGrid />
             </div>
-            <div className="lg:col-span-1 space-y-6">
-              <section aria-labelledby="saved-audio-heading" className="mb-7 rounded-2xl border border-indigo-200 bg-white p-4 sm:p-5 dark:border-indigo-900 dark:bg-card">
-                <h2 id="saved-audio-heading" className="text-sm font-semibold uppercase tracking-[0.12em] text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Saved audio"}</h2>
+            <div className="min-w-0 lg:col-span-1 space-y-5 lg:space-y-6">
+              <section aria-labelledby="saved-audio-heading" className="rounded-2xl border border-indigo-200 bg-white p-4 sm:p-5 dark:border-indigo-900 dark:bg-card">
+                <h2 id="saved-audio-heading" className="text-sm font-semibold text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Saved audio"}</h2>
                 {recentAudio.isLoading ? <p role="status" className="mt-2 text-sm text-muted-foreground">Checking your saved audio...</p> : recentAudio.error ? (
                   <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-red-700 dark:text-red-400">
                     <span>Could not check saved audio.</span>

@@ -24,7 +24,7 @@ export const AuthPromptModal = () => {
       e.stopPropagation();
     }
     closeAuthPrompt();
-    navigate('/auth', { replace: true });
+    navigate('/auth?mode=cloud-login', { replace: true });
   };
 
   const handleContinueAsGuest = () => {

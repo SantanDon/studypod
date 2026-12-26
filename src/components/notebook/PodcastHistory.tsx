@@ -170,6 +170,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
               ? Math.min(100, Math.max(0, (resumeAt / podcast.duration) * 100))
               : 0;
           const isCurrent = currentPodcastId === podcast.id;
+          const createdAt = new Date(podcast.created_at);
 
           return (
             <div
@@ -183,7 +184,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     : "border-slate-200 bg-white hover:bg-slate-50 dark:border-border dark:bg-card dark:hover:bg-muted"
               }`}
             >
-              <div className="flex items-center space-x-3 overflow-hidden">
+              <div className="flex items-center gap-3">
                 <div className="min-h-11 min-w-11 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 flex items-center justify-center flex-shrink-0">
                   {loadingAudioId === podcast.id ? (
                     <FontAwesomeIcon
@@ -195,7 +196,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     <button
                       type="button"
                       onClick={() => handlePlay(podcast)}
-                      className="min-h-11 min-w-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                      className="min-h-11 min-w-11 rounded-full"
                       aria-label={
                         resumeAt > 0
                           ? `Resume ${podcast.title} at ${formatResumeTime(resumeAt)}`
@@ -209,23 +210,23 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     </button>
                   )}
                 </div>
-                <div className="min-w-0 flex-1">
-                  {index === 0 && <p className="mb-1 text-xs font-semibold text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Latest episode"}</p>}
-                  <p className="font-medium text-gray-900 dark:text-gray-100 text-sm truncate">
+                <div className="min-w-0 flex-1 text-sm">
+                  {index === 0 && <p className="mb-1 font-semibold text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Latest episode"}</p>}
+                  <p className="line-clamp-2 break-words font-medium text-gray-900 dark:text-gray-100">
                     {podcast.title}
                   </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {format(
-                      new Date(podcast.created_at),
-                      "MMM d, yyyy • h:mm a",
-                    )}
-                    {podcast.duration
-                      ? ` • ${Math.max(1, Math.round(podcast.duration / 60))} min`
-                      : ""}
+                  <p className="flex flex-wrap gap-x-2 text-slate-600 dark:text-slate-300">
+                    <span>{format(createdAt, "MMM d, yyyy")}</span>
+                    <span>
+                      {format(createdAt, "h:mm a")}
+                      {podcast.duration
+                        ? ` • ${Math.max(1, Math.round(podcast.duration / 60))}\u00a0min`
+                        : ""}
+                    </span>
                   </p>
                   {resumeAt > 0 && (
                     <>
-                      <p className="mt-1 text-xs font-medium text-indigo-800 dark:text-indigo-300">
+                      <p className="mt-1 font-medium text-indigo-800 dark:text-indigo-300">
                         Resume at {formatResumeTime(resumeAt)}
                       </p>
                       <div
@@ -243,8 +244,8 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-x-1 border-t border-slate-200 pt-1 text-sm dark:border-border">
-                <details className="min-w-0 flex-1 open:basis-full">
-                  <summary className="min-h-11 cursor-pointer rounded-md py-3 font-medium text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
+                <details className="min-w-0 flex-auto open:basis-full">
+                  <summary className="min-h-11 cursor-pointer rounded-md py-3 font-medium text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200 dark:focus-visible:ring-indigo-300">
                     Sources<span className="sr-only"> used for this audio</span> ({podcast.source_ids?.length ?? 0})
                   </summary>
                   {!podcast.source_ids?.length ? (
@@ -268,11 +269,11 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                             {source ? (
                               <>
                                 <p className="break-words font-medium text-slate-900 dark:text-foreground">{source.title}</p>
-                                <p className="text-xs text-slate-600 dark:text-muted-foreground">
+                                <p className="text-slate-600 dark:text-slate-300">
                                   {readyNow ? "Ready now" : `Current status: ${getSourceProcessingStatus(source)}. This does not change which source was recorded for the episode.`}
                                 </p>
                                 {onOpenSource && (
-                                  <button type="button" onClick={() => onOpenSource(source)} className="min-h-11 rounded-md text-left font-medium text-indigo-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
+                                  <button type="button" onClick={() => onOpenSource(source)} className="min-h-11 max-w-full break-words rounded-md text-left font-medium text-indigo-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
                                     View {source.title} in Sources
                                   </button>
                                 )}
@@ -321,7 +322,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                 </button>
                 </div>
                 {preparedDownload?.podcastId === podcast.id && (
-                  <span role="status" className="basis-full pb-2 text-xs text-muted-foreground">
+                  <span role="status" className="basis-full pb-2 text-slate-600 dark:text-slate-300">
                     Audio ready. Select Download file to save it.
                   </span>
                 )}

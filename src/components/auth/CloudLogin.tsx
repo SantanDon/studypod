@@ -22,9 +22,11 @@ export const CloudLogin = ({
   initialIsSignUp = false,
 }: CloudLoginProps) => {
   const [isSignUp, setIsSignUp] = useState(initialIsSignUp);
+  const [useName, setUseName] = useState(false);
+  const byName = !isSignUp && useName;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState(""); // Only used for Sign Up
+  const [displayName, setDisplayName] = useState("");
   const [tosAccepted, setTosAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
 
@@ -76,7 +78,9 @@ export const CloudLogin = ({
         }
       } else {
         // --- SIGN IN ---
-        const signedIn = await signIn({ email, password });
+        const signedIn = await signIn(byName
+          ? { displayName, passphrase: password }
+          : { email: email.trim(), password });
         if (signedIn) {
           onSuccess?.();
         }
@@ -222,7 +226,24 @@ export const CloudLogin = ({
       </div>
 
       <form onSubmit={handleCloudLogin} className="space-y-4">
-        {isSignUp && (
+        {!isSignUp && (
+          <div role="group" aria-label="Sign in with" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+            {["Email", "Display name"].map((label, index) => (
+              <button type="button" key={label} disabled={loading}
+                aria-pressed={byName === (index === 1)}
+                className="min-h-11 rounded-lg text-sm font-medium text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={() => {
+                  if (byName === (index === 1)) return;
+                  setUseName(index === 1);
+                  setPassword("");
+                  setUnverifiedEmail(null);
+                }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {(isSignUp || byName) && (
           <div className="space-y-2">
             <Label htmlFor="displayName">Display Name</Label>
             <Input
@@ -231,42 +252,46 @@ export const CloudLogin = ({
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Your name"
               disabled={loading}
-              required={isSignUp}
+              autoComplete={byName ? "username" : "nickname"}
+              autoCapitalize="none"
+              required
             />
           </div>
         )}
 
-        <div className="space-y-2">
+        {!byName && <div className="space-y-2">
           <Label htmlFor="email">Email Address</Label>
           <Input
             id="email"
             type="email"
+            autoComplete={isSignUp ? "email" : "username"}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@example.com"
             disabled={loading}
             required
           />
-        </div>
+        </div>}
 
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{byName ? "Passphrase" : "Password"}</Label>
           <Input
             id="password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter your password"
+            autoComplete={isSignUp ? "new-password" : "current-password"}
+            placeholder={byName ? "Enter your passphrase" : "Enter your password"}
             disabled={loading}
             required
             minLength={isSignUp ? 8 : 6}
           />
-          {!isSignUp && (
+          {byName && onRecover && (
             <div className="flex justify-end mt-1">
               <Button
                 type="button"
                 variant="link"
-                className="text-xs text-emerald-600 h-auto p-0"
+                className="text-sm min-h-11 px-1"
                 onClick={onRecover}
               >
                 Forgot passphrase?
@@ -323,7 +348,7 @@ export const CloudLogin = ({
         )}
 
         <div className="pt-2 flex flex-col gap-2">
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button type="submit" className="w-full min-h-11" disabled={loading}>
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -354,6 +379,8 @@ export const CloudLogin = ({
             variant="ghost"
             onClick={() => {
               setIsSignUp(!isSignUp);
+              setUseName(false);
+              setPassword("");
               setUnverifiedEmail(null);
             }}
             disabled={loading}
@@ -369,9 +396,9 @@ export const CloudLogin = ({
               variant="link"
               onClick={onCancel}
               disabled={loading}
-              className="text-xs text-muted-foreground"
+              className="text-sm text-muted-foreground"
             >
-              Back to Local Unlock
+              Unlock on this device
             </Button>
           )}
         </div>

@@ -132,11 +132,10 @@ export default function AccountCreation() {
 
   const handleDownloadRecoveryKey = () => {
     const blob = new Blob([
-      `StudyPodLM Recovery Key\n\n` +
+      `StudyPod Recovery Key\n\n` +
       `Display Name: ${displayName}\n` +
       `Recovery Key: ${formatRecoveryKey(recoveryKey)}\n\n` +
-      `Keep this safe! You'll need it to recover your account if you forget your passphrase.\n` +
-      `Go to the login screen -> "Forgot your passphrase or need to recover?"`
+      `Keep this key private. Keep your original passphrase too. This key cannot unlock encrypted files on your device.`
     ], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -184,7 +183,7 @@ export default function AccountCreation() {
           <Alert>
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              Your passphrase encrypts all your data. Without it or your recovery key, your data cannot be accessed.
+              Keep your passphrase safe. Your recovery key cannot unlock encrypted files on this device.
             </AlertDescription>
           </Alert>
 
@@ -253,7 +252,7 @@ export default function AccountCreation() {
         <CardHeader>
           <CardTitle>Save Your Recovery Key</CardTitle>
           <CardDescription>
-            This key allows you to recover your account if you forget your passphrase
+            Save this key separately from your passphrase. Keep both in a safe place.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

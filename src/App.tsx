@@ -66,7 +66,8 @@ const AppContent = () => {
 
   const completeAuthentication = () => {
     const requested = new URLSearchParams(location.search).get('returnTo');
-    const returnTo = requested?.startsWith('/') && !requested.startsWith('//')
+    const returnTo = requested?.startsWith('/') && !requested.startsWith('//') &&
+      !requested.includes('\\') && !/[\r\n\t]/.test(requested)
       ? requested
       : '/';
     navigate(returnTo, { replace: true });
@@ -86,7 +87,7 @@ const AppContent = () => {
   return (
     <>
       {import.meta.env.VITE_VERCEL_ANALYTICS === 'true' && <Analytics beforeSend={redactAnalyticsEvent} />}
-      {location.pathname !== '/' && !location.pathname.startsWith('/notebook/') && <GuestBanner />}
+      {location.pathname !== '/' && location.pathname !== '/auth' && !location.pathname.startsWith('/notebook/') && <GuestBanner />}
       <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
       <Suspense key={location.pathname} fallback={<RouteFallback />}>
         <Routes>

@@ -4,6 +4,7 @@ import { NotebookBookWorkspace } from '@/components/notebook/NotebookBookWorkspa
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useNotebooks } from '@/hooks/useNotebooks';
+import { useAuthState } from '@/hooks/useAuthState';
 import { useSources } from '@/hooks/useSources';
 import { useIsDesktop } from '@/hooks/useViewport';
 import { useAgentIngestion } from '@/hooks/useAgentIngestion';
@@ -30,6 +31,7 @@ const StudioLoading = () => (
 const Notebook = () => {
   const { id: notebookId } = useParams();
   const { notebooks, isLoading } = useNotebooks();
+  const { isGuest } = useAuthState();
   const { sources } = useSources(notebookId);
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
@@ -82,10 +84,18 @@ const Notebook = () => {
           <div className="w-16 h-16 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-2">
             <i className="fi fi-rr-exclamation text-3xl"></i>
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight">Notebook Not Found</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Notebook unavailable</h1>
           <p className="text-muted-foreground text-sm max-w-xs leading-relaxed">
-            The notebook you are looking for does not exist or was deleted.
+            {isGuest
+              ? 'Sign in to see a saved notebook. For a guest notebook, use the browser where you created it.'
+              : 'Check that you’re using the right account and notebook link.'}
           </p>
+          {isGuest && notebookId && (
+            <Link className="inline-flex min-h-11 items-center px-4 font-medium underline underline-offset-4"
+              to={`/auth?mode=cloud-login&returnTo=${encodeURIComponent('/notebook/' + encodeURIComponent(notebookId))}`}>
+              Sign in
+            </Link>
+          )}
           <Link
             to="/"
             className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:opacity-90 active:scale-95 transition-all shadow-md"

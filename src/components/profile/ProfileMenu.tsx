@@ -74,15 +74,8 @@ export function ProfileMenu() {
       // Step 3: Clear all React Query cache (after auth cleared)
       queryClient.clear();
       
-      toast({
-        title: 'Signed out',
-        description: 'You have been signed out successfully.',
-      });
-      
-      // Step 4: Navigate to auth page (use setTimeout to ensure state is fully cleared)
-      setTimeout(() => {
-        navigate("/auth", { replace: true });
-      }, 100);
+      // Signing out unmounts the router. Drop any in-memory notebook state too.
+      window.location.replace("/auth?mode=cloud-login");
     } catch (error) {
       console.error('Sign out error:', error);
       toast({
@@ -94,7 +87,7 @@ export function ProfileMenu() {
   };
 
   const handleSignIn = () => {
-    navigate('/auth');
+    navigate('/auth?mode=cloud-login');
   };
 
   const handleSaveCustomName = () => {
