@@ -12,7 +12,7 @@ import {
   faClock,
   faKeyboard,
   faHourglassHalf,
-  faFlask,
+  faSliders,
 } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -943,7 +943,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           <div id="studypod-audio-customize" className="audio-lab-overlay glassmorphism">
             <div className="audio-lab-header">
               <h4 ref={customizeHeadingRef} tabIndex={-1}>
-                <FontAwesomeIcon icon={faFlask} aria-hidden="true" /> Customize audio
+                <FontAwesomeIcon icon={faSliders} aria-hidden="true" /> Customize audio
               </h4>
               <button
                 type="button"
@@ -1189,7 +1189,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             aria-describedby="studypod-audio-source-scope"
             data-testid="btn-generate-podcast"
           >
-            <FontAwesomeIcon icon={faPlay} />
+            <FontAwesomeIcon icon={faSliders} aria-hidden="true" />
             Customize audio
           </button>
         )}
@@ -1360,7 +1360,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : sourceReading ? "Create another reading" : "Create another podcast"}
           </button>
           <button ref={customizeAudioRef} aria-label="Customize audio" type="button" className="footer-btn" onClick={() => setShowAudioLab(true)} disabled={cannotCreateAudio || isStarting} aria-expanded={false} aria-controls="studypod-audio-customize" aria-describedby="studypod-audio-regenerate-scope">
-            <FontAwesomeIcon icon={faFlask} /> Customize
+            <FontAwesomeIcon icon={faSliders} aria-hidden="true" /> Customize
           </button>
           <button type="button" aria-label="Browser voice settings" className="footer-btn" onClick={() => setIsSettingsOpen(true)}>
             <FontAwesomeIcon icon={faGear} /> Voice settings
