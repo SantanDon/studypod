@@ -1,6 +1,26 @@
 // Keep the preview backend separate from production. No client-selected hosts.
 export const PREVIEW_API = 'https://studypod-preview-santandon.onrender.com';
+export const PREVIEW_WORKER = 'studypod-preview';
 export const routes = ['/api', '/oauth', '/.well-known', '/mcp'];
+
+// Production accepts only canonical hostnames, never URLs, aliases or preview targets.
+export function productionRoute(workerHost, apiHost) {
+  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  const [name, account] = typeof workerHost === 'string' ? workerHost.split('.') : [];
+  const [service] = typeof apiHost === 'string' ? apiHost.split('.') : [];
+  if (!name || !account || !service || ![name, account, service].every(value => label.test(value)) ||
+      workerHost !== name + '.' + account + '.workers.dev' || apiHost !== service + '.onrender.com' ||
+      name.includes('--') || workerHost.includes('preview') || apiHost.includes('preview') ||
+      name === PREVIEW_WORKER || 'https://' + apiHost === PREVIEW_API) {
+    throw new Error('Expected distinct production Worker and Render hostnames');
+  }
+  return Object.freeze({ name, workerOrigin: 'https://' + workerHost, apiOrigin: 'https://' + apiHost });
+}
+
+function previewSite(url) {
+  const host = url.hostname.replace(/\.+$/, '');
+  return !host.endsWith('.workers.dev') || host.split('.')[0] === PREVIEW_WORKER;
+}
 
 function problem(status, error) {
   return Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
@@ -38,7 +58,11 @@ async function sendRuntime(request, env, ctx, parts) {
 }
 
 export async function forward(request, origin, send = fetch) {
-  if (origin !== PREVIEW_API) return problem(503, 'StudyPod API is not configured');
+  if (origin !== PREVIEW_API || !previewSite(new URL(request.url))) return problem(503, 'StudyPod API is not configured');
+  return proxyRequest(request, PREVIEW_API, send);
+}
+
+async function proxyRequest(request, origin, send) {
   const url = new URL(request.url);
   const source = request.headers.get('origin');
   const site = request.headers.get('sec-fetch-site');
@@ -86,7 +110,7 @@ export async function forward(request, origin, send = fetch) {
   }
   out.set('cache-control', 'private, no-store');
   out.set('x-content-type-options', 'nosniff');
-  // The preview has a single authenticated transcript handler. Both paths
+  // There is a single authenticated transcript handler. Both paths
   // enforce quota and record successful imports at the server.
   if (target.pathname === '/api/youtube/youtube-transcript') {
     out.set('x-studypod-transcript-route', 'shared');
@@ -105,11 +129,13 @@ export async function forward(request, origin, send = fetch) {
   return new Response(response.body, { status: response.status, headers: out });
 }
 
-async function serve(request, env, ctx, url) {
+async function serve(request, env, ctx, url, route, send) {
   const path = url.pathname;
   try {
     if (Object.hasOwn(env.RUNTIMES, path)) return await sendRuntime(request, env, ctx, env.RUNTIMES[path]);
-    if (routes.some(p => path === p || path.startsWith(p + '/'))) return await forward(request, env.API_ORIGIN);
+    if (routes.some(p => path === p || path.startsWith(p + '/'))) {
+      return route ? await proxyRequest(request, route.apiOrigin, send) : await forward(request, env.API_ORIGIN, send);
+    }
     const asset = await env.ASSETS.fetch(request);
     // Reserve the SPA shell for page visits. Missing scripts and audio must fail.
     if (asset.status !== 404 || !['GET', 'HEAD'].includes(request.method) ||
@@ -122,18 +148,31 @@ async function serve(request, env, ctx, url) {
   }
 }
 
-export default {
-  async fetch(request, env, ctx) {
+function createWorker(route, send) {
+  async function handle(request, env, ctx) {
     const url = new URL(request.url);
+    // Only the packaged entry supplies the production pair. Runtime overrides
+    // can disable forwarding but can never select a different destination.
+    const mismatch = route
+      ? url.origin !== route.workerOrigin || env.WORKER_ORIGIN !== route.workerOrigin || env.API_ORIGIN !== route.apiOrigin
+      : !previewSite(url);
+    if (mismatch) return problem(503, 'StudyPod route is not configured');
     if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
       if (!['GET', 'HEAD'].includes(request.method)) return problem(403, 'HTTPS required');
       url.protocol = 'https:';
       return Response.redirect(url.href, 308);
     }
-    const result = await serve(request, env, ctx, url);
+    const result = await serve(request, env, ctx, url, route, send);
     if (url.protocol !== 'https:') return result;
     const response = new Response(result.body, result);
     response.headers.set('strict-transport-security', 'max-age=31536000');
     return response;
   }
-};
+  return { fetch: handle };
+}
+
+export function createProductionWorker(workerHost, apiHost, send = fetch) {
+  return createWorker(productionRoute(workerHost, apiHost), send);
+}
+
+export default createWorker();

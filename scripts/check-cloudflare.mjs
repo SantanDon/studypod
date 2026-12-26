@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, truncate, readdir, rm, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, truncate, readdir, realpath, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import worker, { PREVIEW_API, forward, routes } from '../cloudflare/worker.mjs';
-import { pack, limit, temporaryLimit } from './prepare-cloudflare.mjs';
+import { pathToFileURL } from 'node:url';
+import worker, { PREVIEW_API, PREVIEW_WORKER, forward, routes } from '../cloudflare/worker.mjs';
+import { build, pack, limit, temporaryLimit } from './prepare-cloudflare.mjs';
 
 const site = 'https://preview.example';
 const req = (path, headers = {}, method = 'GET') => new Request(site + path, { method, headers });
@@ -49,6 +50,7 @@ test('HTTPS deep links use the shell, with real 404s for missing media', async (
   } };
   const r = await worker.fetch(req('/notebook/42'), env);
   assert.equal(await r.text(), 'web');
+  assert.equal(await (await worker.fetch(new Request('http://127.0.0.1:8787/'), env)).text(), 'web');
   assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000');
   assert.equal((await worker.fetch(req('/assets/missing.wasm'), env)).status, 404);
   assert.equal((await worker.fetch(req('/missing.wav'), env)).status, 404);
@@ -135,6 +137,108 @@ async function setup(t) {
   await mkdir(input);
   return [input, join(dir, 'output')];
 }
+
+const workerHost = 'fixture.synthetic.workers.dev';
+const apiHost = 'fixture-api.onrender.com';
+const previewHost = PREVIEW_WORKER + '.synthetic.workers.dev';
+const productionArgs = ['--production', workerHost, apiHost];
+
+test('production requires a complete canonical, non-preview hostname pair before writing', async t => {
+  const [dir] = await setup(t);
+  for (const args of [
+    ['--production'], ['--production', workerHost], ['--production', apiHost, workerHost],
+    ['--prod', workerHost, apiHost], [...productionArgs, '--temporary'], ['--temporary', ...productionArgs],
+  ]) await assert.rejects(build(args, dir), /Usage|hostnames/);
+  for (const host of [
+    previewHost, 'other-preview.synthetic.workers.dev', 'alias--fixture.synthetic.workers.dev',
+    'fixture.workers.dev', 'extra.' + workerHost, '-bad.synthetic.workers.dev', 'x'.repeat(64) + '.synthetic.workers.dev',
+    'https://' + workerHost, workerHost + ':443', workerHost + '.', workerHost + '.example', workerHost.toUpperCase(),
+  ]) await assert.rejects(build(['--production', host, apiHost], dir), /hostnames/);
+  for (const host of [
+    new URL(PREVIEW_API).hostname, 'other-preview.onrender.com', 'https://' + apiHost,
+    'sub.' + apiHost, 'other@' + apiHost, apiHost + '.example', apiHost + '/api', apiHost + '?a', apiHost + '#tag',
+    apiHost + ':443', ' ' + apiHost, 'bad-.onrender.com', 'x'.repeat(64) + '.onrender.com',
+  ]) await assert.rejects(build(['--production', workerHost, host], dir), /hostnames/);
+  assert.deepEqual(await readdir(dir), []);
+});
+
+async function webFixture(t) {
+  const [dir] = await setup(t);
+  await mkdir(join(dir, 'dist'));
+  await writeFile(join(dir, 'dist/index.html'), '<title>StudyPodLM</title><body><main>Fixture</main></body>');
+  // Windows can expose the temp directory through an 8.3 alias.
+  return realpath(dir);
+}
+
+test('production and preview rebuild independently and keep Worker code out of public assets', async t => {
+  const root = await webFixture(t);
+  const preview = join(root, '.cloudflare');
+  const production = join(root, '.cloudflare-production.local');
+  const config = async dir => JSON.parse(await readFile(join(dir, 'wrangler.json'), 'utf8'));
+  await build([], root);
+  const original = await config(preview);
+  assert.equal(original.name, PREVIEW_WORKER);
+  assert.equal(original.main, '../cloudflare/entry.mjs');
+  assert.equal(original.vars.API_ORIGIN, PREVIEW_API);
+  assert.equal(original.assets.directory, './assets');
+  assert.ok(Array.isArray(original.assets.run_worker_first));
+  const warning = await readFile(join(preview, 'assets/index.html'), 'utf8');
+  assert.match(warning, /Test accounts and sample files only/);
+  await build(productionArgs, root);
+  const pinned = await config(production);
+  assert.equal(pinned.name, 'fixture');
+  assert.equal(pinned.main, './bundle/entry.mjs');
+  assert.equal(pinned.preview_urls, false);
+  assert.equal(pinned.assets.run_worker_first, true);
+  assert.deepEqual(pinned.vars, { WORKER_ORIGIN: 'https://' + workerHost, API_ORIGIN: 'https://' + apiHost, RUNTIMES: {} });
+  const assets = join(production, pinned.assets.directory);
+  assert.deepEqual((await readdir(assets)).sort(), ['_headers', 'index.html']);
+  assert.equal(await readFile(join(assets, 'index.html'), 'utf8'), await readFile(join(root, 'dist/index.html'), 'utf8'));
+  assert.deepEqual(await config(preview), original);
+  await build(['--temporary'], root);
+  assert.deepEqual(await config(production), pinned);
+  await build(productionArgs, root);
+  assert.equal(await readFile(join(preview, 'assets/index.html'), 'utf8'), warning);
+  await writeFile(join(root, 'dist/index.html'), warning);
+  await assert.rejects(build(productionArgs, root), /preview document/);
+  assert.deepEqual(await config(production), pinned);
+});
+
+test('generated production entry refuses cross-wiring before any asset or API access', async t => {
+  const root = await webFixture(t);
+  const dir = join(root, '.cloudflare-production.local');
+  await build(productionArgs, root);
+  const config = JSON.parse(await readFile(join(dir, 'wrangler.json'), 'utf8'));
+  const send = t.mock.method(globalThis, 'fetch', () => new Response('verified'));
+  const assets = t.mock.fn(() => new Response('asset'));
+  const { default: production } = await import(pathToFileURL(join(dir, config.main)).href);
+  const env = { ...config.vars, ASSETS: { fetch: assets } };
+  const origin = 'https://' + workerHost;
+  const other = 'https://other.synthetic.workers.dev';
+  const request = (base, path) => new Request(base + path, { headers: { cookie: 'fixture=yes' } });
+  for (const [base, overrides] of [
+    ['https://' + previewHost, {}], [other, { WORKER_ORIGIN: other }], [origin + ':444', {}],
+    ['http://' + workerHost, {}], [origin, { WORKER_ORIGIN: undefined }], [origin, { API_ORIGIN: undefined }],
+    [origin, { API_ORIGIN: PREVIEW_API }], [origin, { API_ORIGIN: 'https://other.onrender.com' }],
+  ]) {
+    for (const path of ['/', '/api/auth/me', '/oauth/start', '/assets/app.js']) {
+      assert.equal((await production.fetch(request(base, path), { ...env, ...overrides })).status, 503);
+    }
+  }
+  for (const base of [origin, origin + '.']) {
+    assert.equal((await worker.fetch(request(base, '/api/auth/me'), { ...env, API_ORIGIN: PREVIEW_API })).status, 503);
+  }
+  assert.equal((await worker.fetch(request('https://' + previewHost, '/api/auth/me'), env)).status, 503);
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(assets.mock.callCount(), 0);
+  assert.equal((await production.fetch(request(origin, '/api/auth/me?x=1'), env)).status, 200);
+  assert.equal(send.mock.callCount(), 1);
+  const [target, options] = send.mock.calls[0].arguments;
+  assert.equal(target, 'https://' + apiHost + '/api/auth/me?x=1');
+  assert.equal(options.headers.get('cookie'), 'fixture=yes');
+  assert.equal(await (await production.fetch(request(origin, '/'), env)).text(), 'asset');
+  assert.equal(assets.mock.callCount(), 1);
+});
 
 test('splits, deduplicates and exactly restores oversized modules, excluding source maps', async t => {
   const [input, output] = await setup(t);

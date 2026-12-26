@@ -2,6 +2,16 @@
 
 The release decision belongs to observed user journeys on the built app and the exact deployed candidate. Passing unit tests or receiving a successful generation response is insufficient evidence of working audio.
 
+## Cloudflare and Render
+
+The default `npm run build:cloudflare` produces an isolated preview. Keep its warning visible. Use synthetic data only. Production requires a separate Worker and API. Never repoint the preview or start a rehearsal against the original database. Startup can change the database schema.
+
+1. Record the source revision and confirm both hostnames belong to this deployment. Check free capacity, including Worker requests for static assets. Keep preview bootstrap disabled. Preserve the original signing secret for existing MFA enrollments.
+2. Rehearse on an isolated copy. Compare notebook and recording IDs, byte lengths and hashes, then check sign-in, playback, downloads and rollback. Resolve discrepancies before moving live traffic. Prevent concurrent writes during the final copy and validation. Reconcile any new writes before rollback.
+3. Build from the reviewed revision with `VITE_API_URL` unset. Check the compiled client uses the same origin. Run `npm run test:cloudflare` and `npm run test:gate:unit`. Package with two bare lowercase hostnames using `node scripts/prepare-cloudflare.mjs --production "$WorkerHost" "$ApiHost"`. A failed command can leave a previous package on disk. Only use the output of a successful build.
+4. Inspect `.cloudflare-production.local/wrangler.json` with its sibling bundle. Record the package digest. The Worker checks its hostname and both origin bindings before serving any requests. This packaging step does not deploy.
+5. On Render, `npm run build` records the revision and public host. Require `/api/health/deployment` through Cloudflare to return that same full SHA and expected API URL. A 503 means the identity is unverified. Check the browser asset hashes separately and repeat signed-in tests on the exact pair before release.
+
 ## Before deployment
 
 Use Node 22 and the repository's existing open-source configuration. No cloud credentials, account signup, Ollama model, or paid provider is needed for this deterministic gate:

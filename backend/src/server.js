@@ -1,4 +1,5 @@
 import { browserRoutes } from "./utils/browserRoutes.js";
+import { verifiedDeploymentIdentity } from "./deploymentIdentity.js";
 import { installAcceptanceTiming } from "./utils/acceptanceTiming.js";
 // STABILITY RELAY v1.0.2 - TS: 1309
 import "dotenv/config";
@@ -64,7 +65,7 @@ if (!process.env.VERCEL && process.env.RENDER !== "true") {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Generated once during vercel-build from Vercel's deployment metadata. The
+// Generated during the build from the hosting platform's metadata. The
 // absent file is expected in local development; hosted identity fails closed.
 let builtDeploymentIdentity = null;
 try {
@@ -275,18 +276,11 @@ app.get(["/health", "/api/health"], (req, res) =>
 // The generated build identity and runtime deployment metadata must agree.
 app.get("/api/health/deployment", (req, res) => {
   res.set("Cache-Control", "no-store");
-  const commitSha = process.env.VERCEL_GIT_COMMIT_SHA?.trim().toLowerCase();
-  const deploymentUrl = `https://${process.env.VERCEL_URL?.trim().toLowerCase() || ""}`;
-  if (
-    process.env.VERCEL !== "1" ||
-    !/^[a-f0-9]{40}$/.test(commitSha || "") ||
-    !/^https:\/\/[a-z0-9.-]+\.vercel\.app$/.test(deploymentUrl) ||
-    builtDeploymentIdentity?.commitSha !== commitSha ||
-    builtDeploymentIdentity?.deploymentUrl !== deploymentUrl
-  ) {
+  const identity = verifiedDeploymentIdentity(builtDeploymentIdentity);
+  if (!identity) {
     return res.status(503).json({ status: "unavailable" });
   }
-  return res.json(builtDeploymentIdentity);
+  return res.json(identity);
 });
 
 // Provider configuration is operational metadata, so expose it only to signed-in users.
