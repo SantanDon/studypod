@@ -95,6 +95,13 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   };
   const usableSources = React.useMemo(() => sources.filter(isSourceUsableForGroundedWork), [sources]);
   const skippedSourceCount = sources.length - usableSources.length;
+  const [podcastType, setPodcastType] = useState<
+    "brief" | "standard" | "deep-dive"
+  >("standard");
+  const [podcastFormat, setPodcastFormat] = useState<"dialogue" | "solo">(
+    "dialogue",
+  );
+  const [podcastFocus, setPodcastFocus] = useState("");
   const sourceScopeMessage = sourcesLoading
     ? "Checking which sources are ready for audio."
     : sourcesError
@@ -162,13 +169,6 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const [host2, setHost2] = useState("Sarah");
   const [host1Voice, setHost1Voice] = useState("am_onyx");
   const [host2Voice, setHost2Voice] = useState("af_nova");
-  const [podcastType, setPodcastType] = useState<
-    "brief" | "standard" | "deep-dive"
-  >("standard");
-  const [podcastFormat, setPodcastFormat] = useState<"dialogue" | "solo">(
-    "dialogue",
-  );
-  const [podcastFocus, setPodcastFocus] = useState("");
 
   const { savePodcast, podcasts, loadAudio, scopeKey, assertCurrent } = usePodcastHistory(safeNotebookId);
   const playSavedEpisode = (url: string, title: string, podcastId: string) => {
