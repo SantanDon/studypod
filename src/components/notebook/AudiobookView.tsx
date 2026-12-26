@@ -1,3 +1,4 @@
+import { BrowserAudiobook } from "./BrowserAudiobook";
 import { ScanOriginal } from "./ScanOriginal";
 import { remainingScanWords, nextScanWord } from "@/lib/extraction/scanWord";
 import { prepareSourceNarration, sourceMetadata } from '@/lib/audio/sourceNarration';
@@ -1194,7 +1195,7 @@ export default function AudiobookView({
     }
     if (command.operation === 'resume' && (!existing || existing.notebookId !== notebookId || !['paused', 'failed', 'cancelled'].includes(existing.status))) { finish(false, 'There is no paused, failed or cancelled audiobook for this source to retry.'); return; }
     if (command.operation === 'generate' && !audiobookRuntimeAvailable) {
-      finish(false, runtimeCapabilities?.reason || 'Full source read-aloud is not available on this server. No audio was created. Podcast discussion is a different tool, not a substitute.');
+      finish(false, 'Open Audiobook in Studio, choose your text, then select Narrate section. No audio has been created yet.');
       return;
     }
     const originalSource = sources.find(item => item.id === book.id);
@@ -1483,7 +1484,7 @@ export default function AudiobookView({
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold">Audiobook</h2>
             <p className="truncate text-[11px] text-muted-foreground">
-              Turn a book into chaptered, downloadable audio
+              {audiobookRuntimeAvailable ? "Turn a book into chaptered, downloadable audio" : "Read aloud and save on this device"}
             </p>
           </div>
         </div>
@@ -1511,7 +1512,7 @@ export default function AudiobookView({
         </div>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&>div>div]:!block">
         <div className="space-y-5 p-4 pb-10">
           {audiobookRuntimeAvailable && (
             <div className="grid grid-cols-4 overflow-hidden rounded-xl border border-border bg-card text-center text-[11px]">
@@ -1539,25 +1540,7 @@ export default function AudiobookView({
               Checking audiobook availability…
             </Card>
           ) : !audiobookRuntimeAvailable ? (
-            <Card
-              className="border-amber-200 bg-amber-50/70 p-6 text-center shadow-none dark:border-amber-900/70 dark:bg-amber-950/20"
-              data-testid="audiobook-local-beta"
-            >
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
-                <Headphones className="h-5 w-5" />
-              </div>
-              <h3 className="mt-4 text-base font-semibold">
-                {runtimeCapabilities.localBeta ? "Audiobook is a local beta" : "Audiobook unavailable"}
-              </h3>
-              {runtimeCapabilities.localBeta && (<p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-                Audiobook creation is in local beta. Keep StudyPod open while it
-                reads your book; finished audio stays available here.
-              </p>)}
-              <p className="mx-auto mt-3 max-w-md rounded-lg border border-amber-200 bg-background/70 px-3 py-2 text-xs leading-5 text-muted-foreground dark:border-amber-900/70">
-                {runtimeCapabilities?.reason ||
-                  "This StudyPod setup does not support full-book narration."}
-              </p>
-            </Card>
+            <BrowserAudiobook key={notebookId} sources={(sources || []).filter(source => source.notebook_id === notebookId)} />
           ) : ebooks.length === 0 ? (
             <Card className="border-dashed p-6 text-center shadow-none">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">

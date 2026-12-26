@@ -43,6 +43,18 @@ test('guest notebook persists and exposes sources, chat, studio, and honest audi
   await page.getByRole('button', { name: /^Audiobook Local beta/ }).click();
   await expect(page.getByTestId('audiobook-workspace')).toBeVisible();
   await expect(page.getByTestId('audiobook-local-beta')).toBeVisible();
+    const reader = page.getByTestId('audiobook-local-beta');
+    await reader.locator('input[type=file]').setInputFiles({
+      name: 'Garden.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Chapter One\nThe first tray is blue.\nChapter Two\nThe second tray is green.'),
+    });
+    const excerpt = reader.getByRole('region', { name: 'Text to narrate' });
+    await expect(excerpt).toContainText('first tray');
+    await expect(excerpt).not.toContainText('second tray');
+    await reader.getByRole('combobox', { name: /Section 1 of 2/ }).selectOption('1');
+    await expect(excerpt).toContainText('second tray');
+    await expect(reader.getByRole('button', { name: 'Narrate section' })).toBeEnabled();
   for (const id of ['audiobook-add-book', 'audiobook-create-full', 'audiobook-book-upload']) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }

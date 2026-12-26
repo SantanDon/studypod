@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Download, FolderDown, Headphones, Loader2, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { Source } from "@/hooks/useSources";
+import { isSourceUsableForGroundedWork } from "@/lib/sources/sourceProcessing";
+import { bookSections } from "@/lib/audio/bookSections";
+import { MAX_CHAPTER_CHARS, generateBrowserChapter } from "@/lib/tts/browserChapter";
+
+const maxChars = 2_000_000;
+const selectStyle = "block min-h-11 w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-background px-3 text-base font-normal text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
+const directoryPicker = (window as Window & {
+  showDirectoryPicker?: (opts: {mode: "readwrite"}) => Promise<FileSystemDirectoryHandle>;
+}).showDirectoryPicker;
+
+function canRead(text: string) {
+  return text.length <= maxChars && text.trim().length > 0 && !text.includes("\0") && !text.includes("\uFFFD");
+}
+
+async function saveSection(folder: FileSystemDirectoryHandle, name: string, blob: Blob, signal: AbortSignal) {
+  const file = await folder.getFileHandle(name, { create: true });
+  const stream = await file.createWritable();
+  try {
+    signal.throwIfAborted();
+    await stream.write(blob);
+    signal.throwIfAborted();
+    await stream.close();
+  } catch (error) {
+    await stream.abort().catch((): void => {});
+    throw error;
+  }
+}
+
+export function BrowserAudiobook({ sources }: { sources: Source[] }) {
+  const items = useMemo(() => sources.filter(source =>
+    ["pdf", "ebook", "doc", "text", "copied-text", "website"].includes(source.type) &&
+    isSourceUsableForGroundedWork(source) && source.processing_status !== "degraded" &&
+    canRead(source.content || "")
+  ), [sources]);
+  const [local, setLocal] = useState<{id: string; title: string; content: string}>();
+  const [selected, setSelected] = useState("");
+  const [index, setIndex] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [audio, setAudio] = useState<{url: string; title: string; name: string}>();
+  const input = useRef<HTMLInputElement>(null);
+  const active = useRef<AbortController>();
+  const choices = local ? [local, ...items] : items;
+  const book = choices.find(item => item.id === selected) || choices[0];
+  const sections = useMemo(() => bookSections(book?.content || "", MAX_CHAPTER_CHARS), [book?.content]);
+  const position = Math.min(index, sections.length - 1);
+  const section = sections[position];
+
+  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url); }, [audio]);
+  function choose(id: string) {
+    setSelected(id);
+    setIndex(0);
+    setError("");
+    setStatus("");
+  }
+  async function run(task: (signal: AbortSignal) => Promise<void>) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      await task(controller.signal);
+    } catch (failure) {
+      if (controller.signal.aborted || (failure instanceof Error && failure.name === "AbortError")) {
+        setStatus("Stopped. Any sections already saved are still on your device.");
+      } else {
+        setStatus("");
+        setError(failure instanceof Error ? failure.message : "Try again with a smaller file.");
+      }
+    } finally {
+      active.current = undefined;
+      setBusy(false);
+    }
+  }
+
+  function open(file: File) {
+    return run(async signal => {
+      if (file.size > 20 * 1024 * 1024 || !/\.(pdf|md|txt)$/iu.test(file.name)) throw new Error("Choose a PDF, TXT or Markdown file up to 20 MB.");
+      setStatus("Opening your book…");
+      let content: string;
+      if (/\.pdf$/iu.test(file.name)) {
+        const { enhancedPDFExtraction } = await import("@/lib/extraction/pdfExtractor");
+        signal.throwIfAborted();
+        let review = false;
+        const result = await enhancedPDFExtraction(file, {
+          signal,
+          onScan: (page, total) => setStatus("Reading page " + page + " of " + total),
+          onPage: (_, needsReview) => { if (needsReview) review = true; },
+        });
+        signal.throwIfAborted();
+        if (!result.success || review || result.metadata.extractedPages !== result.metadata.totalPages) {
+          throw new Error("Some pages couldn't be read reliably. Open a text copy or review the PDF in Sources first.");
+        }
+        content = result.content;
+      } else content = await file.text();
+      signal.throwIfAborted();
+      if (!canRead(content)) throw new Error("Choose readable text up to 2 million characters. For longer books, open one volume at a time.");
+      const id = crypto.randomUUID();
+      setLocal({id, title: file.name, content});
+      choose(id);
+    });
+  }
+
+  function generate(all: boolean) {
+    return run(async signal => {
+      const title = book.title.replace(/\.(txt|pdf|md)$/iu, "");
+      const stem = title.replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 60) || "Book";
+      let folder: FileSystemDirectoryHandle | undefined;
+      if (all) {
+        if (!directoryPicker) throw new Error("Save one section at a time in this browser.");
+        const directory = await directoryPicker.call(window, {mode: "readwrite"});
+        signal.throwIfAborted();
+        folder = await directory.getDirectoryHandle("StudyPod " + stem + " " + crypto.randomUUID(), {create: true});
+      }
+      const end = all ? sections.length : position + 1;
+      for (let i = position; i < end; i++) {
+        signal.throwIfAborted();
+        const label = "Section " + (i + 1) + " of " + sections.length;
+        const name = String(i + 1).padStart(4, "0") + " - " + stem + ".wav";
+        const blob = await generateBrowserChapter(sections[i].text, {
+          signal,
+          onProgress: (done, total) => setStatus(label + " · " + (done ? Math.round(100 * done / total) + "%" : "Preparing voice…")),
+        });
+        signal.throwIfAborted();
+        if (folder) await saveSection(folder, name, blob, signal);
+        signal.throwIfAborted();
+        setIndex(i);
+        setAudio({url: URL.createObjectURL(blob), title: title + " · " + label, name});
+      }
+      setStatus(folder ? "Saved " + (end - position) + " sections in " + folder.name + "." : "Ready to play or download.");
+    });
+  }
+
+  return <section data-testid="audiobook-local-beta" className="mx-auto min-w-0 max-w-xl space-y-4">
+    <input type="file" ref={input} hidden accept=".pdf,.txt,.md" aria-label="Choose a book file" onChange={event => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (file) void open(file);
+    }} />
+    <div className="space-y-4 rounded-2xl border bg-card p-4">
+      <div className="flex items-center gap-3">
+        <BookOpen aria-hidden className="size-5 shrink-0 text-primary" />
+        <h3 className="text-base font-semibold">{book ? "Choose what to read" : "Open a book"}</h3>
+      </div>
+      {book && <label className="block space-y-2 text-sm font-medium">
+        <span>Book or source</span>
+        <select className={selectStyle} disabled={busy} value={book.id} onChange={e => choose(e.target.value)}>
+          {choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+      </label>}
+      <div>
+        <Button className="min-h-11 w-full gap-2 rounded-xl" variant={book ? "outline" : "default"} disabled={busy} onClick={() => input.current?.click()}>
+          <Plus aria-hidden className="size-4" /> Open a file
+        </Button>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">PDF, TXT or Markdown up to 20 MB. Files opened here stay on this device.</p>
+      </div>
+      {section && <>
+        <label className="block space-y-2 text-sm font-medium">
+          <span>Section {position + 1} of {sections.length}</span>
+          {sections.length > 1 && <select className={selectStyle} disabled={busy} value={position} onChange={e => {setIndex(Number(e.target.value)); setStatus(""); setError("");}}>
+            {sections.map((item, i) => <option key={i} value={i}>{i + 1}. {item.label}</option>)}
+          </select>}
+        </label>
+        <div tabIndex={0} role="region" aria-label="Text to narrate" className="max-h-40 overflow-y-auto whitespace-pre-line rounded-xl bg-muted/60 p-3 font-serif text-base leading-7 [overflow-wrap:anywhere]">{section.text}</div>
+      </>}
+      <p className="text-sm leading-5 text-muted-foreground">Your browser downloads an English voice once. Keep this panel open while it reads.</p>
+      {busy ? <Button className="min-h-11 w-full gap-2" variant="outline" onClick={() => active.current?.abort()}><Loader2 aria-hidden className="size-4 animate-spin" /> Cancel</Button> :
+        section && <div className="space-y-2">
+          <Button className="min-h-11 w-full gap-2 rounded-xl" onClick={() => void generate(false)}><Headphones aria-hidden className="size-4" /> Narrate section</Button>
+          {directoryPicker && sections.length - position > 1 && <Button variant="outline" className="min-h-11 w-full gap-2 whitespace-normal rounded-xl" onClick={() => void generate(true)}>
+            <FolderDown aria-hidden className="size-4 shrink-0" /> {position === 0 ? "Save whole book to folder" : "Save from here to end"}
+          </Button>}
+        </div>}
+    </div>
+    <p role="status" className="text-sm [overflow-wrap:anywhere] empty:hidden">{status}</p>
+    {error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>}
+    {audio && <div className="space-y-3 rounded-2xl border bg-card p-4">
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">{audio.title}</p>
+      <audio className="w-full min-w-0" aria-label={audio.title} key={audio.url} controls src={audio.url} />
+      <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
+      <p className="text-xs leading-5 text-muted-foreground">Save this recording before closing the panel or making another one.</p>
+    </div>}
+  </section>;
+}

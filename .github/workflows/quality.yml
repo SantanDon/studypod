@@ -65,6 +65,20 @@ jobs:
           npm run test:cloudflare
           node scripts/prepare-cloudflare.mjs
 
+      # Keep the tested public assets available for a manual, preview-only deploy.
+      # Never upload the checkout, service credentials, or browser state.
+      - name: Retain Cloudflare preview assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/studypod-cloudflare-preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-preview-${{ github.sha }}
+          path: |
+            .cloudflare/assets/
+            .cloudflare/wrangler.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Install browser acceptance runtime
         run: npx playwright install --with-deps chromium
 

@@ -53,11 +53,16 @@ export function selectCaptionTrack(tracks = [], preferredLanguage = 'en') {
 
 export function buildYouTubeCaptionUrl(baseUrl, format = 'json3') {
   const url = new URL(baseUrl, 'https://www.youtube.com');
-  // Caption URLs may already contain fmt=srv3. Appending another fmt is ambiguous.
-  if (format) url.searchParams.set('fmt', format);
-  else url.searchParams.delete('fmt');
+  // Editing searchParams re-encodes the entire query. Keep the native URL intact.
+  if (format && (url.searchParams.get('fmt') !== format || url.searchParams.getAll('fmt').length > 1)) {
+    url.searchParams.set('fmt', format);
+  }
   return url.toString();
 }
+
+// A format request is a hint. Only send known caption documents to the
+// permissive XML parser, which also matches ordinary HTML paragraphs.
+const CAPTION_XML_ROOT = /^(?:<\?xml\s[^>]*\?>\s*)?<(?:timedtext|transcript)(?:\s|>)/i;
 
 export async function recoverYouTubeCaptions(tracks = [], {
   preferredLanguage = 'en', fetchText, parseJson, parseXml, maxTracks = 2,
@@ -66,11 +71,17 @@ export async function recoverYouTubeCaptions(tracks = [], {
   for (let attempt = 0; remaining.length && attempt < maxTracks; attempt += 1) {
     const track = selectCaptionTrack(remaining, preferredLanguage);
     remaining.splice(remaining.indexOf(track), 1);
+    let previousUrl;
     for (const format of ['json3', null]) {
       try {
-        const text = await fetchText(buildYouTubeCaptionUrl(track.baseUrl, format));
-        if (!text?.trim()) continue;
-        const transcript = (format ? parseJson(text) : parseXml(text))
+        const url = buildYouTubeCaptionUrl(track.baseUrl, format);
+        if (url === previousUrl) continue;
+        previousUrl = url;
+        const text = (await fetchText(url))?.trim();
+        if (!text) continue;
+        const isJson = text.startsWith('{');
+        if (!isJson && !CAPTION_XML_ROOT.test(text)) continue;
+        const transcript = (isJson ? parseJson(text) : parseXml(text))
           .filter(segment => String(segment?.text || '').trim());
         if (transcript.length) return { transcript, track };
       } catch {
