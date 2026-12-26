@@ -4,6 +4,7 @@
  * Uses higher-quality voices and improved settings for professional audio
  */
 
+import { loadKokoro } from './loadKokoro';
 import { TTSProvider, TTSVoice, TTSRequest, TTSResponse } from './ttsService';
 import { KokoroVoiceId } from './kokoroTTSProvider';
 import { generateCompleteKokoroAudio } from './kokoroTokenGeneration';
@@ -66,7 +67,7 @@ export class KokoroPremiumTTSProvider implements TTSProvider {
 
     try {
       // Dynamic import to avoid loading unless needed
-      const { KokoroTTS } = await import('kokoro-js');
+      const KokoroTTS = await loadKokoro();
 
       console.log('🎭 Initializing Kokoro Premium TTS...');
 

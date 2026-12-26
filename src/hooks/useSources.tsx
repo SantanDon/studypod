@@ -1,3 +1,4 @@
+import { notebookPollInterval } from '@/lib/notebookPolling';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   localStorageService,
@@ -88,7 +89,7 @@ export const useSources = (notebookId?: string) => {
       );
     },
     enabled: !!notebookId,
-    refetchInterval: isAuthenticated ? 5000 : false,
+    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status, query.state.data),
   });
 
   // Refresh sources when notebook or user changes

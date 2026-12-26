@@ -1,3 +1,4 @@
+import { notebookPollInterval } from '@/lib/notebookPolling';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthState } from "@/hooks/useAuthState";
 import { useGuest } from "@/hooks/useGuest";
@@ -55,7 +56,7 @@ export const useNotebooks = () => {
     },
     enabled: !authLoading && !!effectiveUserId,
     // Add polling so notebooks created by agents appear automatically
-    refetchInterval: isAuthenticated ? 10000 : false,
+    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status),
     retry: (failureCount: number, err: unknown) => {
       // Don't retry on auth errors
       const msg =

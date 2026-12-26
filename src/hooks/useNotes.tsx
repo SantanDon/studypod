@@ -1,3 +1,4 @@
+import { notebookPollInterval } from '@/lib/notebookPolling';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { localStorageService } from "@/services/localStorageService";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -74,7 +75,7 @@ export const useNotes = (notebookId?: string) => {
     },
     enabled: !!notebookId && !!effectiveUserId,
     // Refresh often so agent-created notes appear quickly
-    refetchInterval: isAuthenticated ? 10000 : false,
+    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status),
   });
 
   // ─── CREATE ────────────────────────────────────────────────────────────────

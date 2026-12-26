@@ -29,6 +29,40 @@ async function upload() {
   await waitFor(() => expect(mocks.update.mock.calls.some(([call]) => call.updates.processing_status === 'failed')).toBe(true));
 }
 describe('authenticated source save interruption', () => {
+  it('only acknowledges an agent file once the source save completes', async () => {
+    mocks.upload.mockResolvedValue({ success: true, content: 'Synthetic Cedar facts', filePath: 'synthetic.txt' });
+    let acknowledge!: (value: unknown) => void;
+    mocks.process.mockReturnValue(new Promise(resolve => { acknowledge = resolve; }));
+    const { result } = renderHook(() => useAddSourcesHandlers('notebook', vi.fn(), false));
+    let saved: boolean | undefined;
+    await act(async () => {
+      const done = result.current.handleFileUpload([new File(['sample'], 'lecture.txt', { type: 'text/plain' })], true);
+      void done.then(value => { saved = value; });
+      await waitFor(() => expect(mocks.process).toHaveBeenCalledOnce());
+      expect(saved).toBeUndefined();
+      acknowledge({ sourceId: 'source', status: 'completed' });
+      expect(await done).toBe(true);
+    });
+  });
+
+  it('keeps an agent file when the receipt belongs to another source', async () => {
+    mocks.upload.mockResolvedValue({ success: true, content: 'Synthetic Cedar facts', filePath: 'synthetic.txt' });
+    mocks.process.mockResolvedValue({ sourceId: 'other-source', status: 'completed', success: true });
+    const { result } = renderHook(() => useAddSourcesHandlers('notebook', vi.fn(), false));
+    await act(async () => {
+      const file = new File(['synthetic'], 'lecture.txt', { type: 'text/plain' });
+      expect(await result.current.handleFileUpload([file], true)).toBe(false);
+    });
+  });
+
+  it('keeps an agent file in the dropbox on upload failure', async () => {
+    const { result } = renderHook(() => useAddSourcesHandlers('notebook', vi.fn(), false));
+    await act(async () => {
+      const file = new File(['synthetic'], 'lecture.txt', { type: 'text/plain' });
+      expect(await result.current.handleFileUpload([file], true)).toBe(false);
+    });
+  });
+
   it.each(['completed', 'degraded'] as const)('releases %s acknowledged uploads after the notebook UI unmounts', async status => {
     mocks.upload.mockResolvedValue({ success: true, content: 'Synthetic Cedar facts', filePath: 'synthetic.txt' });
     let acknowledge!: (value: unknown) => void;

@@ -5,6 +5,7 @@
  * This worker handles heavy ONNX inference without blocking the UI
  */
 
+import { loadKokoro } from './loadKokoro';
 import { generateCompleteKokoroAudio } from './kokoroTokenGeneration';
 
 // Worker message types
@@ -57,7 +58,7 @@ async function initializeKokoro(): Promise<void> {
   
   try {
     postResponse({ type: 'progress', message: 'Preparing the voices on this device…', percentage: 10 });
-    const { KokoroTTS } = await import('kokoro-js');
+    const KokoroTTS = await loadKokoro();
 
     // The compact ONNX model keeps the first download and peak memory low on mobile.
     let reported = -1;

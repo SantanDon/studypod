@@ -6,6 +6,7 @@
  * This is the DEFAULT provider - no setup required!
  */
 
+import { loadKokoro as loadKokoroClass } from './loadKokoro';
 import { TTSProvider, TTSVoice, TTSRequest, TTSResponse } from './ttsService';
 import { generateCompleteKokoroAudio } from './kokoroTokenGeneration';
 
@@ -74,7 +75,7 @@ async function loadKokoro(): Promise<KokoroTtsInstance> {
   loadPromise = (async () => {
     try {
       console.log('🎙️ Loading Kokoro TTS (first time may take a moment)...');
-      const { KokoroTTS } = await import('kokoro-js');
+      const KokoroTTS = await loadKokoroClass();
       
       // Initialize with fp32 for better quality (q8 can cause gibberish)
       kokoroInstance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import apiService from '../services/apiService';
@@ -19,51 +19,63 @@ export const useAgentIngestion = (notebookId: string | undefined) => {
   // Hook into the main file upload pipeline, ignoring the UI modal states
   const { handleFileUpload } = useAddSourcesHandlers(notebookId, () => {}, false);
 
+  const upload = useRef(handleFileUpload);
+  useEffect(() => { upload.current = handleFileUpload; }, [handleFileUpload]);
+  const accessToken = session?.access_token;
+
   useEffect(() => {
-    if (!notebookId || !session?.access_token) return;
+    if (!notebookId || !accessToken) return;
+    const attempted = new Set<string>();
+    let busy = false;
 
     const controller = new AbortController();
     const checkAndProcessPendingUploads = async () => {
+      if (busy || controller.signal.aborted || document.hidden) return;
+      busy = true;
       try {
-        const { success, pendingUploads } = await apiService.getPendingAgentUploads(notebookId, session.access_token, controller.signal);
-        
-        if (success && pendingUploads && pendingUploads.length > 0) {
-          console.log(`🤖 Agent Ingestion: Found ${pendingUploads.length} pending files.`);
+        const { success, pendingUploads } = await apiService.getPendingAgentUploads(notebookId, accessToken, controller.signal);
+
+        if (!controller.signal.aborted && success && Array.isArray(pendingUploads) && pendingUploads.some((item: { id: string }) => !attempted.has(item.id))) {
           setIsIngesting(true);
 
-          for (const upload of pendingUploads) {
-            setIngestionStatus(`Processing agent file: ${upload.file_name}...`);
+          for (const pending of pendingUploads) {
+            if (controller.signal.aborted) return;
+            if (attempted.has(pending.id)) continue;
+            setIngestionStatus(`Processing agent file: ${pending.file_name}...`);
             try {
               // 1. Download the raw blob securely
-              const fileBlob = await apiService.downloadAgentUpload(upload.id, session.access_token);
-              
+              const fileBlob = await apiService.downloadAgentUpload(pending.id, accessToken);
+
               // 2. Synthesize a File object for the document processor
-              const syntheticFile = new File([fileBlob], upload.file_name, {
-                type: upload.mime_type || 'application/octet-stream',
+              const syntheticFile = new File([fileBlob], pending.file_name, {
+                type: pending.mime_type || 'application/octet-stream',
               });
 
               // 3. Process, encrypt, and push to E2EE Database natively
-              await handleFileUpload([syntheticFile]);
+              if (controller.signal.aborted) return;
+              // Avoid creating duplicate failed sources on each poll. Reopen to retry.
+              attempted.add(pending.id);
+              const saved = await upload.current([syntheticFile], true);
+              if (controller.signal.aborted || !saved) continue;
 
               // 4. Delete the raw file from the backend agent dropbox
-              await apiService.deleteAgentUpload(upload.id, session.access_token);
-              console.log(`✅ Agent Ingestion: Successfully processed and secured ${upload.file_name}`);
-            } catch (err) {
-              console.error(`❌ Agent Ingestion: Failed to process ${upload.file_name}`, err);
+              await apiService.deleteAgentUpload(pending.id, accessToken);
+            } catch {
+              if (!controller.signal.aborted) console.warn('Agent import was interrupted. Reopen this notebook to retry.');
             }
           }
-          
-          setIngestionStatus(null);
-          
+
+          if (!controller.signal.aborted) setIngestionStatus(null);
+
           // Force refresh sources list once all pending files are handled
-          if (notebookId) {
-            console.log("🤖 Agent Ingestion: All files processed, invalidating sources query...");
+          if (!controller.signal.aborted) {
             queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
           }
         }
       } catch (err) {
         if (shouldReportNetworkError(err, controller.signal)) console.error("Error during agent ingestion polling:", err);
       } finally {
+        busy = false;
         if (!controller.signal.aborted) setIsIngesting(false);
       }
     };
@@ -76,7 +88,7 @@ export const useAgentIngestion = (notebookId: string | undefined) => {
       controller.abort();
       clearInterval(interval);
     };
-  }, [notebookId, session, handleFileUpload, queryClient]);
+  }, [notebookId, accessToken, queryClient]);
 
   return { isIngesting, ingestionStatus };
 };

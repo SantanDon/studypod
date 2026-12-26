@@ -1,3 +1,4 @@
+import { notebookPollInterval } from '@/lib/notebookPolling';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { useGuest } from '@/hooks/useGuest';
@@ -38,7 +39,7 @@ export function useDocuments(notebookId?: string) {
         : localDocumentService.list(notebookId);
     },
     enabled: Boolean(notebookId && effectiveUserId),
-    refetchInterval: isAuthenticated ? 10_000 : false,
+    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['documents', notebookId] });

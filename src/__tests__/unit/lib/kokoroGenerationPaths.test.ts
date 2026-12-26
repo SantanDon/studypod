@@ -18,7 +18,7 @@ const { engine, infer } = vi.hoisted(() => {
     },
   };
 });
-vi.mock('kokoro-js', () => ({ KokoroTTS: { from_pretrained: vi.fn(async () => engine) } }));
+vi.mock('kokoro-js', () => ({ env: { wasmPaths: 'https://cdn.example/' }, KokoroTTS: { from_pretrained: vi.fn(async () => engine) } }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); infer.mockClear(); });
 
 describe('browser Kokoro generation entry points', () => {
@@ -30,6 +30,7 @@ describe('browser Kokoro generation entry points', () => {
       await expect(provider.synthesize({ text: 'a'.repeat(600), voice: 'af_heart', speed: 1 }))
         .rejects.toThrow('unsplittable');
     }
+    expect((await import('kokoro-js')).env.wasmPaths).toEqual({});
     expect(infer).not.toHaveBeenCalled();
   });
 

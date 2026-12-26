@@ -1,3 +1,4 @@
+import { notebookPollInterval } from '@/lib/notebookPolling';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiService } from '@/services/apiService';
 import { useStudioIdentity } from '@/services/studioApiService';
@@ -37,7 +38,7 @@ export const useTasks = (notebookId?: string) => {
       if (!Array.isArray(raw)) throw new Error('Saved tasks could not be read. Please retry.');
       return raw.map(normalizeTask);
     },
-    enabled: eligible, refetchInterval: eligible ? 15000 : false,
+    enabled: eligible, refetchInterval: query => notebookPollInterval(eligible, query.state.status),
   });
   const mutation = useMutation({
     mutationFn: async ({ content, priority = 'medium' }: { content: string; priority?: Task['priority']; sourceId?: string }) => {

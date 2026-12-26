@@ -50,7 +50,7 @@ export function useAddSourcesHandlers(
   }, [open]);
 
   const handleFileUpload = useCallback(
-    async (selectedFiles: File[]) => {
+    async (selectedFiles: File[], waitForSave = false) => {
       const { accepted: files, rejected } = validateSourceFiles(selectedFiles);
       if (rejected.length > 0) {
         const details = rejected
@@ -165,8 +165,10 @@ export function useAddSourcesHandlers(
 
           // The sidebar may be unmounted by an error boundary. Release the
           // reload guard here only after this source's terminal save is acknowledged.
-          if (interruptionScope && processingResult.sourceId === sourceId &&
-            (processingResult.status === "completed" || processingResult.status === "degraded")) {
+          const saved = processingResult.sourceId === sourceId &&
+            (processingResult.status === "completed" || processingResult.status === "degraded");
+          if (waitForSave && !saved) throw new Error("Source save was not confirmed.");
+          if (interruptionScope && saved) {
             clearUploadInterruption(interruptionScope, sourceId);
           }
 
@@ -260,7 +262,7 @@ export function useAddSourcesHandlers(
           variant: creationFailures.length > 0 ? "destructive" : "default",
         });
 
-        void (async () => {
+        const processing = (async () => {
           let enrichmentSource: {
             filePath: string;
             sourceType: UploadSourceType;
@@ -303,7 +305,10 @@ export function useAddSourcesHandlers(
               variant: "destructive",
             });
           }
+          return failed === 0 && creationFailures.length === 0;
         })();
+        // The agent dropbox must retain the original until the final save succeeds.
+        if (waitForSave) return await processing;
       } catch (error) {
         console.error("Error creating sources:", error);
         setIsLocallyProcessing(false);

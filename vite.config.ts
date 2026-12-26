@@ -5,6 +5,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import net from "net";
 import { Agent } from "node:http";
 
+// kokoro-js ships its voices but hardcodes remote URLs in the browser build.
+// Keep the worker and main thread on the same version as the installed engine.
+const voiceDir = path.resolve("node_modules/kokoro-js/voices");
+const voicePrefix = "assets/kokoro-" + JSON.parse(readFileSync(path.join(voiceDir, "../package.json"), "utf8")).version + "/";
+const bundledVoices = () => ({
+  name: "kokoro-local-voices",
+  apply: "build" as const,
+  transform(code: string, id: string) {
+    if (!id.replaceAll("\\", "/").includes("/kokoro-js/dist/")) return;
+    const remote = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/";
+    if (code.includes(remote)) return code.replaceAll(remote, "/" + voicePrefix);
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(async ({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -60,10 +74,13 @@ export default defineConfig(async ({ mode }) => {
   const backendTarget = `http://127.0.0.1:${backendPort}`;
 
   return {
-    plugins: [react(), {
+    plugins: [react(), bundledVoices(), {
       name: "speech-runtime",
       apply: "build",
       generateBundle() {
+        for (const name of readdirSync(voiceDir).filter(file => file.endsWith(".bin"))) {
+          this.emitFile({ type: "asset", fileName: voicePrefix + name, source: readFileSync(path.join(voiceDir, name)) });
+        }
         const dir = path.resolve("node_modules/onnxruntime-web/dist");
         for (const name of ["ort-wasm-simd-threaded.asyncify.wasm", "ort-wasm-simd-threaded.asyncify.mjs",
           "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) {
@@ -129,6 +146,7 @@ export default defineConfig(async ({ mode }) => {
       include: ["pdfjs-dist", "@mozilla/readability"],
     },
     worker: {
+      plugins: () => [bundledVoices()],
       format: "es",
     },
     build: {

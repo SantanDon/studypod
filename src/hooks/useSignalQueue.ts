@@ -1,3 +1,4 @@
+import { notebookPollInterval } from '@/lib/notebookPolling';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiService } from "@/services/apiService";
@@ -43,7 +44,7 @@ export const useSignalQueue = (params?: { status?: string; platform?: string; no
       return ApiService.fetchSignalQueue(session!.access_token, params);
     },
     enabled: isAuthenticated,
-    refetchInterval: 10000, // Refresh every 10s
+    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status),
   });
 
   // Fetch stats
@@ -55,7 +56,7 @@ export const useSignalQueue = (params?: { status?: string; platform?: string; no
       return res.stats as SignalQueueStats;
     },
     enabled: isAuthenticated,
-    refetchInterval: 10000,
+    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status),
   });
 
   // Create queue item
