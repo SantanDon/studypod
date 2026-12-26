@@ -1,3 +1,4 @@
+import { GuestBanner } from '@/components/auth/AuthPrompt';
 import { useNotebookLayout } from '@/hooks/useNotebookLayout';
 import { NotebookBookWorkspace } from '@/components/notebook/NotebookBookWorkspace';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -98,7 +99,8 @@ const Notebook = () => {
   }
 
   return (
-    <div className="h-screen bg-background flex flex-col overflow-hidden text-foreground">
+    <div className="h-dvh bg-background flex flex-col overflow-hidden text-foreground" data-notebook-view>
+      <GuestBanner />
       <NotebookHeader 
         title={notebook?.title || 'Untitled Notebook'} 
         notebookId={notebookId} 

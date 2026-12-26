@@ -32,6 +32,7 @@ interface ChatInputProps {
   disabled: boolean;
   isLoading: boolean;
   sourceCount: number;
+  remainingMessages?: number;
   exampleQuestions?: string[];
   onExampleQuestionClick?: (question: string) => void;
   placeholder?: string;
@@ -45,6 +46,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   disabled,
   isLoading,
   sourceCount,
+  remainingMessages,
   exampleQuestions = [],
   onExampleQuestionClick,
   placeholder = "Start typing...",
@@ -106,7 +108,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   const shouldShowExamples = !disabled && !isLoading && !message.trim() && exampleQuestions.length > 0;
 
   return (
-    <div className="p-3 sm:p-6 border-t border-border flex-shrink-0 bg-background dark:bg-background">
+    <div className="p-3 sm:px-5 sm:py-4 border-t border-border shrink-0 bg-background">
       <div className="max-w-4xl mx-auto">
         <div className="flex gap-2 sm:gap-4">
           <div className="min-w-0 flex-1 relative">
@@ -120,17 +122,19 @@ const ChatInput: React.FC<ChatInputProps> = ({
               onPaste={handlePaste}
               onDrop={handleDrop}
               onDragOver={(e) => e.preventDefault()}
-              className={`h-11 sm:h-10 ${message ? 'pr-3' : 'pr-20'}`}
+              className={`h-12 rounded-xl bg-muted/35 text-base sm:text-sm ${message ? 'pr-3' : 'pr-20'}`}
               disabled={disabled || isLoading}
             />
             {!message && (
-              <div className="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 text-sm text-muted-foreground">
-                {sourceCount} source{sourceCount !== 1 ? 's' : ''}
+              <div className="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 text-xs text-muted-foreground">
+                {remainingMessages == null
+                  ? <>{sourceCount} source{sourceCount !== 1 ? 's' : ''}</>
+                  : <span aria-label={`${remainingMessages} messages left`}>{remainingMessages} left</span>}
               </div>
             )}
           </div>
           <Button
-            className="h-11 min-w-11 shrink-0 sm:h-10"
+            className="h-12 min-w-12 rounded-xl shrink-0"
             onClick={onSend}
             aria-label="Send message"
             disabled={!message.trim() || disabled || isLoading}
@@ -150,7 +154,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
         )}
 
         {shouldShowExamples && (
-          <section aria-label="Suggested learning questions" className="mt-3 flex max-h-32 flex-wrap gap-2 overflow-y-auto p-1">
+          <section aria-label="Suggested learning questions" className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto p-0.5">
             {exampleQuestions.map((question) => (
               <Button
                 key={question}
@@ -158,7 +162,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
                 size="sm"
                 aria-label={`Suggested question: ${getExampleQuestionLabel(question)}`}
                 title={question}
-                className="h-auto max-w-full whitespace-normal break-words px-3 py-2 text-left text-sm leading-snug"
+                className="h-auto min-h-9 max-w-full whitespace-normal break-words rounded-full px-3 py-1.5 text-left text-xs font-medium leading-snug"
                 onClick={() => onExampleQuestionClick?.(question)}
               >
                 {getExampleQuestionLabel(question)}

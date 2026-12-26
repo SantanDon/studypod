@@ -86,7 +86,7 @@ const AppContent = () => {
   return (
     <>
       {import.meta.env.VITE_VERCEL_ANALYTICS === 'true' && <Analytics beforeSend={redactAnalyticsEvent} />}
-      {location.pathname !== '/' && <GuestBanner />}
+      {location.pathname !== '/' && !location.pathname.startsWith('/notebook/') && <GuestBanner />}
       <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
       <Suspense key={location.pathname} fallback={<RouteFallback />}>
         <Routes>

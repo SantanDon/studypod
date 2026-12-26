@@ -2,7 +2,8 @@ import StudioAudioCommandCard from './StudioAudioCommandCard';
 import { parseStudioAudioIntent, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Bot, List, Loader2, MessageSquare, RefreshCw, Search, Share2 } from 'lucide-react';
+import { Bot, List, Ellipsis, MessageSquare, RefreshCw, Search, Share2 } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useChatMessages, type ChatMessageRequest } from '@/hooks/useChatMessages';
 import { useSources } from '@/hooks/useSources';
@@ -514,12 +515,7 @@ const ChatArea = ({
         return "Add a ready source to chat...";
       }
     }
-    // Show remaining messages for guests
-    if (isGuest) {
-      return chatMode === 'agent' 
-        ? `Ask your agent · ${messagesRemaining} messages left`
-        : `Ask about your sources · ${messagesRemaining} messages left`;
-    }
+    if (isGuest) return chatMode === 'agent' ? 'Ask your agent' : 'Ask your sources';
     if (chatScope === 'active' && activeSource) {
       return `Ask only ${activeSource.title}...`;
     }
@@ -538,25 +534,25 @@ const ChatArea = ({
         </div>
       ) : hasSource || message.length > 0 ? <div className="flex-1 flex flex-col h-full overflow-hidden">
         {/* Chat Header */}
-          <div className="p-4 border-b border-gray-200 dark:border-border flex-shrink-0 bg-background dark:bg-background">
+          <div className="px-3 py-2 sm:px-5 sm:py-3 border-b border-border shrink-0 bg-background">
             <div className="max-w-4xl mx-auto">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-3">
               <div className="contents sm:flex sm:items-center sm:gap-4">
-                <h2 className="basis-full text-lg font-medium text-gray-900 dark:text-foreground sm:basis-auto">
+                <h2 className="sr-only sm:not-sr-only sm:text-base sm:font-semibold text-foreground">
                   {chatMode === 'agent' ? 'Agent Collaboration' : 'Study Chat'}
                 </h2>
-                <div className="flex bg-muted p-1 rounded-md">
+                <div className="flex bg-muted p-0.5 rounded-lg">
                   <button 
                     onClick={() => setChatMode('study')}
                     aria-pressed={chatMode === 'study'}
-                    className={`px-3 py-1 text-sm rounded-sm transition-colors ${chatMode === 'study' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors ${chatMode === 'study' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     Study
                   </button>
                   <button 
                     onClick={() => setChatMode('agent')}
                     aria-pressed={chatMode === 'agent'}
-                    className={`px-3 py-1 text-sm rounded-sm transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Agent</span>
@@ -591,12 +587,12 @@ const ChatArea = ({
                 </div>
 
                 {/* Response Style Toggle */}
-                <div className="flex bg-muted p-1 rounded-md">
+                <div className="flex bg-muted p-0.5 rounded-lg">
                   <button
                     onClick={() => setResponseStyle('dense')}
                     aria-label="Detailed responses"
                     aria-pressed={responseStyle === 'dense'}
-                    className={`px-3 py-1 text-sm rounded-sm transition-colors flex items-center space-x-1.5 ${responseStyle === 'dense' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1.5 ${responseStyle === 'dense' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                     title="Detailed, structured responses with headings and tables"
                   >
                     <List className="h-3.5 w-3.5" aria-hidden="true" />
@@ -606,7 +602,7 @@ const ChatArea = ({
                     onClick={() => setResponseStyle('conversational')}
                     aria-label="Conversational responses"
                     aria-pressed={responseStyle === 'conversational'}
-                    className={`px-3 py-1 text-sm rounded-sm transition-colors flex items-center space-x-1.5 ${responseStyle === 'conversational' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1.5 ${responseStyle === 'conversational' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                     title="Fluid, conversational summaries in plain paragraphs"
                   >
                     <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -614,16 +610,20 @@ const ChatArea = ({
                   </button>
                 </div>
               </div>
-              </div>
-              <details className="mt-2 sm:hidden">
-                <summary className="cursor-pointer rounded-md py-2 text-sm font-medium">More chat actions</summary>
-                <div className="flex flex-wrap gap-2 py-1">
-                  <Button size="sm" variant="outline" onClick={() => setShowResearchDialog(true)}>Research further</Button>
-                  {(notebook?.joinCode || notebook?.join_code) && <Button size="sm" variant="outline" onClick={handleShareNotebook}>Share notebook</Button>}
-                  {shouldShowRefreshButton && <Button size="sm" variant="outline" onClick={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled}>Clear chat</Button>}
-                </div>
-              </details>
-              <div className="mt-3 md:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="icon" aria-label="More chat actions" className="sm:hidden">
+                    <Ellipsis className="h-5 w-5" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem className="min-h-11" onSelect={() => setShowResearchDialog(true)}>Research further</DropdownMenuItem>
+                  {(notebook?.joinCode || notebook?.join_code) && <DropdownMenuItem className="min-h-11" onSelect={handleShareNotebook}>Share notebook</DropdownMenuItem>}
+                  {shouldShowRefreshButton && <DropdownMenuItem className="min-h-11" onSelect={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled}>Clear chat</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+              <div className="mt-2 md:hidden">
                 <ChatEvidenceScope
                   value={chatScope}
                   onChange={(scope) => { setChatScope(scope); setHasExplicitAllScope(scope === 'all'); }}
@@ -643,38 +643,21 @@ const ChatArea = ({
             </div>
           )}
           <ScrollArea className="flex-1 h-full bg-background dark:bg-background" ref={scrollAreaRef}>
-             {/* Notebook context stays compact once the conversation begins. */}
-             <div className="border-b border-border bg-background/95 dark:bg-background/95 px-5 py-4 sm:px-8">
-               <div className="mx-auto max-w-4xl">
-                 <div className="flex items-center gap-3">
-                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-2xl">
-                     {isGenerating ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" /> : <span>{notebook?.icon || '☕'}</span>}
-                   </div>
-                   <div className="min-w-0 flex-1">
-                     <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                       {isGenerating ? 'Preparing your notebook…' : formatDisplayTitle(notebook?.title, 'Untitled notebook')}
-                     </h1>
-                     <p className="mt-0.5 text-xs text-muted-foreground">
-                       {sourceCount} source{sourceCount !== 1 ? 's' : ''}{hasConversation ? ' · conversation in progress' : ''}
-                     </p>
-                   </div>
+             <h1 className="sr-only">{formatDisplayTitle(notebook?.title, 'Untitled notebook')}</h1>
+             {!hasConversation && showDescription && (
+               <div className="mx-auto max-w-3xl px-5 pt-4 sm:px-8">
+                 <div className="rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm leading-6 text-foreground">
+                   {isGenerating ? (
+                     <p>StudyPod is reading your source and preparing an overview.</p>
+                   ) : (
+                     <MarkdownRenderer
+                       content={notebook?.description || 'Ask a question or choose a starting point below.'}
+                       className="prose prose-sm max-w-none dark:prose-invert"
+                     />
+                   )}
                  </div>
-
-                 {!hasConversation && showDescription && (
-                   <div className="mt-4 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-6 text-muted-foreground shadow-sm">
-                     {isGenerating ? (
-                       <p>StudyPod is reading your source and preparing an overview.</p>
-                     ) : (
-                       <MarkdownRenderer
-                         content={notebook?.description || 'Your sources are ready. Ask a question or choose a starting point below.'}
-                         className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert"
-                       />
-                     )}
-                   </div>
-                 )}
                </div>
-             </div>
-
+             )}
              {!hasConversation && (
                <SovereignChatIntro onPromptClick={handleExampleQuestionClick} />
              )}
@@ -755,6 +738,7 @@ const ChatArea = ({
             exampleQuestions={hasConversation ? followUpQuestions : exampleQuestions}
             onExampleQuestionClick={handleExampleQuestionClick}
             placeholder={getPlaceholderText()}
+            remainingMessages={isGuest ? messagesRemaining : undefined}
           />
         </div> :
     // Empty State

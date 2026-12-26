@@ -613,7 +613,7 @@ const SourcesSidebar = ({
             )}
           </div>
           
-          <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-none mask-image-horizontal">
+          <div className="grid grid-cols-3 gap-1.5 pb-1">
             {[
               { id: "all", label: "All" },
               { id: "pdf", label: "PDFs" },
@@ -627,7 +627,7 @@ const SourcesSidebar = ({
                 type="button"
                 aria-pressed={selectedType === type.id}
                 onClick={() => setSelectedType(type.id)}
-                className={`min-h-11 px-3 py-2 text-xs font-medium rounded-full transition-all shrink-0 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`min-h-10 px-1 py-1.5 text-xs font-medium rounded-lg transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   selectedType === type.id
                     ? "bg-foreground text-background border-foreground dark:bg-white dark:text-black dark:border-white"
                     : "bg-white text-muted-foreground border-gray-200 hover:text-foreground dark:bg-card dark:border-border"

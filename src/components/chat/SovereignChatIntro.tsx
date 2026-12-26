@@ -9,14 +9,13 @@ interface SovereignChatIntroProps {
 
 const SovereignChatIntro: React.FC<SovereignChatIntroProps> = ({ onPromptClick, username }) => {
   return (
-    <section className="mx-auto w-full max-w-3xl px-5 pb-4 pt-8 sm:px-8" aria-label="Suggested questions">
+    <section className="mx-auto w-full max-w-3xl px-5 pb-4 pt-5 sm:px-8" aria-label="Suggested questions">
       <div className="mb-5">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Study chat</p>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
           {username ? `Where should we start, ${username}?` : 'Start with your sources'}
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Ask anything directly, or use one of these focused starting points.
+          Try a question below or write your own.
         </p>
       </div>
 
@@ -26,7 +25,7 @@ const SovereignChatIntro: React.FC<SovereignChatIntroProps> = ({ onPromptClick, 
             key={category.id}
             type="button"
             onClick={() => onPromptClick(category.prompts[0])}
-            className="group flex min-h-24 items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex min-h-20 items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left shadow-sm transition-colors hover:border-primary/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-base" aria-hidden="true">
               {category.icon}

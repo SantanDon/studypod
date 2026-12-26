@@ -15,9 +15,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { revisionGuide } from '@/lib/chat/guestPassage';
 
-const examples = [0, 2, 4].map((paragraph, index) => {
-  const [day, passage] = revisionGuide.content.split('\n\n')[paragraph].split(' — ');
-  return { day, passage, question: revisionGuide.questions[(index + 1) % 3] };
+const paragraphs = revisionGuide.content.split('\n\n');
+const examples = [
+  { paragraph: 0, question: revisionGuide.questions[1] },
+  { paragraph: 2, question: revisionGuide.questions[2] },
+  { paragraph: 4, question: revisionGuide.questions[0] },
+].map(({ paragraph, question }) => {
+  const [day, passage] = paragraphs[paragraph].split(' — ');
+  return { day, passage, question };
 });
 
 const EmptyDashboard = () => {
@@ -31,8 +36,6 @@ const EmptyDashboard = () => {
   const [joinCodeInput, setJoinCodeInput] = useState('');
 
   const handleCreateNotebook = async (revisionPlanner = false) => {
-    console.log("Create notebook button clicked");
-    console.log("isCreating:", isCreating);
 
     // Check guest limit
     if (isGuest && !canCreateNotebook) {

@@ -116,15 +116,14 @@ export const GuestBanner = () => {
   const handleSignUpClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    console.log('Sign up button clicked, navigating to /auth');
     navigate('/auth');
   };
 
   return (
-    <div className="bg-muted border-b px-4 py-2">
+    <div className="shrink-0 bg-muted/60 border-b px-4">
       <div className="flex items-center justify-between max-w-7xl mx-auto">
-        <div className="text-sm text-slate-600 dark:text-slate-300">
-          Guest Mode — {remainingNotebooks} notebook{remainingNotebooks !== 1 ? 's' : ''} remaining
+        <div className="text-xs text-muted-foreground">
+          Guest · {remainingNotebooks} notebook{remainingNotebooks !== 1 ? 's' : ''} left
         </div>
         <Button 
           variant="link" 
@@ -132,7 +131,7 @@ export const GuestBanner = () => {
           onClick={handleSignUpClick}
           className="text-primary hover:text-primary/80"
         >
-          Sign up for free →
+          Sign up free →
         </Button>
       </div>
     </div>

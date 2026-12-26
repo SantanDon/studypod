@@ -81,13 +81,13 @@ test('revision planner answers and opens the exact saved passage after reload', 
   const verify = await observeBrowser(page, testInfo, true);
   await page.goto('/');
   const sample = page.getByRole('region', { name: 'Weekly revision planner' });
-  await expect(sample).toContainText('What should I do on Friday?');
+  await expect(sample.getByText('What should I do on Friday?')).toBeVisible();
   await sample.getByRole('button', { name: 'Monday' }).click();
-  await expect(sample).toContainText('How do I pick topics?');
-  await expect(sample).toContainText('List three questions from your last lesson.');
+  await expect(sample.getByText('How do I pick topics?')).toBeVisible();
+  await expect(sample.getByText('List three questions from your last lesson.')).toBeVisible();
   await sample.getByRole('button', { name: 'Wednesday' }).click();
-  await expect(sample).toContainText('When do I revisit mistakes?');
-  await expect(sample).toContainText('Cover the correction');
+  await expect(sample.getByText('When do I revisit mistakes?')).toBeVisible();
+  await expect(sample.getByText('Cover the correction')).toBeVisible();
   await sample.getByRole('button', { name: 'Friday' }).click();
   await page.getByRole('button', { name: 'Try the revision planner' }).click();
   const chat = page.getByRole('textbox', { name: 'Chat message' });
@@ -95,6 +95,13 @@ test('revision planner answers and opens the exact saved passage after reload', 
   await chat.press('Enter');
   const citation = page.getByRole('button', { name: 'Citation 1', exact: true });
   await expect(citation).toBeVisible();
+  await expect(chat).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('19 left', { exact: true })).toBeVisible();
+  if (testInfo.project.name === 'mobile-390') {
+    await page.getByRole('button', { name: 'More chat actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Research further' })).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
   await page.reload();
   if (testInfo.project.name === 'desktop') {
     await citation.focus();
