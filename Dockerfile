@@ -5,6 +5,7 @@ WORKDIR /app
 
 # Copy package files first for better caching
 COPY package*.json ./
+COPY vendor/domutils-compat ./vendor/domutils-compat
 COPY backend/package*.json ./backend/
 
 # Install dependencies (including backend)

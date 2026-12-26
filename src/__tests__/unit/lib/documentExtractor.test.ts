@@ -7,7 +7,12 @@ vi.mock("read-excel-file/browser", () => ({
   default: readXlsxFile,
 }));
 
-import { extractXLSX, extractEPUB, extractContent, getFileCategory } from "@/lib/extraction/documentExtractor";
+import { extractHTML, extractXLSX, extractEPUB, extractContent, getFileCategory } from "@/lib/extraction/documentExtractor";
+
+it('extracts nested HTML text and strips scripts, styles and hidden fallbacks', async () => {
+  const file = { text: async () => '<body><main><p>Light <b>energy</b></p><style>unused</style><script>ignored</script><noscript>fallback</noscript></main></body>' } as File;
+  expect((await extractHTML(file)).content).toBe('Light energy');
+});
 
 describe('EPUB session authorization', () => {
   it('sends the guest identity to the protected extraction endpoint', async () => {
