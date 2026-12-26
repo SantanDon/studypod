@@ -10,13 +10,19 @@ Do this while you can still see the notebook, before clearing site data, changin
 
 1. Keep the original source files. Copy any important text or Studio results you need independently.
 2. Open the notebook in **Studio** and find **Saved episodes**. Expand the list if necessary. For each episode, choose **Download**, wait for preparation, then choose **Download file**. Play the saved file outside StudyPod to confirm it works.
-3. In **Profile → Data Management**, choose the download for your session. Keep the JSON private. It contains notebooks, source records, notes and chat. Audio is separate.
+3. In **Profile → Backup**, choose the download for your session. Keep the JSON private. It contains notebooks, source records, notes and chat. Audio is separate.
    - **Download account notebooks** saves records from the signed-in email account. The file excludes your profile and preferences. There is no account import. PIN-only sessions cannot download account notebooks.
    - **Download guest notebooks** saves only the current guest's records in this browser.
 
+### Keep audiobook sections
+
+In a browser that supports folder access, start on section 1 and choose **Save whole book to folder**. Each finished section gets a numbered WAV file. The player previews one section at a time.
+
+If you cancel, leave the tab and audiobook panel open. Choose **Resume saving from section …** to continue in the same folder. After a reload, check which files play, select the first missing section and continue in a new folder. Keep both folders until you have checked every section. On browsers without folder access, download one section at a time.
+
 ## Restore a guest backup
 
-Use a browser profile with an **empty local library**. As a guest, open **Profile → Data Management → Restore guest notebooks** and select the guest JSON file. StudyPod checks that the records belong to one guest and links them to the current guest ID. It rejects incompatible or ambiguous backups. Restoring does not reset guest allowances. Preserve the original browser data until you have checked the restored notebooks.
+Use a browser profile with an **empty local library**. As a guest, open **Profile → Backup → Restore guest notebooks** and select the guest JSON file. StudyPod checks that the records belong to one guest and links them to the current guest ID. It rejects incompatible or ambiguous backups. Restoring does not reset guest allowances. Preserve the original browser data until you have checked the restored notebooks.
 
 ## If a notebook or episode is missing
 

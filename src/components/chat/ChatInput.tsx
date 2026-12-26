@@ -124,14 +124,14 @@ const ChatInput: React.FC<ChatInputProps> = ({
               onPaste={handlePaste}
               onDrop={handleDrop}
               onDragOver={(e) => e.preventDefault()}
-              className={`h-12 rounded-xl bg-muted/35 text-base placeholder-shown:text-ellipsis sm:text-sm ${message ? 'pr-3' : remainingMessages == null ? 'min-[360px]:pr-20' : 'pr-20'}`}
+              className={`h-12 rounded-xl bg-muted/35 text-base placeholder-shown:text-ellipsis sm:text-sm ${message ? 'pr-3' : remainingMessages == null ? 'min-[360px]:pr-20' : 'pr-32'}`}
               disabled={disabled || isLoading}
             />
             {!message && (
               <div id={counterId} className="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 text-[13px] text-muted-foreground sm:text-xs">
                 {remainingMessages == null
                   ? <span className="max-[360px]:sr-only">{sourceCount} source{sourceCount !== 1 ? 's' : ''}</span>
-                  : <span aria-label={`${remainingMessages} messages left`}>{remainingMessages} left</span>}
+                  : <span>{remainingMessages} {remainingMessages === 1 ? 'message' : 'messages'} left</span>}
               </div>
             )}
           </div>

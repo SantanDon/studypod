@@ -26,6 +26,21 @@ describe('ChatInput Component', () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    [19, '19 messages left'],
+    [1, '1 message left'],
+    [0, '0 messages left'],
+  ] as const)('names the guest allowance at %i and makes room while typing', (remainingMessages, label) => {
+    const props = { ...defaultProps, remainingMessages };
+    const { rerender } = render(<ChatInput {...props} />);
+    const input = screen.getByRole('textbox', { name: 'Chat message' });
+    expect(screen.getByText(label)).toBeVisible();
+    expect(input).toHaveAccessibleDescription(label);
+    rerender(<ChatInput {...props} message="What happened?" />);
+    expect(screen.queryByText(label)).toBeNull();
+    expect(input).not.toHaveAttribute('aria-describedby');
+  });
+
   it('renders input field with placeholder', () => {
     render(<ChatInput {...defaultProps} />);
     const input = screen.getByPlaceholderText('Start typing...');

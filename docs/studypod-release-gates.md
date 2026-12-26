@@ -54,7 +54,7 @@ For an authorized deployment, check the package and the live result.
 
 ## Notebook downloads and guest restore
 
-Check **Profile → Data Management** with synthetic records in disposable browser profiles. Keep downloaded files out of test reports. Confirm **Clear All Data** is absent in every mode.
+Check **Profile → Backup** with synthetic records in disposable browser profiles. Keep downloaded files out of test reports. Confirm **Clear All Data** is absent in every mode.
 
 1. With an email account, verify **Download account notebooks** saves only that account's notebooks, sources, notes and chat from `/api/user/export`. Inspect the downloaded JSON for exclusion of profile, preferences and audio. Confirm there is no account import or PIN-only account export.
 2. Verify **Download guest notebooks** includes only the active guest's records. Use **Restore guest notebooks** in an empty local library with a different guest ID. Reload and verify ownership, linked records and unchanged guest allowances.

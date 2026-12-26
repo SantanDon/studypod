@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { BookOpen, Download, FolderDown, Headphones, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Source } from "@/hooks/useSources";
@@ -74,6 +74,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   // Never persist directory handles, book text or progress outside this panel.
   const [session, setSession] = useState<SaveSession>();
   const [downloadRequested, setDownloadRequested] = useState(false);
+  const playbackHint = useId();
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController>();
   const choices = local ? [local, ...items] : items;
@@ -83,6 +84,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   const section = sections[position];
   const resume = session && session.bookId === book?.id && session.title === book.title &&
     session.sections === sections && session.next === position ? session : undefined;
+  const canResume = !busy && !!resume?.folder && !!directoryPicker;
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url); }, [audio]);
@@ -199,6 +201,11 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
     });
   }
 
+  const progress = <p role="status" className="rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium [overflow-wrap:anywhere] empty:hidden">
+    {status && <span>{status}</span>}
+    {canResume && <> Saved {savedCount(resume.locations)}. The rest will go in the same folder.</>}
+  </p>;
+
   return <section data-testid="audiobook-local-beta" className="mx-auto min-w-0 max-w-xl space-y-4">
     <input type="file" ref={input} hidden accept=".pdf,.txt,.md" aria-label="Choose a book file" onChange={event => {
       const file = event.target.files?.[0];
@@ -206,6 +213,12 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       if (file) void open(file);
     }} />
     <div className="space-y-4 rounded-2xl border bg-card p-4">
+      {canResume && <div className="space-y-2">
+        {progress}
+        <Button autoFocus={status === "Stopped."} className="h-auto min-h-11 w-full whitespace-normal rounded-xl" onClick={() => void generate(true)}>
+          <FolderDown aria-hidden className="size-4" /> Resume saving from section {position + 1}
+        </Button>
+      </div>}
       <div className="flex items-center gap-3">
         <BookOpen aria-hidden className="size-5 shrink-0 text-primary" />
         <h3 className="text-base font-semibold">{book ? "Choose what to read" : "Open a book"}</h3>
@@ -234,24 +247,26 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       {(!audio || busy) && <p className="text-sm leading-5 text-muted-foreground">
         {!audio && "The first English voice download is about 93 MB. "}Keep this panel open during narration.
       </p>}
-      <p role="status" className="rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium [overflow-wrap:anywhere] empty:hidden">{status}</p>
-      {!busy && resume && resume.locations.length > 0 && <p className="text-sm leading-5">
-        Saved {savedCount(resume.locations)}. Continue from section {position + 1} {resume.folder ? "in the same folder" : "in a new folder"}.
+      {!canResume && progress}
+      {!busy && resume && !resume.folder && resume.locations.length > 0 && <p className="text-sm leading-5">
+        Saved {savedCount(resume.locations)}. Continue from section {position + 1} in a new folder.
       </p>}
-      {busy ? <Button className="min-h-11 w-full gap-2" variant="outline" onClick={() => active.current?.abort()}><Loader2 aria-hidden className="size-4 animate-spin" /> Cancel</Button> :
+      {busy ? <Button autoFocus={!!resume?.folder} className="min-h-11 w-full gap-2" variant="outline" onClick={() => active.current?.abort()}><Loader2 aria-hidden className="size-4 animate-spin" /> Cancel</Button> :
         section && <div className="space-y-2">
-          <Button className="min-h-11 w-full gap-2 rounded-xl" onClick={() => void generate(false)}><Headphones aria-hidden className="size-4" /> Narrate section</Button>
-          {directoryPicker && (sections.length - position > 1 || resume) && <Button variant="outline" className="min-h-11 w-full gap-2 whitespace-normal rounded-xl" onClick={() => void generate(true)}>
-            <FolderDown aria-hidden className="size-4 shrink-0" /> {resume && !resume.folder ? "Choose a new folder" :
-              position === 0 ? "Save whole book to folder" : position === sections.length - 1 ? "Save last section to folder" : "Save from here to end"}
+          <Button variant={resume ? "outline" : "default"} className="min-h-11 w-full gap-2 rounded-xl" onClick={() => void generate(false)}><Headphones aria-hidden className="size-4" /> Narrate section</Button>
+          {!canResume && directoryPicker && (sections.length - position > 1 || resume) && <Button variant={resume ? "default" : "outline"} className="min-h-11 w-full gap-2 whitespace-normal rounded-xl" onClick={() => void generate(true)}>
+            <FolderDown aria-hidden className="size-4 shrink-0" /> {resume ? "Choose a new folder" :
+              position === 0 ? "Save whole book to folder" : "Save from here to end"}
           </Button>}
         </div>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>}
     {audio && <div className="space-y-3 rounded-2xl border bg-card p-4">
-      <p className="text-sm font-medium [overflow-wrap:anywhere]">{audio.title}</p>
-      <audio className="w-full min-w-0" aria-label={audio.title} key={audio.url} controls src={audio.url} />
-      <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name} onClick={() => setDownloadRequested(true)}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">{audio.title}
+        {audio.savedIn && <span id={playbackHint} className="block font-normal text-muted-foreground">The player and download are for this section only.</span>}
+      </p>
+      <audio className="w-full min-w-0" aria-label={audio.title} aria-describedby={audio.savedIn ? playbackHint : undefined} key={audio.url} controls src={audio.url} />
+      <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name} aria-describedby={audio.savedIn ? playbackHint : undefined} onClick={() => setDownloadRequested(true)}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
       <div className="space-y-1 text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
         {audio.savedIn && <details key={audio.savedIn.length} open={audio.savedIn.length > 1}>
           <summary className="min-h-11 cursor-pointer rounded-lg py-3 font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">

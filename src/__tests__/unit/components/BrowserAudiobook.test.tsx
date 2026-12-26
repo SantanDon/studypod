@@ -47,15 +47,17 @@ function setupFolder() {
 
 const three = {...book, content: book.content + "\nChapter Three\nTulips."};
 
-async function interruptAfterFirst() {
+async function interruptAfter(saved = 1) {
+  for (let i = 0; i < saved; i++) {
+    vi.mocked(generateBrowserChapter).mockResolvedValueOnce(new Blob(["section " + (i + 1)]));
+  }
   vi.mocked(generateBrowserChapter)
-    .mockResolvedValueOnce(new Blob(["first"]))
     .mockImplementationOnce((_text, {signal, onProgress}) => new Promise((_resolve, reject) => {
       onProgress(0, 1);
       signal.addEventListener("abort", () => reject(signal.reason), {once: true});
     }));
   fireEvent.click(screen.getByRole("button", {name: "Save whole book to folder"}));
-  await screen.findByText(/Section 2 of \d · Preparing voice/);
+  await screen.findByText(new RegExp("Section " + (saved + 1) + " of \\d · Preparing voice"));
   fireEvent.click(screen.getByRole("button", {name: "Cancel"}));
   await screen.findByText("Stopped.");
 }
@@ -77,6 +79,8 @@ describe("browser audiobook save feedback", () => {
     expect(screen.getByText(/about 93 MB/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Save whole book to folder" }));
     expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
+    expect(screen.getByLabelText("Garden · Section 2 of 2")).toHaveAccessibleDescription("The player and download are for this section only.");
+    expect(screen.getByRole("link", {name: "Download WAV"})).toHaveAccessibleDescription(/this section only/);
     expect(stream.close).toHaveBeenCalledTimes(2);
     expect([...folders[0].keys()]).toEqual(["0001 - Garden.wav", "0002 - Garden.wav"]);
     expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).not.toBeVisible();
@@ -87,19 +91,39 @@ describe("browser audiobook save feedback", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Narrate section" }));
     expect(await screen.findByText(/Download this WAV before closing/)).toBeVisible();
+    expect(screen.queryByText(/this section only/)).toBeNull();
     expect(screen.queryByText(/^Books \//)).toBeNull();
+  });
+
+  it("offers a fresh save when cancellation happens before the first file closes", async () => {
+    const { folders } = setupFolder();
+    render(<BrowserAudiobook sources={[three]} />);
+    await interruptAfter(0);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Stopped\.$/);
+    expect(screen.queryByRole("button", {name: /Resume saving/})).toBeNull();
+    expect(screen.getByRole("button", {name: "Save whole book to folder"})).toBeEnabled();
+    expect(folders[0].size).toBe(0);
   });
 
   it("continues in the original folder after Cancel and counts all closed files", async () => {
     const { folders, picker, stream } = setupFolder();
     render(<BrowserAudiobook sources={[three]} />);
-    await interruptAfterFirst();
-    expect(screen.getByText(/Saved 1 section\. Continue from section 2 in the same folder/)).toBeVisible();
+    await interruptAfter();
+    expect(screen.getByRole("status")).toHaveTextContent("Stopped. Saved 1 section. The rest will go in the same folder.");
+    const resume = screen.getByRole("button", {name: "Resume saving from section 2"});
+    expect(resume).toHaveFocus();
+    expect(resume).toHaveClass("bg-primary");
+    expect(screen.getAllByRole("button")[0]).toBe(resume);
+    expect(screen.getByRole("button", {name: "Narrate section"})).not.toHaveClass("bg-primary");
+    expect(screen.queryByRole("button", {name: "Save from here to end"})).toBeNull();
+    expect(screen.getByLabelText("Garden · Section 1 of 3")).toHaveAccessibleDescription(/this section only/);
     const first = folders[0].get("0001 - Garden.wav");
     expect(first).toBeDefined();
     expect(folders[0].size).toBe(1);
-    fireEvent.click(screen.getByRole("button", {name: "Save from here to end"}));
+    fireEvent.click(resume);
     expect(await screen.findByText("Saved 3 sections as WAV files.")).toBeVisible();
+    expect(screen.queryByRole("button", {name: /Resume saving/})).toBeNull();
+    expect(screen.getByLabelText("Garden · Section 3 of 3")).toHaveAccessibleDescription(/this section only/);
     expect(picker).toHaveBeenCalledTimes(1);
     expect(folders).toHaveLength(1);
     expect([...folders[0].keys()]).toEqual(["0001 - Garden.wav", "0002 - Garden.wav", "0003 - Garden.wav"]);
@@ -110,10 +134,10 @@ describe("browser audiobook save feedback", () => {
   it("leaves a conflicting file alone and accounts for both folders after an explicit new choice", async () => {
     const { folders, stream, picker } = setupFolder();
     render(<BrowserAudiobook sources={[three]} />);
-    await interruptAfterFirst();
+    await interruptAfter();
     const userFile = new Blob(["existing"]);
     folders[0].set("0002 - Garden.wav", userFile);
-    fireEvent.click(screen.getByRole("button", {name: "Save from here to end"}));
+    fireEvent.click(screen.getByRole("button", {name: "Resume saving from section 2"}));
     expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
     expect(stream.write).toHaveBeenCalledTimes(1);
     expect(picker).toHaveBeenCalledTimes(1);
@@ -130,11 +154,12 @@ describe("browser audiobook save feedback", () => {
 
   it("lets a book resume with just one section left", async () => {
     const { folders } = setupFolder();
-    render(<BrowserAudiobook sources={[book]} />);
-    await interruptAfterFirst();
-    fireEvent.click(screen.getByRole("button", {name: "Save last section to folder"}));
-    expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
-    expect(folders[0].size).toBe(2);
+    render(<BrowserAudiobook sources={[three]} />);
+    await interruptAfter(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Saved 2 sections.");
+    fireEvent.click(screen.getByRole("button", {name: "Resume saving from section 3"}));
+    expect(await screen.findByText("Saved 3 sections as WAV files.")).toBeVisible();
+    expect(folders[0].size).toBe(3);
   });
 
   it("counts a committed file when Cancel races the close operation", async () => {
@@ -147,9 +172,9 @@ describe("browser audiobook save feedback", () => {
     fireEvent.click(screen.getByRole("button", {name: "Cancel"}));
     finish();
     await screen.findByText("Stopped.");
-    expect(screen.getByText(/Saved 1 section\. Continue from section 2/)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Saved 1 section.");
     expect(folders[0].get("0001 - Garden.wav")?.size).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", {name: "Save last section to folder"}));
+    fireEvent.click(screen.getByRole("button", {name: "Resume saving from section 2"}));
     expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
     expect(stream.close).toHaveBeenCalledTimes(2);
   });
@@ -157,10 +182,10 @@ describe("browser audiobook save feedback", () => {
   it("does not continue in a previous book’s folder when titles match", async () => {
     const { folders, picker } = setupFolder();
     render(<BrowserAudiobook sources={[three, {...three, id: "other"}]} />);
-    await interruptAfterFirst();
+    await interruptAfter();
     fireEvent.change(screen.getByRole("combobox", {name: "Book or source"}), {target: {value: "other"}});
     fireEvent.change(screen.getByRole("combobox", {name: "Section 1 of 3"}), {target: {value: "1"}});
-    expect(screen.queryByText(/Continue from section/)).toBeNull();
+    expect(screen.queryByRole("button", {name: /Resume saving/})).toBeNull();
     fireEvent.click(screen.getByRole("button", {name: "Save from here to end"}));
     expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
     expect(picker).toHaveBeenCalledTimes(2);

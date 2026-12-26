@@ -108,7 +108,7 @@ test('revision planner answers and opens the exact saved passage after reload', 
   const citation = page.getByRole('button', { name: 'Citation 1', exact: true });
   await expect(citation).toBeVisible();
   await expect(chat).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText('19 left', { exact: true })).toBeVisible();
+  await expect(page.getByText('19 messages left', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'More chat actions' }).click();
   await expect(page.getByRole('menuitemradio', { name: 'Detailed' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Research further' })).toBeVisible();

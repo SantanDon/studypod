@@ -136,7 +136,7 @@ To plug in a custom command-line assistant (e.g., Qwen, Gemini, Llama):
 
 **Guest work** stays in the current browser profile on the same site. Signing in does not transfer it to an account. Clearing site data or closing a private browsing session can erase it.
 
-**Profile → Data Management** offers **Download account notebooks** for email accounts and **Download guest notebooks** for the current guest. PIN-only sessions cannot export account notebooks. Only guest backups can be restored, and only into an empty local library.
+**Profile → Backup** offers **Download account notebooks** for email accounts and **Download guest notebooks** for the current guest. PIN-only sessions cannot export account notebooks. Only guest backups can be restored, and only into an empty local library.
 
 Keep your original source files and [download each episode separately in Studio](docs/GUEST_MODE.md#keep-a-copy-of-your-work). Notebook JSON includes source records, notes and chat, but no audio. Keep downloads private and out of Git.
 
