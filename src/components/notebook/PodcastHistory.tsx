@@ -199,7 +199,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                   )}
                 </div>
                 <div className="min-w-0">
-                  {index === 0 && <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Latest saved audio"}</p>}
+                  {index === 0 && <p className="mb-1 text-xs font-semibold text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Latest episode"}</p>}
                   <p className="font-medium text-gray-900 dark:text-gray-100 text-sm truncate">
                     {podcast.title}
                   </p>

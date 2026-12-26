@@ -52,7 +52,7 @@ interface StudioSectionHeadingProps {
 
 const StudioSectionHeading = ({ title, description }: StudioSectionHeadingProps) => (
   <div className="px-1">
-    <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground/75">
+    <h3 className="text-sm font-semibold tracking-tight text-foreground">
       {title}
     </h3>
     {description && <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>}
@@ -83,12 +83,12 @@ const StudioToolTrigger = ({
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-foreground">{title}</span>
           {badge && (
-            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[9px] font-medium text-muted-foreground">
+            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {badge}
             </span>
           )}
         </div>
-        <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
+        <span className="mt-0.5 block text-sm leading-5 text-muted-foreground">
           {description}
         </span>
       </div>
@@ -132,16 +132,16 @@ const StudioActionCard = ({
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold text-foreground">{title}</span>
         {badge && (
-          <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[9px] font-medium text-muted-foreground">
+          <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {badge}
           </span>
         )}
       </div>
-      <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
+      <span className="mt-0.5 block text-sm leading-5 text-muted-foreground">
         {description}
       </span>
     </div>
-    <span className="shrink-0 text-[10px] font-semibold text-muted-foreground transition-colors group-hover:text-foreground">
+    <span className="shrink-0 text-xs font-semibold text-muted-foreground transition-colors group-hover:text-foreground">
       {actionLabel}
     </span>
   </button>
@@ -301,14 +301,10 @@ const StudioSidebar = ({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden border-l border-border bg-background">
-      <div className="flex min-h-[72px] flex-shrink-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3">
-        <div className="min-w-0 flex-1 basis-48">
-          <h2 className="text-base font-semibold tracking-tight text-foreground">Studio</h2>
-          <p className="mt-1 text-xs font-medium leading-5 text-foreground">
-            {sourceReadiness.label}
-          </p>
-          {sourceReadiness.detail && <p className="text-xs leading-5 text-muted-foreground">{sourceReadiness.detail}</p>}
-        </div>
+      <div className="flex min-h-[68px] flex-shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Studio</h2>
+        <p className="text-sm font-medium leading-5 text-muted-foreground">{sourceReadiness.label}</p>
+        {sourceReadiness.detail && <p className="w-full text-sm leading-5 text-muted-foreground">{sourceReadiness.detail}</p>}
         {hasOnlyTweets && (
           <span className="shrink-0 rounded-full border border-border bg-muted/45 px-2 py-1 text-xs font-medium text-muted-foreground">
             Bookmark mode
@@ -328,23 +324,20 @@ const StudioSidebar = ({
         <div className="studypod-studio-sections space-y-8 p-4">
           {notebookId && (
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
-              <StudioSectionHeading title="Audio Overview" />
-              <div data-testid="audio-overview-studio-card">
+              <div className="space-y-3" data-testid="audio-overview-studio-card">
+                <StudioSectionHeading title="Audio Overview" />
                 <PodcastView notebookId={notebookId} onOpenSource={onCitationClick} />
               </div>
             </section>
           )}
 
           <section className="space-y-3" aria-label="Create from sources">
-            <StudioSectionHeading
-              title="Create from sources"
-              description="Write a document or narrate a book."
-            />
+            <StudioSectionHeading title="Create from sources" />
 
             <StudioActionCard
               icon={FileText}
               title="Documents"
-              description="Create, revise, and export documents based on your sources."
+              description="Draft and export a document from your sources."
               onClick={() => window.dispatchEvent(new CustomEvent('studypod:open-document'))}
               testId="open-document-workspace"
             />
@@ -353,7 +346,7 @@ const StudioSidebar = ({
               <StudioActionCard
                 icon={Headphones}
                 title="Audiobook"
-                description="Create chapter-by-chapter audio from books you own or that are public domain."
+                description="Narrate a book you own or a public domain book, chapter by chapter."
                 onClick={() => setActiveWorkspace('audiobook')}
                 testId="audiobook-studio-card"
                 badge="Local beta"
@@ -362,10 +355,7 @@ const StudioSidebar = ({
           </section>
 
           <section className="space-y-3" aria-label="Notes">
-            <StudioSectionHeading
-              title="Notes"
-              description="Capture your own thinking and keep useful findings close to the sources."
-            />
+            <StudioSectionHeading title="Notes" />
 
             <Button
               onClick={handleCreateNote}
@@ -394,11 +384,11 @@ const StudioSidebar = ({
                       <h4 className="max-w-[70%] truncate text-xs font-semibold text-foreground">
                         {note.title || 'Untitled Note'}
                       </h4>
-                      <span className="text-[9px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {new Date(note.updated_at || note.updatedAt).toLocaleDateString()}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground">
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                       {getPreviewText(note)}
                     </p>
                   </button>
@@ -486,7 +476,7 @@ const StudioSidebar = ({
                       Open comparison
                     </Button>
                     {usableSourceCount < 2 && (
-                      <p className="mt-2 text-center text-[10px] text-muted-foreground">
+                      <p className="mt-2 text-center text-xs text-muted-foreground">
                         Add or finish processing at least two sources to compare evidence.
                       </p>
                     )}

@@ -15,13 +15,13 @@ const ChatEvidenceScope = ({
   activeSourceTitle,
   activeSourceUsable,
 }: ChatEvidenceScopeProps) => (
-  <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground md:flex-none">
-    <span className="shrink-0">Evidence</span>
+  <label className="flex min-w-0 items-center justify-end">
+    <span className="sr-only">Evidence</span>
     <select
       aria-label="Chat evidence scope"
       value={value}
       onChange={(event) => onChange(event.target.value as ChatEvidenceScopeValue)}
-      className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground md:w-44 md:flex-none"
+      className="min-h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-muted/60 px-2 text-sm font-medium text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <option value="all">All ready sources</option>
       <option value="active" disabled={!activeSourceUsable}>

@@ -3,7 +3,10 @@ import { parseStudioAudioIntent, useStudioAudioCommands } from '@/lib/audio/stud
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Bot, List, Ellipsis, MessageSquare, Trash2, Search, Share2 } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useChatMessages, type ChatMessageRequest } from '@/hooks/useChatMessages';
 import { useSources } from '@/hooks/useSources';
@@ -527,7 +530,7 @@ const ChatArea = ({
       ) : !hasSource && sourceCount === 0 && sourcesError ? (
         <div role="alert" className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
           <h2 className="text-lg font-semibold text-foreground">Could not load sources</h2>
-          <p className="max-w-sm text-sm text-muted-foreground">Your source list is unavailable. Retry to continue your grounded chat.</p>
+          <p className="max-w-sm text-sm text-muted-foreground">Reload your sources to keep asking questions.</p>
           <Button type="button" disabled={sourcesFetching} onClick={() => void retrySources()}>
             {sourcesFetching ? 'Retrying…' : 'Retry loading sources'}
           </Button>
@@ -535,8 +538,8 @@ const ChatArea = ({
       ) : hasSource || message.length > 0 ? <div className="flex-1 flex flex-col h-full overflow-hidden">
         {/* Chat Header */}
           <div className="px-3 py-2 sm:px-5 sm:py-3 border-b border-border shrink-0 bg-background">
-            <div className="max-w-4xl mx-auto">
-              <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-x-2 sm:gap-y-2">
+        <div className="max-w-4xl mx-auto">
+          <div className="studypod-chat-toolbar flex flex-wrap items-center justify-between gap-2">
               <div className="contents sm:flex sm:items-center sm:gap-4">
                 <h2 className="sr-only">
                   {chatMode === 'agent' ? 'Agent Collaboration' : 'Study Chat'}
@@ -545,14 +548,14 @@ const ChatArea = ({
                   <button 
                     onClick={() => setChatMode('study')}
                     aria-pressed={chatMode === 'study'}
-                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors ${chatMode === 'study' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-10 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors ${chatMode === 'study' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     Study
                   </button>
                   <button 
                     onClick={() => setChatMode('agent')}
                     aria-pressed={chatMode === 'agent'}
-                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-10 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Agent</span>
@@ -560,76 +563,47 @@ const ChatArea = ({
                 </div>
               </div>
               
-              <div className="hidden min-w-0 flex-wrap items-center gap-2 sm:flex">
-                {shouldShowRefreshButton && <Button variant="ghost" size="sm" aria-label={isDeletingChatHistory ? 'Clearing…' : 'Clear Chat'} title="Clear chat" onClick={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled} className="hidden sm:flex items-center space-x-2">
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </Button>}
-                {(notebook?.joinCode || notebook?.join_code) && (
-                  <Button variant="outline" size="sm" onClick={handleShareNotebook} className="hidden sm:flex items-center gap-1.5">
-                    <Share2 className="h-4 w-4" aria-hidden="true" />
-                    <span>Share</span>
-                  </Button>
-                )}
-               <Button variant="outline" size="sm" onClick={() => setShowResearchDialog(true)} aria-label="Research further" className="hidden sm:flex items-center gap-1.5">
-                  <Search className="h-4 w-4" aria-hidden="true" />
-                  <span>Research</span>
-                </Button>
-              </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:w-full sm:justify-between">
-               <div className="hidden md:block">
-                  <ChatEvidenceScope
-                    value={chatScope}
-                    onChange={(scope) => { setChatScope(scope); setHasExplicitAllScope(scope === 'all'); }}
-                    activeSourceTitle={activeSource?.title}
-                    activeSourceUsable={activeSourceUsable}
-                  />
-                </div>
-
-                {/* Response Style Toggle */}
-                <div className="flex bg-muted p-0.5 rounded-lg">
-                  <button
-                    onClick={() => setResponseStyle('dense')}
-                    aria-label="Detailed responses"
-                    aria-pressed={responseStyle === 'dense'}
-                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1.5 ${responseStyle === 'dense' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                    title="Detailed, structured responses with headings and tables"
-                  >
-                    <List className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Detailed</span>
-                  </button>
-                  <button
-                    onClick={() => setResponseStyle('conversational')}
-                    aria-label="Conversational responses"
-                    aria-pressed={responseStyle === 'conversational'}
-                    className={`min-h-8 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1.5 ${responseStyle === 'conversational' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                    title="Fluid, conversational summaries in plain paragraphs"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Conversational</span>
-                  </button>
-                </div>
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon" aria-label="More chat actions" className="sm:hidden">
-                    <Ellipsis className="h-5 w-5" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem className="min-h-11" onSelect={() => setShowResearchDialog(true)}>Research further</DropdownMenuItem>
-                  {(notebook?.joinCode || notebook?.join_code) && <DropdownMenuItem className="min-h-11" onSelect={handleShareNotebook}>Share notebook</DropdownMenuItem>}
-                  {shouldShowRefreshButton && <DropdownMenuItem className="min-h-11" onSelect={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled}>Clear chat</DropdownMenuItem>}
-                </DropdownMenuContent>
-              </DropdownMenu>
+            <div className="studypod-chat-scope min-w-0">
+              <ChatEvidenceScope
+                value={chatScope}
+                onChange={(scope) => { setChatScope(scope); setHasExplicitAllScope(scope === 'all'); }}
+                activeSourceTitle={activeSource?.title}
+                activeSourceUsable={activeSourceUsable}
+              />
             </div>
-              <div className="mt-2 md:hidden">
-                <ChatEvidenceScope
-                  value={chatScope}
-                  onChange={(scope) => { setChatScope(scope); setHasExplicitAllScope(scope === 'all'); }}
-                  activeSourceTitle={activeSource?.title}
-                  activeSourceUsable={activeSourceUsable}
-                />
-              </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" aria-label="More chat actions" title="Response style and chat actions" className="h-11 w-11 rounded-xl">
+                  <Ellipsis className="h-5 w-5" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel>Response style</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={responseStyle} onValueChange={(style) => setResponseStyle(style === 'dense' ? 'dense' : 'conversational')}>
+                  <DropdownMenuRadioItem className="min-h-11 gap-2" value="dense">
+                    <List className="h-4 w-4" aria-hidden="true" /> Detailed
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem className="min-h-11 gap-2" value="conversational">
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" /> Conversational
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="min-h-11 gap-2" onSelect={() => setShowResearchDialog(true)}>
+                  <Search className="h-4 w-4" aria-hidden="true" /> Research further
+                </DropdownMenuItem>
+                {(notebook?.joinCode || notebook?.join_code) && (
+                  <DropdownMenuItem className="min-h-11 gap-2" onSelect={handleShareNotebook}>
+                    <Share2 className="h-4 w-4" aria-hidden="true" /> Share notebook
+                  </DropdownMenuItem>
+                )}
+                {shouldShowRefreshButton && (
+                  <DropdownMenuItem className="min-h-11 gap-2 text-destructive" onSelect={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled}>
+                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Clear chat
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
             </div>
           </div>
 

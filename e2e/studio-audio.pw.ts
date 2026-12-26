@@ -868,7 +868,7 @@ for (const scenario of [
             node.readyState >= 2 && node.paused)).toBe(true);
           await freshPage.goto(`/notebook/${id}`);
           await tab(freshPage, 'Studio');
-          await expect(freshPage.getByRole('heading', { name: 'Saved audio overviews', exact: true })).toBeVisible();
+          await expect(freshPage.getByRole('heading', { name: 'Saved episodes', exact: true })).toBeVisible();
           await freshPage.getByRole('button', { name: `Play ${savedPodcast.title}`, exact: true }).click();
           const freshPlayer = freshPage.locator('.podcast-player-container');
           const freshMedia = await playback(freshPlayer);

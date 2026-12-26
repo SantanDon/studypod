@@ -574,32 +574,29 @@ const SourcesSidebar = ({
   return (
     <div className="w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
       <div className="p-4 border-b border-gray-200 dark:border-border flex-shrink-0">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-medium text-gray-900 dark:text-foreground">Sources</h2>
-        </div>
-
-        <div className="flex space-x-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">Sources</h2>
           <Button
             variant="outline"
             size="sm"
-            className="min-h-11 flex-1 bg-white dark:bg-card border-gray-200 dark:border-border text-gray-700 dark:text-foreground hover:bg-gray-50 dark:hover:bg-muted"
+            className="min-h-11 gap-2 rounded-full border-border bg-background px-4 font-medium text-foreground hover:bg-muted"
             onClick={() => setShowAddSourcesDialog(true)}
           >
-            <i aria-hidden="true" className="fi fi-rr-plus h-4 w-4 mr-2"></i>
+            <i aria-hidden="true" className="fi fi-rr-plus text-sm"></i>
             Add
           </Button>
         </div>
 
-        <div className="mt-3 space-y-2">
-          <div className="relative">
-            <i aria-hidden="true" className="fi fi-rr-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+        <div className="mt-3 flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <i aria-hidden="true" className="fi fi-rr-search absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs"></i>
             <input
               type="text"
               aria-label="Search sources"
-              placeholder="Search library..."
+              placeholder="Search sources"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="min-h-11 w-full pl-8 pr-12 py-2 text-sm bg-gray-100 dark:bg-zinc-900 border-none rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-foreground placeholder-gray-400"
+              className="min-h-11 w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-ring text-foreground placeholder:text-muted-foreground [&:not(:placeholder-shown)]:pr-11"
             />
             {searchQuery && (
               <button
@@ -613,30 +610,19 @@ const SourcesSidebar = ({
             )}
           </div>
           
-          <div className="grid grid-cols-3 gap-1.5 pb-1">
-            {[
-              { id: "all", label: "All" },
-              { id: "pdf", label: "PDFs" },
-              { id: "web", label: "Web" },
-              { id: "tweet", label: "Tweets" },
-              { id: "media", label: "Media" },
-              { id: "text", label: "Notes" }
-            ].map(type => (
-              <button
-                key={type.id}
-                type="button"
-                aria-pressed={selectedType === type.id}
-                onClick={() => setSelectedType(type.id)}
-                className={`min-h-10 px-1 py-1.5 text-xs font-medium rounded-lg transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  selectedType === type.id
-                    ? "bg-foreground text-background border-foreground dark:bg-white dark:text-black dark:border-white"
-                    : "bg-white text-muted-foreground border-gray-200 hover:text-foreground dark:bg-card dark:border-border"
-                }`}
-              >
-                {type.label}
-              </button>
-            ))}
-          </div>
+          <select
+            aria-label="Filter sources by type"
+            value={selectedType}
+            onChange={(event) => setSelectedType(event.target.value)}
+            className="min-h-11 max-w-[38%] rounded-xl border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="all">All types</option>
+            <option value="pdf">PDFs</option>
+            <option value="web">Web</option>
+            <option value="tweet">Tweets</option>
+            <option value="media">Media</option>
+            <option value="text">Notes</option>
+          </select>
         </div>
       </div>
 

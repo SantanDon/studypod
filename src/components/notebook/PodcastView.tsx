@@ -103,7 +103,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         ? "Add a source to this notebook before creating audio."
         : usableSources.length === 0
           ? "No sources are ready for audio yet. Wait for processing or add another source."
-          : `Uses selected passages from ready sources; some text may be left out.${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
+          : `${podcastType === "deep-dive" || podcastFocus.trim() ? "Uses selected passages from your sources." : "Hear selected passages in order, read by one or two voices."}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
   const cannotCreateAudio = sourcesLoading || Boolean(sourcesError) || usableSources.length === 0;
   const { notes } = useNotes(safeNotebookId);
   const { toast } = useToast();
@@ -929,8 +929,9 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
         <section className="studypod-create" aria-labelledby="studypod-create-heading">
           <div className="studypod-audio-section-heading">
-            <h3 id="studypod-create-heading">New audio overview</h3>
-            <p>{podcastType === "deep-dive" ? "Deep Dive needs a connected AI model to write and check the discussion." : podcastFocus.trim() ? "A connected AI model will select passages for your focus." : "Listen to passages in order with one or two voices."}</p>
+            <h3 id="studypod-create-heading">Create a podcast</h3>
+            {podcastType === "deep-dive" ? <p>Deep Dive needs a connected AI model to write and check the discussion.</p>
+              : podcastFocus.trim() ? <p>A connected AI model will select passages for your focus.</p> : null}
             <p id="studypod-audio-source-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
           </div>
         {showAudioLab ? (

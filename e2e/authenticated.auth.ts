@@ -46,15 +46,19 @@ test('real account: failed login, notebook/source persistence, logout, fresh log
     return { context, page };
   };
   const login = async (page: Page, wrong = false, identity = { email: email!, password: password! }) => {
-    await page.goto('/auth?mode=cloud-login');
+    if (new URL(page.url()).pathname !== '/auth') await page.goto('/auth?mode=cloud-login');
+    const submit = page.getByRole('button', { name: 'Sign in', exact: true });
+    await expect(submit).toBeEnabled();
     await page.getByLabel('Email Address').fill(identity.email);
     await page.getByLabel('Password', { exact: true }).fill(wrong ? `Incorrect-${randomUUID()}` : identity.password);
     const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/auth/signin' && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await submit.click();
     const result = await response;
+    receipt.lastSignInStatus = result.status();
     expect(result.status()).toBe(wrong ? 401 : 200);
     if (wrong) {
-      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+      await expect(submit).toBeVisible();
+      await expect(submit).toBeEnabled();
       expect(new URL(page.url()).pathname).toBe('/auth');
       await expect(page.getByRole('button', { name: 'Create notebook', exact: true })).toHaveCount(0);
     } else {
@@ -126,7 +130,9 @@ test('real account: failed login, notebook/source persistence, logout, fresh log
     const second = await fresh();
     await login(second.page, true);
     receipt.failedLogin = 'passed';
+    receipt.phase = 'valid-login-after-rejection';
     await login(second.page);
+    receipt.phase = 'profile-after-rejection';
     const freshProfile = await second.context.request.get('/api/user/profile');
     expect(freshProfile.status()).toBe(200);
     expect((await freshProfile.json()).user.email).toBe(email);
@@ -208,7 +214,7 @@ test('real account: failed login, notebook/source persistence, logout, fresh log
     expect(blockedGeneration, 'Every same-origin provider generation request must be intercepted').toBe(generationRequests);
     expect(generationResponses, 'No provider generation request may receive a response in the CRUD gate').toBe(0);
   } catch (error) {
-    const failedPage = contexts.length ? contexts[0].pages()[0] : undefined;
+    const failedPage = [...contexts].reverse().flatMap(context => context.pages()).find(page => !page.isClosed());
     receipt.failureUrl = failedPage?.url();
     receipt.failureViewportText = (await failedPage?.locator('body').innerText().catch(() => '') || '').slice(0, 600);
     if (failedPage) {
