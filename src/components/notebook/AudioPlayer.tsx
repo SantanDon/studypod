@@ -26,6 +26,7 @@ import { useAudioPlayer } from "./hooks/useAudioPlayer";
 
 interface AudioPlayerProps {
   audioUrl: string;
+  takePlayRequest?: (url: string) => boolean;
   title?: string;
   recordingDetails?: string;
   onChangeVoice?: () => void;
@@ -42,6 +43,7 @@ interface AudioPlayerProps {
 
 const AudioPlayer = ({
   audioUrl,
+  takePlayRequest,
   title = "Deep Dive Conversation",
   recordingDetails,
   onChangeVoice,
@@ -57,6 +59,7 @@ const AudioPlayer = ({
 }: AudioPlayerProps) => {
   const { state, refs, handlers } = useAudioPlayer({
     audioUrl,
+    takePlayRequest,
     title,
     notebookId,
     mediaId,
@@ -99,7 +102,7 @@ const AudioPlayer = ({
 
   return (
     <Card className="min-w-0 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-card to-card p-4 shadow-sm hover:scale-100 dark:from-indigo-950/60">
-      <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload="metadata" />
+      <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload={takePlayRequest ? "auto" : "metadata"} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-40 flex-1 items-center gap-3">

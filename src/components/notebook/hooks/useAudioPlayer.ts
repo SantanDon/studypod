@@ -13,6 +13,7 @@ import {
 
 interface UseAudioPlayerProps {
   audioUrl: string;
+  takePlayRequest?: (url: string) => boolean;
   title?: string;
   notebookId?: string;
   mediaId?: string;
@@ -26,6 +27,7 @@ interface UseAudioPlayerProps {
 
 export function useAudioPlayer({
   audioUrl,
+  takePlayRequest,
   title = "Deep Dive Conversation",
   mediaId,
   mediaKind = "podcast",
@@ -242,6 +244,11 @@ export function useAudioPlayer({
           setResumedFrom(time);
         }
       }
+      if (takePlayRequest?.(audioUrl)) {
+        // A browser may require a fresh gesture after the async download.
+        // In that case leave the enabled Play control available.
+        void audio.play().catch(() => {});
+      }
     };
 
     const handlePlay = () => setIsPlaying(true);
@@ -285,6 +292,8 @@ export function useAudioPlayer({
       audio.removeEventListener("error", handleError);
     };
   }, [
+    audioUrl,
+    takePlayRequest,
     onError,
     completePlayback,
     expiresAt,

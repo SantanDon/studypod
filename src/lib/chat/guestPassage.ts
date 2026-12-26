@@ -17,6 +17,33 @@ const ignored = new Set('a an and are at be can could did do does find for from 
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => tokens(text).filter(word => !ignored.has(word));
 
+// Keep the quote verbatim so the same passage can be located after a reload.
+// PDF line breaks often leave part of the next sentence on the winning line.
+function quotePassage(lines: string[], start: number, end: number, matched: string[]) {
+  const text = lines.slice(start, end + 1).join('\n').trim();
+  const boundary = /[.!?。！？]["'”’)]*(?=\s|$)/gu;
+  for (const match of text.matchAll(boundary)) {
+    const excerpt = text.slice(0, match.index + match[0].length);
+    const present = new Set(terms(excerpt));
+    if (matched.every(word => present.has(word))) {
+      return { excerpt, chunk_lines_to: start + excerpt.split('\n').length };
+    }
+  }
+  // Finish a wrapped sentence, without absorbing the following paragraph.
+  for (let next = end + 1; next < lines.length && next <= end + 3; next++) {
+    if (!lines[next].trim()) break;
+    const stop = lines[next].match(/[.!?。！？]["'”’)]*(?=\s|$)/u);
+    const full = lines.slice(start, next + 1).join('\n').trimStart();
+    if (stop) {
+      const excerpt = full.slice(0, full.length - lines[next].length + stop.index! + stop[0].length);
+      if (excerpt.length <= 1200) return { excerpt, chunk_lines_to: next + 1 };
+      break;
+    }
+    if (full.length >= 1200) break;
+  }
+  return { excerpt: text, chunk_lines_to: end + 1 };
+}
+
 export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: string; title: string; type: string; content?: string | null }>): Citation | undefined {
   // Keep topic words together even when a question introduces a speaker.
   const topic = question.match(/\b(?:say|says|said|write|writes|wrote) about (.+)/iu)?.[1];
@@ -63,10 +90,9 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
         + (mentionsSpeaker ? 2 : 0) + (explainsTopic ? 1 : 0);
       if (score <= highest) continue;
       highest = score;
-      const continues = /\b(?:and|or|but|the|a|of|to)$/iu.test(excerpt) && !!lines[index + 1]?.trim();
       best = { citation_id: 1, source_id: source.id, source_title: source.title,
-        source_type: source.type, excerpt: continues ? excerpt + "\n" + lines[index + 1].trimEnd() : excerpt,
-        chunk_lines_from: joined ? index : index + 1, chunk_lines_to: index + (continues ? 2 : 1) };
+        source_type: source.type, chunk_lines_from: joined ? index : index + 1,
+        ...quotePassage(lines, joined ? index - 1 : index, index, query.filter(term => words.has(term))) };
     }
   }
   return best;

@@ -37,3 +37,14 @@ it('rejects partial two-term matches and conflicting dates', () => {
   expect(search('April 16', 'April\n16 was a Friday.')).toMatchObject({ chunk_lines_from: 1, chunk_lines_to: 2 });
   for (const question of revisionGuide.questions) expect(search(question, revisionGuide.content)).toBeDefined();
 });
+
+it('keeps complete PDF sentences with exact original line breaks', () => {
+  const text = "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays. Each tray\r\ncontains three seedlings. More text.";
+  const match = search('How many blue trays does the Cedar experiment use?', text);
+  expect(match).toMatchObject({ chunk_lines_from: 1, chunk_lines_to: 2, excerpt: "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays." });
+  expect(text).toContain(match!.excerpt);
+  expect(search('seedlings', 'Three seedlings grow\nin each tray. Next part')).toMatchObject({
+    chunk_lines_from: 1, chunk_lines_to: 2, excerpt: 'Three seedlings grow\nin each tray.',
+  });
+  expect(search('seedlings', 'Three seedlings grow\n\nNew paragraph.')).toMatchObject({ chunk_lines_to: 1 });
+});

@@ -147,6 +147,13 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const restoredAudioUrlRef = useRef<string | null>(null);
   const restoredAudioNotebookRef = useRef<string | null>(null);
   const restoredPodcastRef = useRef<string | null>(null);
+  // Only a Play/Resume click may start audio. Reloads and completed recordings stay quiet.
+  const requestedPlayUrl = useRef<string | null>(null);
+  const takePlayRequest = useCallback((url: string) => {
+    if (requestedPlayUrl.current !== url) return false;
+    requestedPlayUrl.current = null;
+    return true;
+  }, []);
   const requestedPodcastRef = useRef<string | null>(null);
   const requestedPodcastId = new URLSearchParams(window.location.search).get("episode");
 
@@ -164,6 +171,17 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const [podcastFocus, setPodcastFocus] = useState("");
 
   const { savePodcast, podcasts, loadAudio, scopeKey, assertCurrent } = usePodcastHistory(safeNotebookId);
+  const playSavedEpisode = (url: string, title: string, podcastId: string) => {
+    setShowAudioLab(false);
+    if (restoredAudioUrlRef.current && restoredAudioUrlRef.current !== url) {
+      URL.revokeObjectURL(restoredAudioUrlRef.current);
+    }
+    restoredAudioUrlRef.current = url;
+    restoredAudioNotebookRef.current = safeNotebookId;
+    restoredPodcastRef.current = podcastId;
+    requestedPlayUrl.current = url;
+    setFinalAudio(url, safeNotebookId, title, podcastId);
+  };
   const deletedPodcastRef = useRef<string | null>(null);
   useEffect(() => {
     // AudioPlayer saves its last position during effect cleanup. Clear a deleted
@@ -316,7 +334,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         if (requested) {
           toast({
             title: "Could not open saved episode",
-            description: error instanceof Error ? error.message : "Try opening it from saved audio overviews.",
+            description: error instanceof Error ? error.message : "Try opening it from Saved episodes.",
             variant: "destructive",
           });
         } else {
@@ -890,7 +908,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         )}
         <section className="studypod-listen" aria-labelledby="studypod-listen-heading">
           <div className="studypod-audio-section-heading">
-            <h3 id="studypod-listen-heading">Saved audio overviews</h3>
+            <h3 id="studypod-listen-heading">Saved episodes</h3>
           </div>
           <div className="studypod-listen-history">
             <PodcastHistory
@@ -901,19 +919,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
               sourcesFetching={sourcesFetching}
               retrySources={() => { void retrySources(); }}
               onOpenSource={onOpenSource ? openRecordedSource : undefined}
-              onPlay={(url, title, podcastId) => {
-                setShowAudioLab(false);
-                if (
-                  restoredAudioUrlRef.current &&
-                  restoredAudioUrlRef.current !== url
-                ) {
-                  URL.revokeObjectURL(restoredAudioUrlRef.current);
-                }
-                restoredAudioUrlRef.current = url;
-                restoredAudioNotebookRef.current = safeNotebookId;
-                restoredPodcastRef.current = podcastId;
-                setFinalAudio(url, safeNotebookId, title, podcastId);
-              }}
+              onPlay={playSavedEpisode}
               onDeleted={handleDeletedPodcast}
               currentAudioUrl={finalAudioUrl}
               currentPodcastId={currentPodcastId}
@@ -1275,16 +1281,14 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     <div className="podcast-card podcast-player-container studypod-audio-card">
       <section className="studypod-listen" aria-labelledby="studypod-current-listen-heading">
         <div className="studypod-audio-section-heading">
-          <span className="studypod-audio-eyebrow">Listen</span>
-          <h3 id="studypod-current-listen-heading">Current audio overview</h3>
-          <p>
-            {finalAudioUrl === "webspeech_fallback"
-              ? "Browser speech can play this episode here, but it is not a downloadable audio file. Regenerate the overview to retry audio generation."
-              : "Listen here, then return to another saved episode below."}
-          </p>
+          <h3 id="studypod-current-listen-heading" className="sr-only">Current audio overview</h3>
+          {finalAudioUrl === "webspeech_fallback" && (
+            <p>This episode plays in your browser. To download it, record it again with a local voice.</p>
+          )}
         </div>
       <AudioPlayer
         audioUrl={finalAudioUrl!}
+        takePlayRequest={takePlayRequest}
         title={script?.title || "Audio Overview"}
         notebookId={safeNotebookId}
         mediaId={
@@ -1331,19 +1335,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           sourcesFetching={sourcesFetching}
           retrySources={() => { void retrySources(); }}
           onOpenSource={onOpenSource ? openRecordedSource : undefined}
-          onPlay={(url, title, podcastId) => {
-            setShowAudioLab(false);
-            if (
-              restoredAudioUrlRef.current &&
-              restoredAudioUrlRef.current !== url
-            ) {
-              URL.revokeObjectURL(restoredAudioUrlRef.current);
-            }
-            restoredAudioUrlRef.current = url;
-            restoredAudioNotebookRef.current = safeNotebookId;
-            restoredPodcastRef.current = podcastId;
-            setFinalAudio(url, safeNotebookId, title, podcastId);
-          }}
+          onPlay={playSavedEpisode}
           onDeleted={handleDeletedPodcast}
           currentAudioUrl={finalAudioUrl}
           currentPodcastId={currentPodcastId}

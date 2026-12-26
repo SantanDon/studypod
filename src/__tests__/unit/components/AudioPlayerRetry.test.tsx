@@ -44,3 +44,21 @@ it("checks signed link expiry at failure time", () => {
   fireEvent.error(view.container.querySelector("audio")!);
   expect(refresh).toHaveBeenCalledWith("test");
 });
+
+it("plays the requested saved file once and leaves other recordings paused", () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  let request: string | undefined = "blob:episode";
+  const takePlayRequest = (url: string) => {
+    if (request !== url) return false;
+    request = undefined;
+    return true;
+  };
+  const view = render(<AudioPlayer audioUrl="blob:other" takePlayRequest={takePlayRequest} />);
+  const audio = view.container.querySelector("audio")!;
+  fireEvent.canPlay(audio);
+  expect(play).not.toHaveBeenCalled();
+  view.rerender(<AudioPlayer audioUrl="blob:episode" takePlayRequest={takePlayRequest} />);
+  fireEvent.canPlay(audio);
+  fireEvent.canPlay(audio);
+  expect(play).toHaveBeenCalledTimes(1);
+});
