@@ -45,6 +45,9 @@ jobs:
       - name: Unit and integration tests
         run: npm test -- --run
 
+      - name: Verify passphrase recovery and MFA handoff
+        run: node --test backend/src/__tests__/passwordReset.test.js
+
       - name: Acceptance gate decision and audio contracts
         run: npm run test:gate:unit
 

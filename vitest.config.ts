@@ -42,6 +42,7 @@ export default defineConfig({
       "backend/src/__tests__/audiobookRenderAdmission.test.js",
       "scripts/write-deployment-identity.test.mjs",
       "backend/src/__tests__/notebookRecovery.test.js",
+      "backend/src/__tests__/passwordReset.test.js",
       "src/__tests__/integration/repositories.test.ts",
     ],
   },

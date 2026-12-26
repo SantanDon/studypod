@@ -31,46 +31,45 @@ const NotebookCard = ({
   const { toast } = useToast();
   const displayTitle = formatDisplayTitle(notebook.title, 'Untitled notebook');
 
-  const handleShareClick = (e: React.MouseEvent) => {
+  const handleShareClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
     if (notebook.joinCode) {
-      navigator.clipboard.writeText(notebook.joinCode);
-      toast({
-        title: "Join code copied!",
-        description: `Code ${notebook.joinCode} copied to clipboard. Share it with your teammate!`,
-      });
+      try {
+        await navigator.clipboard.writeText(notebook.joinCode);
+        toast({ title: "Join code copied", description: "Share it only with people you want to invite." });
+      } catch {
+        toast({ title: "Couldn’t copy the join code", description: "Allow clipboard access and try again.", variant: "destructive" });
+      }
     }
   };
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    console.log('Delete button clicked for notebook:', notebook.id);
     setShowDeleteDialog(true);
   };
 
   const handleConfirmDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    console.log('Confirming delete for notebook:', notebook.id);
     deleteNotebook(notebook.id);
     setShowDeleteDialog(false);
   };
 
   return <div 
-      className="rounded-lg border border-border bg-card p-4 hover:border-muted-foreground/30 hover:shadow-sm transition-all cursor-pointer relative h-40 flex flex-col"
+      className="rounded-xl border border-border bg-card p-4 group-hover:border-muted-foreground/40 group-hover:shadow-sm motion-safe:transition-shadow cursor-pointer relative min-h-40 h-full flex flex-col"
     >
       {!isSelectionMode && (
-        <div className="absolute z-20 top-3 right-3 flex items-center space-x-1" data-delete-action="true">
+        <div className="absolute z-20 top-2 right-2 flex items-center space-x-1" data-delete-action="true">
           {notebook.joinCode && (
-            <button onClick={handleShareClick} className="p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded text-gray-400 hover:text-foreground transition-colors" title="Copy share join code" data-delete-action="true">
+            <button type="button" onClick={handleShareClick} className="grid size-11 place-items-center hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-primary" title="Copy join code" aria-label={`Copy join code for ${displayTitle}`} data-delete-action="true">
               <Share2 className="h-4 w-4" />
             </button>
           )}
           <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
             <AlertDialogTrigger asChild>
-              <button onClick={handleDeleteClick} className="p-1 hover:bg-red-50 rounded text-gray-400 hover:text-red-500 transition-colors delete-button" disabled={isDeleting} data-delete-action="true" aria-label={`Delete ${displayTitle}`}>
+              <button type="button" onClick={handleDeleteClick} className="grid size-11 place-items-center hover:bg-destructive/10 rounded-lg text-muted-foreground hover:text-destructive transition-colors focus-visible:ring-2 focus-visible:ring-primary delete-button" disabled={isDeleting} data-delete-action="true" aria-label={`Delete ${displayTitle}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </AlertDialogTrigger>
@@ -100,7 +99,7 @@ const NotebookCard = ({
         {displayTitle}
       </h3>
       
-      <div className="flex items-center justify-between text-xs text-muted-foreground mt-auto">
+      <div className="flex items-center justify-between text-sm text-foreground/75 mt-auto">
         <span>{notebook.date} • {notebook.sources} source{notebook.sources !== 1 ? 's' : ''}</span>
       </div>
     </div>;

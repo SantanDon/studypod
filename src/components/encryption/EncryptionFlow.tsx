@@ -160,6 +160,7 @@ export function EncryptionFlow({
 
         {flowState === "cloud-signup" && (
           <CloudLogin
+            onRecover={handleShowRecovery}
             onSuccess={handleAuthenticationSuccess}
             onCancel={() => setFlowState("create-account")}
             initialIsSignUp={true}
