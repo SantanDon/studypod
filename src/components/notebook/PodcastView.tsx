@@ -11,12 +11,12 @@ import {
   faExpand,
   faClock,
   faKeyboard,
-  faHourglassHalf,
+  faPodcast,
   faSliders,
 } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSources } from "@/hooks/useSources";
 import { generatePodcastScript, type PodcastScript } from "@/lib/podcastGenerator";
 import { buildPodcastEvidenceContext, DEEP_DIVE_EVIDENCE_BUDGET } from "@/lib/podcastGenerator";
@@ -73,6 +73,12 @@ import { isSourceUsableForGroundedWork } from "@/lib/sources/sourceProcessing";
 
 let podcastPreparation: { notebookId: string; cancelled: boolean; controller: AbortController } | null = null;
 
+const episodeTypes = [
+  { value: "brief", label: "Brief", mode: "Reading", hint: "A few excerpts and a closing question." },
+  { value: "standard", label: "Standard", mode: "Reading", hint: "A longer reading with numbered passages." },
+  { value: "deep-dive", label: "Deep Dive", mode: "Discussion", hint: "Explore the evidence and its limits. Longer episodes can run 20–30 minutes." },
+] as const;
+
 interface PodcastViewProps {
   notebookId?: string;
   onOpenSource?: (citation: Citation) => void;
@@ -102,7 +108,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     "dialogue",
   );
   const [podcastFocus, setPodcastFocus] = useState("");
-  const sourceReading = podcastType !== "deep-dive" && !podcastFocus.trim();
+  const sourceReading = podcastType !== "deep-dive";
+  const episodeDescription = !sourceReading
+    ? "A connected AI model writes and checks the discussion."
+    : podcastFocus.trim()
+      ? "A connected AI model selects excerpts to read aloud."
+      : "Hear excerpts in source order with one or two voices.";
   const sourceScopeMessage = sourcesLoading
     ? "Checking which sources are ready for audio."
     : sourcesError
@@ -111,7 +122,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         ? "Add a source to this notebook before creating audio."
         : usableSources.length === 0
           ? "No sources are ready for audio yet. Wait for processing or add another source."
-          : `${sourceReading ? "Hear short excerpts in source order with one or two voices." : "Create a discussion based on selected passages."}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
+          : `${episodeDescription}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
   const cannotCreateAudio = sourcesLoading || Boolean(sourcesError) || usableSources.length === 0;
   const { notes } = useNotes(safeNotebookId);
   const { toast } = useToast();
@@ -892,7 +903,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-3" data-testid="podcast-preparation">
             <div role="status" aria-live="polite" aria-atomic="true">
               <p className="font-medium"><FontAwesomeIcon icon={faArrowsRotate} spin aria-hidden="true" /> {preparationStatus?.message}</p>
-              <p className="text-sm text-muted-foreground mt-1">Preparing a source-grounded discussion before recording. A substantial chapter may take tens of minutes on a local model. You can switch notebook tabs; keep this browser page open.</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {sourceReading
+                  ? "Preparing excerpts for your reading."
+                  : "Preparing your discussion. A long chapter can take tens of minutes on a local model."}
+                {" "}You can switch notebook tabs. Keep this page open.
+              </p>
             </div>
             <button type="button" className="podcast-settings-btn" onClick={handleCancel}>Cancel preparation</button>
           </div>
@@ -905,7 +921,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             </div>
             {script?.segments.length && usePodcastGenerationStore.getState().sourceIds.length > 0 ? (
               <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Your prepared script is available. Restarting records from the beginning with your current audio settings; it does not rewrite the discussion.</p>
+                <p className="text-sm text-muted-foreground">Restarting records the same script from the beginning with your current audio settings.</p>
                 <button type="button" className="podcast-generate-btn" onClick={handleRestartRecording} disabled={isStarting}>Restart recording from prepared script</button>
               </div>
             ) : null}
@@ -935,8 +951,6 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         <section className="studypod-create" aria-labelledby="studypod-create-heading">
           <div className="studypod-audio-section-heading">
             <h3 id="studypod-create-heading">Create a podcast</h3>
-            {podcastType === "deep-dive" ? <p>Deep Dive needs a connected AI model to write and check the discussion.</p>
-              : podcastFocus.trim() ? <p>A connected AI model will select passages for your focus.</p> : null}
             <p id="studypod-audio-source-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
           </div>
         {showAudioLab ? (
@@ -959,73 +973,69 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             </div>
 
             <fieldset disabled={isStarting} className="min-w-0 border-0 p-0 m-0 disabled:opacity-60">
-            <div
-              className="lab-length-selector"
-              style={{ marginBottom: "16px" }}
-            >
-              <Label>
-                <FontAwesomeIcon icon={faMicrophone} /> Audio Format
+            <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
+              <Label id="episode-type-label">
+                <FontAwesomeIcon icon={faPodcast} aria-hidden="true" /> Episode type
               </Label>
               <Tabs
-                value={podcastFormat}
-                onValueChange={(val) =>
-                  setPodcastFormat(val as "dialogue" | "solo")
-                }
+                value={podcastType}
+                onValueChange={(val) => setPodcastType(val as typeof podcastType)}
                 className="w-full"
               >
-                <TabsList className="audio-format-tabs-list grid w-full grid-cols-2">
-                  <TabsTrigger value="dialogue">Two hosts</TabsTrigger>
-                  <TabsTrigger value="solo">Solo</TabsTrigger>
+                <TabsList aria-labelledby="episode-type-label" className="grid h-auto w-full grid-cols-3 items-stretch">
+                  {episodeTypes.map(({ value, label, mode }) => (
+                    <TabsTrigger
+                      key={value}
+                      value={value}
+                      className="min-w-0 flex-col whitespace-normal px-1"
+                      aria-labelledby={`episode-${value}-label`}
+                      aria-describedby={`episode-${value}-mode`}
+                    >
+                      <span id={`episode-${value}-label`}>{label}</span>{" "}
+                      <span id={`episode-${value}-mode`} className="text-xs font-normal">{mode}</span>
+                    </TabsTrigger>
+                  ))}
                 </TabsList>
+                {episodeTypes.map(({ value, hint }) => (
+                  <TabsContent key={value} value={value}>
+                    <p className="lab-hint">{hint}</p>
+                  </TabsContent>
+                ))}
               </Tabs>
             </div>
 
-            <div
-              className="lab-input-group"
-              style={{ marginBottom: "16px" }}
-            >
+            <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
               <Label htmlFor="podcastFocus">
-                <FontAwesomeIcon icon={faKeyboard} /> Episode Focus
+                <FontAwesomeIcon icon={faKeyboard} aria-hidden="true" /> Episode Focus
               </Label>
               <Input
                 id="podcastFocus"
                 value={podcastFocus}
                 onChange={(event) => setPodcastFocus(event.target.value)}
-                placeholder="e.g. Book VII: the cave, education, and philosopher-rulers"
+                placeholder="e.g. Plato’s allegory of the cave"
+                aria-describedby="episode-focus-hint"
                 className="lab-input"
                 maxLength={500}
               />
-              <p className="lab-hint">
-                Optional. Name a book, chapter, concept, or question to help select
-                passages. A long source may be covered only in part.
+              <p id="episode-focus-hint" className="lab-hint">
+                Optional. Add a chapter, topic or question to guide AI selection.
               </p>
             </div>
 
-            <div className="lab-length-selector">
-              <Label>
-                <FontAwesomeIcon icon={faHourglassHalf} /> Reading length or discussion
+            <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
+              <Label id="episode-voices-label">
+                <FontAwesomeIcon icon={faMicrophone} aria-hidden="true" /> Voices
               </Label>
               <Tabs
-                value={podcastType}
-                onValueChange={(val) =>
-                  setPodcastType(val as "brief" | "standard" | "deep-dive")
-                }
+                value={podcastFormat}
+                onValueChange={(val) => setPodcastFormat(val as typeof podcastFormat)}
                 className="w-full"
               >
-                <TabsList className="grid w-full grid-cols-3">
-                  <TabsTrigger value="brief">Brief</TabsTrigger>
-                  <TabsTrigger value="standard">Standard</TabsTrigger>
-                  <TabsTrigger value="deep-dive">Deep Dive</TabsTrigger>
+                <TabsList aria-labelledby="episode-voices-label" className="audio-format-tabs-list grid w-full grid-cols-2">
+                  <TabsTrigger value="dialogue">Two hosts</TabsTrigger>
+                  <TabsTrigger value="solo">Solo</TabsTrigger>
                 </TabsList>
               </Tabs>
-              <p className="lab-hint">
-                {podcastType === "brief" &&
-                  "A short reading of selected passages."}
-                {podcastType === "standard" &&
-                  "A longer reading with pauses to reflect."}
-                {podcastType === "deep-dive" &&
-                  "An AI discussion of the evidence and its limits. Longer sections can take 20–30 minutes."}
-              </p>
             </div>
 
             <details className="audio-voice-disclosure">
@@ -1171,7 +1181,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
               ) : (
                 <>
                   <FontAwesomeIcon icon={faPlay} />
-                  Create audio overview
+                  {sourceReading ? "Create reading" : "Create discussion"}
                 </>
               )}
             </button>
@@ -1352,12 +1362,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
       <section className="studypod-create studypod-create-again" aria-labelledby="studypod-create-again-heading">
         <div className="studypod-audio-section-heading">
-          <h3 id="studypod-create-again-heading">{sourceReading ? "New source reading" : "New podcast"}</h3>
+          <h3 id="studypod-create-again-heading">{sourceReading ? "New source reading" : "New discussion"}</h3>
           <p id="studypod-audio-regenerate-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
         </div>
         <div className="player-footer episode-actions">
           <button type="button" className="footer-btn" onClick={() => { void handleGenerate(); }} disabled={cannotCreateAudio || isStarting} aria-describedby="studypod-audio-regenerate-scope">
-            <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : sourceReading ? "Create another reading" : "Create another podcast"}
+            <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : sourceReading ? "Create another reading" : "Create another discussion"}
           </button>
           <button ref={customizeAudioRef} aria-label="Customize audio" type="button" className="footer-btn" onClick={() => setShowAudioLab(true)} disabled={cannotCreateAudio || isStarting} aria-expanded={false} aria-controls="studypod-audio-customize" aria-describedby="studypod-audio-regenerate-scope">
             <FontAwesomeIcon icon={faSliders} aria-hidden="true" /> Customize

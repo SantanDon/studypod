@@ -211,6 +211,25 @@ describe('completed audio publication gate (mocked providers, real view and stor
     });
 });
 
+describe('choosing an episode type', () => {
+    it('identifies both readings and keeps a focused reading distinct from a discussion', async () => {
+        render(<PodcastView notebookId="notebook-a" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Customize audio' }));
+        expect(screen.getByRole('tablist', { name: 'Episode type' })).toBeTruthy();
+        expect(screen.getByRole('tab', { name: 'Standard', description: 'Reading', selected: true })).toBeTruthy();
+        const brief = screen.getByRole('tab', { name: 'Brief', description: 'Reading' });
+        const deepDive = screen.getByRole('tab', { name: 'Deep Dive', description: 'Discussion' });
+        await userEvent.click(deepDive);
+        expect(screen.getByRole('button', { name: 'Create discussion', description: /writes and checks the discussion/ })).toBeTruthy();
+        await userEvent.click(brief);
+        expect(screen.getByRole('tabpanel', { name: 'Brief Reading' }).textContent).toContain('closing question');
+        fireEvent.change(screen.getByLabelText('Episode Focus'), { target: { value: 'orbital paths' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create reading', description: /selects excerpts to read aloud/ }));
+        await waitFor(() => expect(mock.start).toHaveBeenCalledTimes(1));
+        expect(mock.script.mock.calls[0][1]).toMatchObject({ type: 'brief', selection: 'model' });
+    });
+});
+
 describe('customizing another saved overview', () => {
     it('returns to the player when a saved episode is selected during customization', () => {
         usePodcastGenerationStore.setState({
@@ -233,8 +252,9 @@ describe('customizing another saved overview', () => {
         }));
         render(<PodcastView notebookId="notebook-a"/>);
         fireEvent.click(screen.getByRole('button', { name: 'Customize audio' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Create audio overview' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create reading' }));
         await waitFor(() => expect(mock.script).toHaveBeenCalledTimes(1));
+        expect(mock.script.mock.calls[0][1]).toMatchObject({ type: 'standard', selection: 'source-order' });
         fireEvent.click(screen.getByRole('button', { name: 'Cancel preparation' }));
         await waitFor(() => expect(mock.script.mock.calls[0][1].signal.aborted).toBe(true));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel preparation' })).toBeNull());
@@ -269,10 +289,10 @@ describe('customizing another saved overview', () => {
         fireEvent.change(screen.getByLabelText('Episode Focus'), { target: { value: "Transcriber's Notes" } });
         await userEvent.click(screen.getByRole('tab', { name: 'Deep Dive' }));
         expect((screen.getByLabelText('Episode Focus') as HTMLInputElement).value).toBe("Transcriber's Notes");
-        fireEvent.click(screen.getByRole('button', { name: 'Create audio overview' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create discussion' }));
         await waitFor(() => expect(mock.script).toHaveBeenCalledTimes(1));
         expect(mock.script.mock.calls[0][1].userNotes).toContain("USER-SELECTED EPISODE FOCUS: Transcriber's Notes");
-        expect(mock.script.mock.calls[0][1].type).toBe('deep-dive');
+        expect(mock.script.mock.calls[0][1]).toMatchObject({ type: 'deep-dive', selection: 'model' });
         await waitFor(() => expect(mock.start).toHaveBeenCalledTimes(1));
     });
     it.each(['pending', 'ready'])('respects the requested section when its ebook is %s', async (status) => {
@@ -283,7 +303,7 @@ describe('customizing another saved overview', () => {
         restoreSaved();
         fireEvent.click(screen.getByRole('button', { name: 'Customize audio' }));
         fireEvent.change(screen.getByLabelText('Episode Focus'), { target: { value: 'Transcriber’s Notes' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Create audio overview' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create reading' }));
         if (status === 'pending') {
             await waitFor(() => expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Requested section is not ready' })));
             expect(mock.script).not.toHaveBeenCalled();
