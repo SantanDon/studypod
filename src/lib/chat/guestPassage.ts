@@ -22,26 +22,43 @@ const terms = (text: string) => tokens(text).filter(word => !ignored.has(word));
 function quotePassage(lines: string[], start: number, end: number, matched: string[]) {
   const text = lines.slice(start, end + 1).join('\n').trim();
   const boundary = /[.!?。！？]["'”’)]*(?=\s|$)/gu;
-  for (const match of text.matchAll(boundary)) {
-    const excerpt = text.slice(0, match.index + match[0].length);
-    const present = new Set(terms(excerpt));
-    if (matched.every(word => present.has(word))) {
-      return { excerpt, chunk_lines_to: start + excerpt.split('\n').length };
-    }
+  function locate(passage: string, from: number, to: number) {
+    const excerpt = passage.slice(from, to).trimStart();
+    return {
+      excerpt,
+      chunk_lines_from: start + passage.slice(0, to - excerpt.length).split('\n').length,
+      chunk_lines_to: start + passage.slice(0, to).split('\n').length,
+    };
   }
+
+  // Prefer a complete sentence containing all the matched terms. If the
+  // answer spans sentences, keep the context needed to support the match.
+  function complete(passage: string) {
+    let from = 0;
+    const found = new Set<string>();
+    let context: ReturnType<typeof locate> | undefined;
+    for (const stop of passage.matchAll(boundary)) {
+      const to = stop.index + stop[0].length;
+      if (/\b(?:Mr|Mrs|Dr|Ms|Prof|St|e\.g|i\.e|[A-Z])\.$/u.test(passage.slice(Math.max(0, to - 10), to))) continue;
+      const present = new Set(terms(passage.slice(from, to)));
+      if (matched.every(word => present.has(word))) return locate(passage, from, to);
+      for (const word of matched) if (present.has(word)) found.add(word);
+      if (!context && found.size === matched.length) context = locate(passage, 0, to);
+      from = to;
+    }
+    return context;
+  }
+  const exact = complete(text);
+  if (exact) return exact;
   // Finish a wrapped sentence, without absorbing the following paragraph.
   for (let next = end + 1; next < lines.length && next <= end + 3; next++) {
     if (!lines[next].trim()) break;
-    const stop = lines[next].match(/[.!?。！？]["'”’)]*(?=\s|$)/u);
     const full = lines.slice(start, next + 1).join('\n').trimStart();
-    if (stop) {
-      const excerpt = full.slice(0, full.length - lines[next].length + stop.index! + stop[0].length);
-      if (excerpt.length <= 1200) return { excerpt, chunk_lines_to: next + 1 };
-      break;
-    }
+    const wrapped = complete(full.slice(0, 1201));
+    if (wrapped && wrapped.excerpt.length <= 1200) return wrapped;
     if (full.length >= 1200) break;
   }
-  return { excerpt: text, chunk_lines_to: end + 1 };
+  return locate(text, 0, text.length);
 }
 
 export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: string; title: string; type: string; content?: string | null }>): Citation | undefined {
@@ -91,7 +108,7 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
       if (score <= highest) continue;
       highest = score;
       best = { citation_id: 1, source_id: source.id, source_title: source.title,
-        source_type: source.type, chunk_lines_from: joined ? index : index + 1,
+        source_type: source.type,
         ...quotePassage(lines, joined ? index - 1 : index, index, query.filter(term => words.has(term))) };
     }
   }

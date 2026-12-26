@@ -33,6 +33,7 @@ interface AudioPlayerProps {
   notebookId?: string;
   mediaId?: string;
   mediaKind?: "podcast" | "audiobook";
+  sourceLabel?: string;
   allowDelete?: boolean;
   expiresAt?: string | null;
   onError?: () => void;
@@ -50,6 +51,7 @@ const AudioPlayer = ({
   notebookId,
   mediaId,
   mediaKind = "podcast",
+  sourceLabel,
   allowDelete = true,
   expiresAt,
   onError,
@@ -110,8 +112,8 @@ const AudioPlayer = ({
             <Artwork className="h-6 w-6" strokeWidth={1.6} />
           </div>
           <div className="min-w-0">
-            <p className="mb-0.5 text-xs font-semibold uppercase tracking-widest text-indigo-700 dark:text-indigo-300">
-              {mediaKind === "audiobook" ? "Audiobook" : "Podcast"}
+            <p title={sourceLabel} className="mb-0.5 truncate text-xs font-semibold tracking-wide text-indigo-700 dark:text-indigo-300">
+              {mediaKind === "audiobook" ? "Audiobook" : sourceLabel || "Podcast"}
             </p>
             <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
             {recordingDetails && <p className="mt-1 break-words text-sm leading-5 text-foreground/80">{recordingDetails}</p>}

@@ -583,6 +583,7 @@ describe('signed-in chat failure and retry', () => {
   });
 
   it.each([
+    [429, 'RATE_LIMITED', 'Study limit', 'Usage limit reached', true],
     [503, 'PROVIDER_UNAVAILABLE', 'AI providers are temporarily unavailable.', 'AI Temporarily Unavailable', true],
     [503, 'DATABASE_TEMPORARILY_UNAVAILABLE', 'The notebook database is temporarily unavailable.', 'Notebook Temporarily Unavailable', true],
     [503, 'OTHER_SERVICE_UNAVAILABLE', 'Another service is unavailable.', 'Temporarily Unavailable', true],

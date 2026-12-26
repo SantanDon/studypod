@@ -38,10 +38,19 @@ it('rejects partial two-term matches and conflicting dates', () => {
   for (const question of revisionGuide.questions) expect(search(question, revisionGuide.content)).toBeDefined();
 });
 
+it.each(['How many blue trays does the Cedar experiment use?', 'How many blue trays are in the Cedar experiment?'])('trims preambles for %s', question => {
+  const answer = 'The Cedar experiment uses exactly 17 blue trays.';
+  expect(search(question, 'Intro. ' + answer + ' The seedlings')).toMatchObject({ excerpt: answer });
+});
+
+it('keeps a name with its title when shortening a quote', () => {
+  expect(search('Who is the editor?', 'Preface. Dr. Finch is the editor.')).toMatchObject({ excerpt: 'Dr. Finch is the editor.' });
+});
+
 it('keeps complete PDF sentences with exact original line breaks', () => {
   const text = "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays. Each tray\r\ncontains three seedlings. More text.";
   const match = search('How many blue trays does the Cedar experiment use?', text);
-  expect(match).toMatchObject({ chunk_lines_from: 1, chunk_lines_to: 2, excerpt: "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays." });
+  expect(match).toMatchObject({ chunk_lines_from: 1, chunk_lines_to: 2, excerpt: "The Cedar experiment uses\r\nexactly 17 blue trays." });
   expect(text).toContain(match!.excerpt);
   expect(search('seedlings', 'Three seedlings grow\nin each tray. Next part')).toMatchObject({
     chunk_lines_from: 1, chunk_lines_to: 2, excerpt: 'Three seedlings grow\nin each tray.',

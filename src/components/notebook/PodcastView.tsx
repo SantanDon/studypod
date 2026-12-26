@@ -171,6 +171,10 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const [host2Voice, setHost2Voice] = useState("af_nova");
 
   const { savePodcast, podcasts, loadAudio, scopeKey, assertCurrent } = usePodcastHistory(safeNotebookId);
+  const episodeIds = podcasts?.find(item => item.id === currentPodcastId)?.source_ids;
+  const episodeLabel = episodeIds?.length === 1
+    ? sources?.find(source => source.id === episodeIds[0])?.title
+    : episodeIds?.length ? `${episodeIds.length} sources` : undefined;
   const playSavedEpisode = (url: string, title: string, podcastId: string) => {
     setShowAudioLab(false);
     if (restoredAudioUrlRef.current && restoredAudioUrlRef.current !== url) {
@@ -1297,6 +1301,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           `podcast:${safeNotebookId}:${script?.title || "current"}`
         }
         mediaKind="podcast"
+        sourceLabel={episodeLabel}
         onDeleted={() => {
           // Reset the store when deleted
           // We'll trust the parent or store to update locally
@@ -1350,15 +1355,15 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           <h3 id="studypod-create-again-heading">Make another overview</h3>
           <p id="studypod-audio-regenerate-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
         </div>
-        <div className="player-footer">
-          <button ref={customizeAudioRef} type="button" className="footer-btn" onClick={() => setShowAudioLab(true)} disabled={cannotCreateAudio || isStarting} aria-expanded={false} aria-controls="studypod-audio-customize" aria-describedby="studypod-audio-regenerate-scope">
-            <FontAwesomeIcon icon={faFlask} /> Customize audio
-          </button>
-          <button className="footer-btn" onClick={() => { void handleGenerate(); }} disabled={cannotCreateAudio || isStarting} aria-describedby="studypod-audio-regenerate-scope">
+        <div className="player-footer episode-actions">
+          <button type="button" className="footer-btn" onClick={() => { void handleGenerate(); }} disabled={cannotCreateAudio || isStarting} aria-describedby="studypod-audio-regenerate-scope">
             <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : "Regenerate overview"}
           </button>
-          <button className="footer-btn" onClick={() => setIsSettingsOpen(true)}>
-            <FontAwesomeIcon icon={faGear} /> Browser voice settings
+          <button ref={customizeAudioRef} aria-label="Customize audio" type="button" className="footer-btn" onClick={() => setShowAudioLab(true)} disabled={cannotCreateAudio || isStarting} aria-expanded={false} aria-controls="studypod-audio-customize" aria-describedby="studypod-audio-regenerate-scope">
+            <FontAwesomeIcon icon={faFlask} /> Customize
+          </button>
+          <button type="button" aria-label="Browser voice settings" className="footer-btn" onClick={() => setIsSettingsOpen(true)}>
+            <FontAwesomeIcon icon={faGear} /> Voice settings
           </button>
         </div>
       </section>

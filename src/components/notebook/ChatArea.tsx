@@ -638,10 +638,17 @@ const ChatArea = ({
              <div className="mx-auto max-w-4xl px-5 py-6 sm:px-8">
                {/* Chat Messages */}
                 {(messages.length > 0 || pendingUserMessage || showAiLoading || failedMessage) && <div className="mb-6 space-y-4">
-                    {messages.map((msg) => <div key={msg.id} className={`group flex ${isUserMessage(msg) ? 'justify-end' : 'justify-start'}`}>
+                    {messages.map((msg, index) => <div key={msg.id} className={`group flex ${isUserMessage(msg) ? 'justify-end' : 'justify-start'}`}>
                         <div className={`${isUserMessage(msg) ? 'max-w-xs lg:max-w-md px-4 py-2 bg-blue-600 text-white rounded-lg' : 'w-full'}`}>
                           <div className={isUserMessage(msg) ? '' : 'prose prose-gray dark:prose-invert max-w-none text-gray-800 dark:text-gray-200'}>
-                            <MarkdownRenderer content={isUserMessage(msg) && typeof msg.message.content === 'string' ? getVisibleChatQuestion(msg.message.content) : msg.message.content} className={isUserMessage(msg) ? '' : ''} onCitationClick={handleCitationClick} isUserMessage={isUserMessage(msg)} />
+                            <MarkdownRenderer
+                              question={index > 0 && isUserMessage(messages[index - 1])
+                                ? getVisibleChatQuestion(String(messages[index - 1].message.content)) : undefined}
+                              content={isUserMessage(msg) && typeof msg.message.content === 'string'
+                                ? getVisibleChatQuestion(msg.message.content) : msg.message.content}
+                              onCitationClick={handleCitationClick}
+                              isUserMessage={isUserMessage(msg)}
+                            />
                           </div>
                           {isAiMessage(msg) && <div className="mt-2 flex justify-start">
                               <CaptureButtons content={msg.message.content} notebookId={notebookId} />

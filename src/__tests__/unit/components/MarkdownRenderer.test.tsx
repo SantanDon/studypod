@@ -5,6 +5,24 @@ import MarkdownRenderer, { normalizeAssistantMarkdown } from '@/components/chat/
 import { Citation } from '@/types/message';
 
 describe('MarkdownRenderer answer readability', () => {
+  it('shows a concise saved quote and opens the original evidence without editing it', () => {
+    const excerpt = 'Intro. Cedar uses 17 blue trays. Extra notes.';
+    const citation = { citation_id: 1, source_id: 'cedar', source_title: 'Study.pdf', source_type: 'pdf', excerpt } as Citation;
+    const content = { segments: [{ text: 'Matching passage [1]\n\n' + excerpt }], citations: [citation] };
+    const onCitationClick = vi.fn();
+    render(<MarkdownRenderer content={content} question="How many blue trays does Cedar use?" onCitationClick={onCitationClick} />);
+    expect(screen.getByText('Cedar uses 17 blue trays.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Study.pdf'));
+    expect(onCitationClick).toHaveBeenCalledWith(citation);
+    expect(content.segments[0].text).toContain('Intro.');
+  });
+
+  it('does not replace an authored response with a different cited passage', () => {
+    const citation = { citation_id: 1, source_id: 'a', source_title: 'Study.pdf', source_type: 'pdf', excerpt: 'Other passage.' } as Citation;
+    render(<MarkdownRenderer content={{ segments: [{ text: 'Matching passage [1]\n\nKeep this answer.' }], citations: [citation] }} />);
+    expect(screen.getByText(/Keep this answer/)).toBeTruthy();
+  });
+
   it('renders the malformed standalone labels seen in generated answers as bold', () => {
     const { container } = render(<MarkdownRenderer content={[
       'Based on the transcript:',

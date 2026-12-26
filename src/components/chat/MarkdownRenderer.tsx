@@ -1,5 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { MessageSegment, Citation } from '@/types/message';
+import { findGuestPassage } from '@/lib/chat/guestPassage';
+import LiquidCitation from './LiquidCitation';
 import { processMarkdownWithCitations } from './markdownParser';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -8,6 +10,7 @@ interface MarkdownRendererProps {
   className?: string;
   onCitationClick?: (citation: Citation) => void;
   isUserMessage?: boolean;
+  question?: string;
 }
 
 // Some model responses close a standalone bold label with one star. Repair only
@@ -65,7 +68,7 @@ const FragmentComponent = ({ title, children }: { title: string; children: React
   );
 };
 
-const MarkdownRenderer = ({ content, className = '', onCitationClick, isUserMessage = false }: MarkdownRendererProps) => {
+const MarkdownRenderer = ({ content, question, className = '', onCitationClick, isUserMessage = false }: MarkdownRendererProps) => {
   const [hoveredCitation, setHoveredCitation] = useState<number | null>(null);
 
   const handleCitationHover = useCallback((index: number | null) => {
@@ -98,6 +101,29 @@ const MarkdownRenderer = ({ content, className = '', onCitationClick, isUserMess
   };
 
   if (typeof content === 'object' && 'segments' in content) {
+    // Only shorten a stored extractive response when the full text agrees
+    // with its one citation. Never rewrite generated answers or saved rows.
+    const citation = content.citations?.length === 1 ? content.citations[0] : undefined;
+    const excerpt = citation?.excerpt;
+    if (!isUserMessage && citation && typeof excerpt === 'string' && excerpt.length <= 1200) {
+      const raw = content.segments.map(part => part.text).join('');
+      const match = raw.match(/^Matching passage \[(\d+)\]\s+([\s\S]+)$/);
+      if (match && String(citation.citation_id) === match[1] &&
+          match[2].replace(/\s+/g, ' ').trim() === excerpt.replace(/\s+/g, ' ').trim()) {
+        const focus = question && findGuestPassage(question, [{
+          id: citation.source_id, title: citation.source_title, type: citation.source_type, content: excerpt,
+        }])?.excerpt;
+        return (
+          <div className="space-y-2 break-words">
+            <p className="text-base leading-7 text-foreground">{focus || excerpt}</p>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>Matching passage</span>
+              <LiquidCitation index={Number(match[1])} citation={citation} onCitationClick={onCitationClick} showSource />
+            </div>
+          </div>
+        );
+      }
+    }
     return (
       <div className={containerClassName}>
         {renderContent(content.segments, content.citations)}

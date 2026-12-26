@@ -615,14 +615,17 @@ ${evidence}` },
       // A 503 can also come from the notebook database or another service.
       const isProviderUnavailable = errorCode === 'PROVIDER_UNAVAILABLE'
         || (!errorCode && msg.includes('PROVIDER_UNAVAILABLE'));
+      const isLimited = httpStatus === 429;
       const isDatabaseUnavailable = errorCode === 'DATABASE_TEMPORARILY_UNAVAILABLE';
       const isLocalChatUnsupported = errorCode === 'LOCAL_CHAT_NOT_SUPPORTED';
-      const canRetry = isTrueOffline || isProviderUnavailable || isDatabaseUnavailable || httpStatus === 503
+      const canRetry = isTrueOffline || isLimited || isProviderUnavailable || isDatabaseUnavailable || httpStatus === 503
         || (!!pendingLocalTurn.current && pendingLocalTurn.current.key === localTurnKey(variables));
       const isImageBlock = msg.includes('image') || msg.includes('attachment');
 
       const description = isTrueOffline
         ? "You appear to be offline. Your draft is saved — retry when your connection is restored."
+        : isLimited
+          ? "Your question is still here. Wait a little, then retry."
         : isProviderUnavailable
           ? "AI providers are currently unreachable. Your draft is still available, so you can retry when the connection recovers."
           : isDatabaseUnavailable
@@ -634,6 +637,7 @@ ${evidence}` },
       toast({
         title: isLocalChatUnsupported ? "Local Chat Not Available Yet"
           : isTrueOffline ? "You're Offline"
+          : isLimited ? "Usage limit reached"
           : isProviderUnavailable ? "AI Temporarily Unavailable"
             : isDatabaseUnavailable ? "Notebook Temporarily Unavailable"
               : httpStatus === 503 ? "Temporarily Unavailable"
