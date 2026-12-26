@@ -112,7 +112,7 @@ const AudioPlayer = ({
             <Artwork className="h-6 w-6" strokeWidth={1.6} />
           </div>
           <div className="min-w-0">
-            <p title={sourceLabel} className="mb-0.5 truncate text-xs font-semibold tracking-wide text-indigo-700 dark:text-indigo-300">
+            <p title={sourceLabel} className="mb-0.5 truncate text-sm font-semibold text-indigo-700 dark:text-indigo-300">
               {mediaKind === "audiobook" ? "Audiobook" : sourceLabel || "Podcast"}
             </p>
             <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
@@ -205,7 +205,7 @@ const AudioPlayer = ({
           aria-label={`${title} playback position`}
           aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
         />
-        <div className="-mt-1 flex justify-between text-sm tabular-nums text-muted-foreground">
+        <div className="-mt-1 flex justify-between text-sm font-medium tabular-nums text-foreground/80">
           <span>{formatTime(currentTime)}</span>
           <span>{formatTime(duration)}</span>
         </div>

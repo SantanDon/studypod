@@ -301,7 +301,7 @@ const StudioSidebar = ({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden border-l border-border bg-background">
-      <div className="flex min-h-[68px] flex-shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3">
+      <div className="flex min-h-[48px] md:min-h-[68px] flex-shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-1 md:py-3">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">Studio</h2>
         <p className="text-sm font-medium leading-5 text-muted-foreground">{sourceReadiness.label}</p>
         {sourceReadiness.detail && <p className="w-full text-sm leading-5 text-muted-foreground">{sourceReadiness.detail}</p>}
@@ -321,10 +321,10 @@ const StudioSidebar = ({
         </div>
       )}
       <ScrollArea className="flex-1">
-        <div className="studypod-studio-sections space-y-8 p-4">
+        <div className="studypod-studio-sections space-y-8 px-4 pb-4 pt-1.5 md:pt-4">
           {notebookId && (
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
-              <div className="space-y-3" data-testid="audio-overview-studio-card">
+              <div className="space-y-1 md:space-y-3" data-testid="audio-overview-studio-card">
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <StudioSectionHeading title="Podcast" />
                   {!hasOnlyTweets && (
