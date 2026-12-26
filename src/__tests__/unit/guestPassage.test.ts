@@ -43,6 +43,25 @@ it.each(['How many blue trays does the Cedar experiment use?', 'How many blue tr
   expect(search(question, 'Intro. ' + answer + ' The seedlings')).toMatchObject({ excerpt: answer });
 });
 
+it('keeps the quantity and subject of a passive count question together across a PDF wrap', () => {
+  const answer = 'The Cedar experiment uses exactly\n17 blue trays.';
+  const text = 'Synthetic StudyPod acceptance material. ' + answer + ' Each tray contains three bean seedlings.';
+  expect(search('How many blue trays were used?', text)).toMatchObject({
+    chunk_lines_from: 1, chunk_lines_to: 2, excerpt: answer,
+  });
+  expect(search('How many red trays were used?', text)).toBeUndefined();
+  expect(search('How many blue trays were used?', 'We used 17 blue lids and 3 green trays.')).toBeUndefined();
+  expect(search('How many blue trays were used in 2024?', 'In 2023 we used 17 blue trays.')).toBeUndefined();
+});
+
+it.each(['Materials counted', 'The other samples were counted.', 'The group uses exactly\n'])(
+  'does not prepend a heading, completed sentence or separate paragraph (%#)', prefix => {
+    expect(search('How many blue trays were counted?', prefix + '\n17 blue trays.')).toMatchObject({
+      chunk_lines_from: prefix.split('\n').length + 1, excerpt: '17 blue trays.',
+    });
+  },
+);
+
 it('keeps a name with its title when shortening a quote', () => {
   expect(search('Who is the editor?', 'Preface. Dr. Finch is the editor.')).toMatchObject({ excerpt: 'Dr. Finch is the editor.' });
 });

@@ -24,6 +24,32 @@ These are real built frontend assets and real browser IndexedDB operations. Gues
 
 Screenshots, failures, traces, browser observations, JSON results, and HTML reports go to `.ai-bridge/studypod-browser-gate/` (ignored by Git). Override with `STUDYPOD_BROWSER_ARTIFACTS`. CI runs this gate after its production build and retains evidence for 14 days. Browser test files use `.pw.ts` so Vitest does not collect them.
 
+## Package the Cloudflare preview
+
+Use the same checkout and installed dependencies as the local checks. Record the commit and any uncommitted changes that affect the build. Use only test accounts and sample files. The Worker proxies API requests to the separate Render preview backend. Keep personal libraries, database backups and production credentials out of this environment.
+
+```sh
+npm run test:cloudflare
+npm run build:cloudflare
+```
+
+The first command tests the Worker and asset packager locally. The second rebuilds the frontend and prepares the Worker configuration and assets. Neither command deploys. The normal build uses a 25 MiB per-file limit. Only for a temporary account with a 5 MiB limit, use `npm run build:cloudflare -- --temporary` instead. The packager splits oversized WebAssembly modules and rejects oversized assets of other types.
+
+For an authorized deployment, check the package and the live result.
+
+1. Verify `.cloudflare/assets/index.html` renders **Preview · Test accounts and sample files only.** The packager adds this warning after the Vite build.
+2. Check `.cloudflare/wrangler.json` for the intended Worker name, `../cloudflare/entry.mjs`, the `./assets` directory, the preview API origin from [the Worker](../cloudflare/worker.mjs) and the split module map. Confirm each listed part exists under `.cloudflare/assets/runtime/`.
+3. Use that generated configuration with the approved deployment tooling. Wrangler is separate from the repository's npm dependencies. Deploying only `dist/` would omit the preview warning, API proxy and runtime reassembly.
+4. Record the deployed version and exact HTTPS origin. Confirm the warning is visible on desktop and mobile and run the [read-only smoke](#after-deployment-read-only-smoke) against that origin. Check the version again after the run if the URL can serve different deployments.
+
+## Notebook downloads and guest restore
+
+Check **Profile → Data Management** with synthetic records in disposable browser profiles. Keep downloaded files out of test reports. Confirm **Clear All Data** is absent in every mode.
+
+1. With an email account, verify **Download account notebooks** saves only that account's notebooks, sources, notes and chat from `/api/user/export`. Inspect the downloaded JSON for exclusion of profile, preferences and audio. Confirm there is no account import or PIN-only account export.
+2. Verify **Download guest notebooks** includes only the active guest's records. Use **Restore guest notebooks** in an empty local library with a different guest ID. Reload and verify ownership, linked records and unchanged guest allowances.
+3. Check that a nonempty library, mixed or unclear ownership, incompatible files and account exports prevent restoration without changing existing records. Verify [audio downloads separately in Studio](GUEST_MODE.md#keep-a-copy-of-your-work).
+
 ## Required real audio acceptance
 
 Before promoting any audio mode as working, run it with a real configured provider on the candidate runtime using a small authorized source with known facts. Record the exact candidate SHA, runtime URL, provider/model/voice, source checksum, device/browser, timing, failures, and exported-file checksum. Keep secrets out of receipts.
@@ -41,7 +67,7 @@ Run this for each advertised mode/provider, including a supported local configur
 Run only against the exact candidate URL. Example PowerShell:
 
 ```powershell
-$env:STUDYPOD_BASE_URL = 'https://your-exact-candidate.vercel.app'
+$env:STUDYPOD_BASE_URL = 'https://your-exact-candidate.example'
 $env:STUDYPOD_EXPECT_AUDIOBOOK_ENABLED = 'false'
 $env:STUDYPOD_BROWSER_ARTIFACTS = '.ai-bridge/studypod-postdeploy-candidate'
 npm run test:production-smoke
@@ -50,7 +76,9 @@ Remove-Item Env:STUDYPOD_BASE_URL, Env:STUDYPOD_EXPECT_AUDIOBOOK_ENABLED, Env:ST
 
 The smoke uses fresh guest contexts, verifies desktop/mobile dashboard, keyboard/profile and layout, and performs real GET requests to `/api/health` and `/api/audiobook/voices`. The capability request uses the fresh browser's validated guest ID as its Bearer identity, matching the frontend contract; the identity is not printed in receipts. It creates no accounts/notebooks, uploads nothing, and sends no generation requests. The expected enabled flag defaults to false; set it true only when enabled full generation is an explicit, verified deployment claim. The browser blocks HTTP mutations and external resources. GET endpoint failures or capability mismatches fail the smoke. This is a deployment entry/capability check, not a production audio listening test.
 
-The signed-out cookie bootstrap is a narrow recorded exception: real same-origin GET `/api/user/profile` status 401 is expected without a signed-in session. After that observation, one POST each to `/api/auth/refresh` and `/api/auth/signout` is blocked and recorded as expected bootstrap behavior. The app implements this recovery in `ApiService.getUser` and `AuthContext`; these blocked requests do not prove a backend defect or validate real session refresh/signout. Their correlated Chromium resource errors are classified only for the exact same-origin resource URL, exact error text, and bounded event count. Empty resource locations, other 401s, repeated POSTs, unexpected mutations, and unrelated console/HTTP errors remain failures. See the `expectedGuestBootstrap` attachment alongside `errors`; nothing is silently discarded.
+For a fresh guest on Cloudflare, the Worker answers the cookie-session check at GET `/api/user/profile` with HTTP 401 and `x-studypod-session: absent` when neither session cookie exists. `ApiService.getUser` returns a signed-out result immediately. Expect no refresh or signout POST on this path.
+
+The smoke also accommodates deployments without that header. After a same-origin profile 401, it blocks and records at most one POST each to `/api/auth/refresh` and `/api/auth/signout` if attempted. These attempts are optional and cannot validate real session recovery. Inspect `expectedGuestBootstrap` and `errors` in the `browser-observations` attachment. The smoke tolerates those bounded attempts even on Cloudflare, so review any there. Other 401s, repeated POSTs, unexpected writes and unrelated HTTP errors fail the smoke.
 
 Record deployment URL, deployed SHA/build identity, command, time, artifacts and decision together. If predeployment journeys fail, stop release and fix/retest the affected path. If postdeployment entry/capabilities fail, stop promotion and choose a repair or rollback through the human-controlled deployment workflow. If audio acceptance is missing, describe only the modes actually verified. Neither this document nor a test pass authorizes publishing, deploying, rollback, or production data changes.
 

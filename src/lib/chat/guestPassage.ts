@@ -64,7 +64,11 @@ function quotePassage(lines: string[], start: number, end: number, matched: stri
 export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: string; title: string; type: string; content?: string | null }>): Citation | undefined {
   // Keep topic words together even when a question introduces a speaker.
   const topic = question.match(/\b(?:say|says|said|write|writes|wrote) about (.+)/iu)?.[1];
-  const phrase = terms(topic || question);
+  // In a passive count question the item is the topic. Keep its words
+  // together so "blue trays" cannot match "blue lids and green trays".
+  const counted = question.trim().match(/^how many\s+(.+?)\s+(?:were|was)\s+(.+)$/iu);
+  const subject = counted ? terms(counted[1]) : [];
+  const phrase = terms(topic || (counted ? counted[1] + ' ' + counted[2] : question));
   const speaker = topic ? terms(question.split(/\b(?:say|says|said|write|writes|wrote) about /iu)[0]) : [];
   const query = [...new Set(phrase)];
   if (!query.length) return;
@@ -86,12 +90,16 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
 
       // PDF extraction wraps sentences. Only join lines when both contribute
       // distinct search terms, and never cross a blank paragraph boundary.
-      const joined = before.length > 0 && query.some(term => before.includes(term) && !current.includes(term))
-        && query.some(term => current.includes(term) && !before.includes(term));
+      const joinTerms = counted ? subject : query;
+      const joined = before.length > 0 && (!counted || !/[.!?。！？]["'”’)]*\s*$/u.test(lines[index - 1]))
+        && joinTerms.some(term => before.includes(term) && !current.includes(term))
+        && joinTerms.some(term => current.includes(term) && !before.includes(term));
       const lineTerms = joined ? [...before, ...current] : current;
       const words = new Set(lineTerms);
       const matches = query.filter(term => words.has(term)).length;
       if (matches < requiredMatches || numbers.some(number => !words.has(number))) continue;
+      if (subject.length && !lineTerms.some((word, start) =>
+        word === subject[0] && subject.every((term, offset) => lineTerms[start + offset] === term))) continue;
       const phraseStart = lineTerms.findIndex((word, start) =>
         word === phrase[0] && phrase.every((term, offset) => lineTerms[start + offset] === term));
       const containsPhrase = phrase.length > 1 && phraseStart >= 0;
@@ -107,9 +115,13 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
         + (mentionsSpeaker ? 2 : 0) + (explainsTopic ? 1 : 0);
       if (score <= highest) continue;
       highest = score;
+      // A PDF can put the quantity on the next line after a count cue.
+      // Don't attach arbitrary preceding text, headings or entire paragraphs.
+      const wrappedCount = counted && source.type === 'pdf' && /^\s*\p{N}/u.test(line)
+        && /\S\s+\b(?:exactly|approximately|nearly|about|around|uses?|contains?|total of)\s*$/u.test(lines[index - 1] || '');
       best = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type,
-        ...quotePassage(lines, joined ? index - 1 : index, index, query.filter(term => words.has(term))) };
+        ...quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, query.filter(term => words.has(term))) };
     }
   }
   return best;

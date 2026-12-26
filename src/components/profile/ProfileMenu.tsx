@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Github } from 'lucide-react';
+import { Download, Github, Headphones, Upload } from 'lucide-react';
+import { exportAccountNotebooks } from '@/lib/storage/accountNotebookExport';
+import { exportGuestNotebooks, restoreGuestNotebooks } from '@/lib/storage/guestNotebookBackup';
 import { useNavigate } from 'react-router-dom';
 import VisualEffectsSettings from '@/components/settings/VisualEffectsSettings';
 import { LocalInferenceSettings } from '@/components/settings/LocalInferenceSettings';
@@ -30,7 +32,7 @@ import { DeveloperSettings } from '@/components/settings/DeveloperSettings';
 // Add proper accessibility descriptions for dialogs
 const DIALOG_DESCRIPTIONS = {
   settings: "Manage your local model connection, account preferences, and storage usage",
-  dataManagement: "Export, import, or clear your local data including notebooks, sources, and chat history",
+  dataManagement: "Keep a private copy of your notebooks, sources, notes and chat in a readable JSON file.",
   about: "View information about the application including version and credits"
 };
 
@@ -107,81 +109,50 @@ export function ProfileMenu() {
       window.location.reload();
     }
   };
-  const handleExportData = () => {
-    try {
-      const data = {
-        notebooks: localStorage.getItem('notebooks'),
-        sources: localStorage.getItem('sources'),
-        notes: localStorage.getItem('notes'),
-        chat_messages: localStorage.getItem('chat_messages'),
-        exportedAt: new Date().toISOString(),
-      };
+  const [exporting, setExporting] = useState(false);
 
+  const handleExportData = async () => {
+    if (exporting || authMethod === 'encryption') return;
+    setExporting(true);
+    try {
+      const data = isGuest ? exportGuestNotebooks() : await exportAccountNotebooks(user?.id ?? '');
+      if (!data.notebooks.length) {
+        toast({ title: 'No notebooks to download', description: isGuest
+          ? 'This browser has no guest notebooks.' : 'This account has no notebooks on this server.' });
+        return;
+      }
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `studylm-backup-${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      toast({
-        title: 'Data exported',
-        description: 'Your data has been exported successfully.',
-      });
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `studypod-${isGuest ? 'guest' : 'account'}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast({ title: 'Notebook download started', description: 'Download recordings separately in Studio.' });
     } catch (error) {
-      toast({
-        title: 'Export failed',
-        description: 'Failed to export data. Please try again.',
-        variant: 'destructive',
-      });
+      if (isGuest && error instanceof Error && error.message.startsWith('There are no guest notebooks')) {
+        toast({ title: 'No notebooks to download', description: error.message });
+        return;
+      }
+      toast({ title: 'Could not download notebooks', variant: 'destructive',
+        description: isGuest ? 'Check that this browser can access your guest notebooks.' : 'Check your connection and sign in again.' });
+    } finally {
+      setExporting(false);
     }
   };
 
-  const handleImportData = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/json';
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-
-      try {
-        const text = await file.text();
-        const data = JSON.parse(text);
-
-        if (data.notebooks) localStorage.setItem('notebooks', data.notebooks);
-        if (data.sources) localStorage.setItem('sources', data.sources);
-        if (data.notes) localStorage.setItem('notes', data.notes);
-        if (data.chat_messages) localStorage.setItem('chat_messages', data.chat_messages);
-
-        toast({
-          title: 'Data imported',
-          description: 'Your data has been imported successfully. Refreshing...',
-        });
-
-        setTimeout(() => window.location.reload(), 1000);
-      } catch (error) {
-        toast({
-          title: 'Import failed',
-          description: 'Failed to import data. Please check the file format.',
-          variant: 'destructive',
-        });
-      }
-    };
-    input.click();
-  };
-
-  const handleClearData = () => {
-    if (confirm('Are you sure you want to clear all data? This cannot be undone.')) {
-      localStorage.clear();
-      toast({
-        title: 'Data cleared',
-        description: 'All data has been cleared. Refreshing...',
-      });
-      setTimeout(() => window.location.reload(), 1000);
+  const handleImportData = async (file?: File) => {
+    if (!isGuest || !file) return;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('Choose a guest backup up to 10 MB.');
+      const restored = restoreGuestNotebooks(await file.text(), count =>
+        window.confirm(`Restore ${count} guest notebook${count === 1 ? '' : 's'} on this device? Only continue if you trust this file.`));
+      if (restored) window.location.reload();
+    } catch (error) {
+      toast({ title: 'Could not restore guest notebooks', variant: 'destructive',
+        description: error instanceof Error ? error.message : 'Choose a StudyPod guest backup.' });
     }
   };
 
@@ -199,7 +170,7 @@ export function ProfileMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="relative h-10 w-10 rounded-full">
+          <Button aria-label="Open profile menu" variant="ghost" className="relative h-11 w-11 rounded-full">
             <Avatar className="h-10 w-10">
               <AvatarFallback className="bg-primary text-primary-foreground">
                 {userInitials}
@@ -350,53 +321,49 @@ export function ProfileMenu() {
 
       {/* Data Management Dialog */}
       <Dialog open={showDataManagement} onOpenChange={setShowDataManagement}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Data Management</DialogTitle>
             <DialogDescription>
-              {DIALOG_DESCRIPTIONS.dataManagement}
+              {authMethod === 'encryption'
+                ? 'Notebook downloads are unavailable for PIN and passphrase sessions.'
+                : DIALOG_DESCRIPTIONS.dataManagement}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Export Data</Label>
-              <p className="text-sm text-muted-foreground mb-2">
-                Download all your notebooks, sources, notes, and chat history as a JSON file.
+          {authMethod !== 'encryption' && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                {isGuest ? 'Includes only guest notebooks in this browser.' : 'Includes this account on this server only. This file cannot be imported into an account.'}
               </p>
-              <Button onClick={handleExportData} variant="outline" className="w-full">
-                <i className="fi fi-rr-download mr-2 h-4 w-4"></i>
-                Export All Data
+              <Button disabled={exporting} onClick={handleExportData} className="w-full min-h-11 whitespace-normal">
+                <Download aria-hidden="true" className="mr-2 h-4 w-4 shrink-0" />
+                {exporting ? 'Preparing download…' : isGuest ? 'Download guest notebooks' : 'Download account notebooks'}
               </Button>
             </div>
-
-            <div className="space-y-2">
-              <Label>Import Data</Label>
-              <p className="text-sm text-muted-foreground mb-2">
-                Import data from a previously exported JSON file.
-              </p>
-              <Button onClick={handleImportData} variant="outline" className="w-full">
-                <i className="fi fi-rr-upload mr-2 h-4 w-4"></i>
-                Import Data
-              </Button>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-destructive">Clear All Data</Label>
-              <p className="text-sm text-muted-foreground mb-2">
-                Permanently delete all your local data. This cannot be undone.
-              </p>
-              <Button onClick={handleClearData} variant="destructive" className="w-full">
-                <i className="fi fi-rr-trash mr-2 h-4 w-4"></i>
-                Clear All Data
-              </Button>
-            </div>
-
-            <div className="pt-4 border-t">
-              <div className="text-sm text-muted-foreground">
-                <strong>Storage Used:</strong> {getStorageSize()} KB
-              </div>
+          )}
+          <div className="flex items-start gap-3 rounded-lg bg-muted p-3 text-sm">
+            <Headphones className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-medium">Save audio separately</p>
+              <p className="mt-1 text-muted-foreground">Open a notebook, select a recording in Studio and choose Download. Audio is excluded from JSON files.</p>
             </div>
           </div>
+          {isGuest && (
+            <div className="space-y-3 border-t pt-4">
+              <p className="text-sm text-muted-foreground">Restore a trusted guest file into an empty browser library. Existing notebooks and usage limits stay protected.</p>
+              <input type="file" id="guest-restore" accept=".json,application/json" hidden
+                onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  void handleImportData(file);
+                }} />
+              <Button variant="outline" className="w-full min-h-11 whitespace-normal"
+                onClick={() => document.getElementById('guest-restore')?.click()}>
+                <Upload className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
+                Restore guest notebooks
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

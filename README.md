@@ -132,9 +132,13 @@ To plug in a custom command-line assistant (e.g., Qwen, Gemini, Llama):
 
 ## 🛡️ Security & Privacy First
 
-StudyPod uses browser storage for local notebook data. Signed-in features also use the StudyPod backend to store and retrieve notebook records. When you select a hosted AI provider, it receives the inputs needed for that request, which may include source excerpts.
+**Cloudflare preview** — Use test accounts and sample files only. The preview uses a separate Render backend. Signing in there does not open a library saved on a local server or another deployment. Keep personal backups off the preview. Hosted AI providers can receive source excerpts when you use their features, including as a guest.
 
-Closing a private browsing session can erase its local data. Export any notebooks you want to keep before closing the window. Keep provider keys and agent credentials out of shared notebooks, exports, and Git commits.
+**Guest work** stays in the current browser profile on the same site. Signing in does not transfer it to an account. Clearing site data or closing a private browsing session can erase it.
+
+**Profile → Data Management** offers **Download account notebooks** for email accounts and **Download guest notebooks** for the current guest. PIN-only sessions cannot export account notebooks. Only guest backups can be restored, and only into an empty local library.
+
+Keep your original source files and [download each episode separately in Studio](docs/GUEST_MODE.md#keep-a-copy-of-your-work). Notebook JSON includes source records, notes and chat, but no audio. Keep downloads private and out of Git.
 
 ---
 
@@ -145,7 +149,8 @@ Closing a private browsing session can erase its local data. Export any notebook
 | [Agent Onboarding Protocol](AGENTS.md) | Full technical manual on pairing API keys & Posting insights |
 | [Headless Agent API](public/API_HEADLESS.md) | REST API endpoint documentation with raw cURL examples |
 | [Security Audit & Review](docs/SECURITY_AUDIT.md) | Assessment of sanitization passes & system security posture |
-| [Guest Mode Architecture](docs/GUEST_MODE.md) | Deep dive into offline encryption and browser databases |
+| [Guest mode and recovery](docs/GUEST_MODE.md) | Browser storage, limits, local exports and episode downloads |
+| [Release gates](docs/studypod-release-gates.md) | Cloudflare preview packaging, browser checks and audio acceptance |
 | [YouTube Extraction Guide](docs/YOUTUBE_COOKIE_GUIDE.md) | Bypass Bot detection using browser cookies for YouTube extraction |
 
 ---

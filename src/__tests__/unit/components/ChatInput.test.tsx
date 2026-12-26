@@ -48,9 +48,15 @@ describe('ChatInput Component', () => {
     expect(props.onSend).not.toHaveBeenCalled();
   });
 
-  it('displays source count', () => {
-    render(<ChatInput {...defaultProps} sourceCount={5} />);
+  it('describes the empty chat input with its source count without changing the accessible name', () => {
+    const { rerender } = render(<ChatInput {...defaultProps} sourceCount={5} />);
+    const input = screen.getByRole('textbox', { name: 'Chat message' });
     expect(screen.getByText('5 sources')).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription('5 sources');
+
+    rerender(<ChatInput {...defaultProps} sourceCount={5} message="Why?" />);
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(input).toHaveAccessibleName('Chat message');
   });
 
   it('displays singular source when count is 1', () => {

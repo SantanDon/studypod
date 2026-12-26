@@ -53,6 +53,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
 }) => {
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const counterId = React.useId();
 
   const getExampleQuestionLabel = (question: string) => {
     if (question.startsWith('What evidence from my sources supports')) return 'Show the evidence';
@@ -115,6 +116,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
             <Input
               ref={inputRef}
               aria-label="Chat message"
+              aria-describedby={message ? undefined : counterId}
               placeholder={placeholder}
               value={message}
               onChange={(e) => onMessageChange(e.target.value)}
@@ -122,13 +124,13 @@ const ChatInput: React.FC<ChatInputProps> = ({
               onPaste={handlePaste}
               onDrop={handleDrop}
               onDragOver={(e) => e.preventDefault()}
-              className={`h-12 rounded-xl bg-muted/35 text-base sm:text-sm ${message ? 'pr-3' : 'pr-20'}`}
+              className={`h-12 rounded-xl bg-muted/35 text-base placeholder-shown:text-ellipsis sm:text-sm ${message ? 'pr-3' : remainingMessages == null ? 'min-[360px]:pr-20' : 'pr-20'}`}
               disabled={disabled || isLoading}
             />
             {!message && (
-              <div className="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 text-xs text-muted-foreground">
+              <div id={counterId} className="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 text-[13px] text-muted-foreground sm:text-xs">
                 {remainingMessages == null
-                  ? <>{sourceCount} source{sourceCount !== 1 ? 's' : ''}</>
+                  ? <span className="max-[360px]:sr-only">{sourceCount} source{sourceCount !== 1 ? 's' : ''}</span>
                   : <span aria-label={`${remainingMessages} messages left`}>{remainingMessages} left</span>}
               </div>
             )}
@@ -162,7 +164,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
                 size="sm"
                 aria-label={`Suggested question: ${getExampleQuestionLabel(question)}`}
                 title={question}
-                className="h-auto min-h-9 max-w-full whitespace-normal break-words rounded-full px-3 py-1.5 text-left text-xs font-medium leading-snug"
+                className="h-auto min-h-9 max-w-full whitespace-normal break-words rounded-full px-2.5 py-1.5 text-left text-[13px] font-medium leading-snug sm:px-3 sm:text-xs"
                 onClick={() => onExampleQuestionClick?.(question)}
               >
                 {getExampleQuestionLabel(question)}
