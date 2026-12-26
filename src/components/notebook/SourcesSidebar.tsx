@@ -335,10 +335,14 @@ const SourcesSidebar = ({
       }
 
       if (metadata.transcriptLineCount) {
+        const captionCount = `${metadata.transcriptLineCount} caption ${metadata.transcriptLineCount === 1 ? "line" : "lines"}`;
+        const transcriptTitle = metadata.transcriptProvider === "whisper-local"
+          ? `Transcribed locally with Whisper. ${captionCount}.`
+          : `Transcript extracted with ${captionCount}${metadata.extractedBy ? ` via ${metadata.extractedBy}` : ""}.`;
         return (
           <span
             className="text-[10px] font-medium rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-green-700 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-300"
-            title={`Transcript extracted with ${metadata.transcriptLineCount} caption lines${metadata.extractedBy ? ` via ${metadata.extractedBy}` : ""}.`}
+            title={transcriptTitle}
           >
             {metadata.timestampedTranscript ? 'Timestamped' : 'Transcript'}
           </span>

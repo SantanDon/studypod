@@ -106,7 +106,7 @@ const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType
       >
         [{index}]
         {showSource && citation.source_title &&
-          <span title={citation.source_title} className="max-w-[min(10rem,100%)] truncate">{citation.source_title}</span>}
+          <span title={citation.source_title} className="min-w-0 max-w-full line-clamp-3 [overflow-wrap:anywhere]">{citation.source_title}</span>}
         {showSource && location && <span className="whitespace-nowrap font-medium">{location}</span>}
       </motion.button>
 

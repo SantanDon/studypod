@@ -101,17 +101,18 @@ export const useYoutubeProcessing = () => {
 
       if (transcript && localSpeech) {
         result.metadata.transcriptProvider = "whisper-local";
+        result.metadata.extractedBy = "whisper-local";
         result.description = "Machine transcript from a local recording. Check against the video.";
       }
       const isMetadataOnly = result.metadata.transcriptStatus === "metadata_only";
-      const verification = result.metadata.availabilityReason === "YouTube requires human verification."
-        ? "YouTube requires human verification. Paste captions below to continue."
-        : undefined;
+      const recoveryHint = result.metadata.availabilityReason === "YouTube requires human verification."
+        ? "YouTube requires human verification. Paste captions or transcribe a recording on this device."
+        : "Paste captions, transcribe a recording on this device or try another language.";
       if (duplicateSource && isMetadataOnly) {
         onMissingCaptions?.();
         toast({
           title: "Transcript still unavailable",
-          description: verification || "Your existing source was kept. Try another caption language, or choose Recording or text for this URL.",
+          description: `Your existing source was kept. ${recoveryHint}`,
         });
         return false;
       }
@@ -185,7 +186,7 @@ export const useYoutubeProcessing = () => {
         onMissingCaptions?.();
         toast({
           title: "Video saved without a transcript",
-          description: verification || "Chat and Studio need the transcript. Paste captions below or try another language.",
+          description: `Chat and Studio need the transcript. ${recoveryHint}`,
         });
         return true;
       }

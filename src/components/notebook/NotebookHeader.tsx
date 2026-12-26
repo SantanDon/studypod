@@ -100,56 +100,54 @@ const NotebookHeader = ({ title, notebookId }: NotebookHeaderProps) => {
   };
 
   return (
-    <header className="bg-background border-b border-border px-3 sm:px-6 py-3 sm:py-4">
+    <header className="bg-background border-b border-border px-[8px] sm:px-6 py-[8px] sm:py-4">
       <h1 className="sr-only">{displayTitle}</h1>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center space-x-4">
-          <div className="flex min-w-0 items-center space-x-2">
+      <div className="flex items-center justify-between gap-[4px] sm:gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-[4px] sm:gap-2">
+          <button
+            type="button"
+            onClick={handleIconClick}
+            aria-label="Back to notebooks"
+            className="hover:bg-accent rounded transition-colors p-[6px] sm:p-1 shrink-0"
+            data-testid="nav-home"
+          >
+            <Logo className="max-sm:max-w-[32px] max-sm:max-h-[32px]" />
+          </button>
+          {isEditing ? (
+            <Input
+              value={editedTitle}
+              aria-label="Notebook title"
+              onChange={(e) => setEditedTitle(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onBlur={handleBlur}
+              className="text-base sm:text-lg font-medium text-foreground border-none shadow-none p-0 h-auto focus-visible:ring-0 min-w-0 w-full bg-transparent"
+              autoFocus
+              disabled={isUpdating}
+            />
+          ) : (
             <button
+              ref={titleButtonRef}
               type="button"
-              onClick={handleIconClick}
-              aria-label="Back to notebooks"
-              className="hover:bg-accent rounded transition-colors p-1"
-              data-testid="nav-home"
+              className="min-w-0 text-left text-base sm:text-lg font-medium text-foreground hover:bg-accent rounded px-[4px] sm:px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              onClick={handleTitleClick}
+              disabled={!notebookId}
+              aria-label={`Edit notebook title: ${displayTitle}`}
+              title={displayTitle}
             >
-              <Logo />
+              <span className="line-clamp-2 [overflow-wrap:anywhere] sm:block sm:truncate">{displayTitle}</span>
             </button>
-            {isEditing ? (
-              <Input
-                value={editedTitle}
-                aria-label="Notebook title"
-                onChange={(e) => setEditedTitle(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onBlur={handleBlur}
-                className="text-base sm:text-lg font-medium text-foreground border-none shadow-none p-0 h-auto focus-visible:ring-0 min-w-0 w-full bg-transparent"
-                autoFocus
-                disabled={isUpdating}
-              />
-            ) : (
-              <button
-                ref={titleButtonRef}
-                type="button"
-                className="min-w-0 text-left text-base sm:text-lg font-medium text-foreground hover:bg-accent rounded px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-                onClick={handleTitleClick}
-                disabled={!notebookId}
-                aria-label={`Edit notebook title: ${displayTitle}`}
-                title={displayTitle}
-              >
-                <span className="line-clamp-2 [overflow-wrap:anywhere] sm:block sm:truncate">{displayTitle}</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
-        
-        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+        <div className="flex shrink-0 items-center gap-[4px] sm:gap-4">
           {notebook && (
             <Button
               variant="outline"
               size="sm"
               aria-label="Export notebook"
+              className="max-sm:h-[44px] max-sm:w-[44px] max-sm:p-0"
               onClick={() => setIsExportOpen(true)}
             >
-              <Download className="h-4 w-4 sm:mr-2" />
+              <Download className="h-4 w-4 max-sm:max-w-[24px] max-sm:max-h-[24px] sm:mr-2" />
               <span className="hidden sm:inline">Export</span>
             </Button>
           )}

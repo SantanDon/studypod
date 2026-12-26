@@ -20,6 +20,25 @@ test('guest dashboard: keyboard, open-source link, and missing-route recovery', 
   await verify();
 });
 
+test('notebook title remains readable and editable at 200% on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create notebook', exact: true }).click();
+  await page.waitForURL(/\/notebook\//);
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  const title = page.getByRole('button', { name: /^Edit notebook title:/ });
+  await expect(title).toBeInViewport();
+  expect(await title.locator('span').evaluate(el => el.clientWidth)).toBeGreaterThan(120);
+  await title.click();
+  const field = page.getByRole('textbox', { name: 'Notebook title' });
+  await field.fill('Oran');
+  await field.press('Enter');
+  await expect(title).toHaveText('Oran');
+  await expect(page.getByRole('button', { name: 'Export notebook' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Open profile menu' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('guest notebook persists and exposes sources, chat, studio, and honest audio recovery', async ({ page }, testInfo) => {
   const verify = await observeBrowser(page, testInfo, true);
   await page.goto('/');

@@ -80,6 +80,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const { status, canExtract, refreshStatus } = useUsageLimits();
   const videoId = extractVideoId(url.trim());
   const isValidYoutubeUrl = Boolean(videoId);
+  const showCaptionHelp = !expanded && isValidYoutubeUrl && (needsHelp || !!savedVideo);
   const accountSave = manual && Boolean(session?.access_token);
   React.useEffect(() => { setAllowUpload(false); }, [open, manual, url, text, session?.access_token]);
   const suppliedId = transcriptVideoId(text);
@@ -226,9 +227,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
             </>}
             </div>
             {manual ? <div className={expanded ? "flex min-h-0 flex-1 flex-col gap-2 pb-2" : "space-y-2"}>
-              {needsHelp && !expanded && videoId && (
-                <div className="space-y-1 rounded-lg bg-muted p-3 text-sm" role="status">
-                  <p>Captions unavailable here. On YouTube, expand the description and select <strong>Show transcript</strong> if available. Copy the text with timestamps and paste it below.</p>
+              {showCaptionHelp && (
+                <div id="youtube-hint" className="space-y-1 rounded-lg bg-muted p-3 text-sm" role={needsHelp ? 'status' : undefined}>
+                  <p>On YouTube, expand the description and select <strong>Show transcript</strong> if available. Copy the words and timestamps, then paste them below.</p>
                   <a className="inline-block py-2 underline" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer">Open video on YouTube (new tab)</a>
                 </div>
               )}
@@ -260,8 +261,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
                   {expanded ? 'Collapse' : 'Expand'}
                 </Button>}
               </div>
-              {!expanded && !text.trim() && <p id="youtube-hint" className="text-sm text-muted-foreground">
-                On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${extractVideoId(url.trim())}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
+              {!expanded && !showCaptionHelp && !text.trim() && <p id="youtube-hint" className="text-sm text-muted-foreground">
+                On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
               </p>}
               <textarea id="youtube-words" aria-describedby={expanded || text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
                 data-expanded={expanded} className="w-full rounded-md border border-input bg-background px-3 py-2 text-base data-[expanded=true]:flex-1 data-[expanded=true]:min-h-20 scroll-pb-4 data-[expanded=true]:resize-none"

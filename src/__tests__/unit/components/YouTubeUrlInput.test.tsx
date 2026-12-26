@@ -88,7 +88,7 @@ it('previews a transcript file before saving and rejects another video', async (
   await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:08] Right'));
 });
 
-it('keeps a recording on device, discards stopped jobs and requires review before saving', async () => {
+it.each(['new', 'saved'])('keeps a %s video recording on device, discards stopped jobs and requires review before saving', async mode => {
   const terminate = vi.fn();
   const submit = vi.fn().mockResolvedValue(true);
   let complete: () => void = () => {};
@@ -118,9 +118,12 @@ it('keeps a recording on device, discards stopped jobs and requires review befor
   try {
     limits.canExtract.mockReturnValue(false);
     const url = 'https://youtu.be/OQ0OOzOwsJY';
-    render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
-    fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
-    fireEvent.click(screen.getByRole('button', { name: 'Recording or text' }));
+    const savedVideo = mode === 'saved' ? { url, title: 'Lecture', trigger: document.createElement('button') } : undefined;
+    render(<YouTubeUrlInput open savedVideo={savedVideo} onOpenChange={vi.fn()} onSubmit={submit} />);
+    if (!savedVideo) {
+      fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+      fireEvent.click(screen.getByRole('button', { name: 'Recording or text' }));
+    }
     const choose = (size = 20) => fireEvent.change(screen.getByLabelText(/Transcribe a recording/),
       { target: { files: [{ size, type: 'audio/wav', arrayBuffer: async () => new ArrayBuffer(4) }] } });
     choose(100000001);
@@ -140,7 +143,7 @@ it('keeps a recording on device, discards stopped jobs and requires review befor
     await act(async () => complete());
     expect(screen.getByRole('status')).toHaveTextContent('Machine transcript');
     expect(submit).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+    fireEvent.click(screen.getByRole('button', { name: savedVideo ? 'Save transcript' : 'Add Source' }));
     await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:03] Speech', true));
   } finally { vi.unstubAllGlobals(); }
 });

@@ -12,7 +12,8 @@ vi.mock('@/hooks/useSources', () => ({
     sources: [
       { id: 'video', title: 'Lecture', type: 'youtube', processing_status: 'degraded',
         metadata: JSON.stringify({ videoId: 'dQw4w9WgXcQ', transcriptStatus: 'metadata_only' }) },
-      { id: 'ready', title: 'Ready', type: 'youtube', processing_status: 'completed', metadata: { transcriptStatus: 'captions', transcriptLineCount: 3, timestampedTranscript: true } },
+      { id: 'ready', title: 'Ready', type: 'youtube', processing_status: 'completed',
+        metadata: { transcriptStatus: 'partial', transcriptLineCount: 3, timestampedTranscript: true, transcriptProvider: 'whisper-local', extractedBy: 'paste' } },
     ],
   }),
 }));
@@ -29,6 +30,21 @@ vi.mock('@/hooks/useUsageLimits', () => ({ useUsageLimits: () => ({ ...mocks, st
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.session = null; });
 describe('saved YouTube transcript', () => {
+  it('credits Whisper on older transcripts and keeps caption help available after reopening', async () => {
+    render(<SourcesSidebar notebookId="book" hasSource />);
+    expect(screen.getByText('Timestamped')).toHaveAttribute('title', 'Transcribed locally with Whisper. 3 caption lines.');
+    const button = screen.getByRole('button', { name: /Add transcript for Lecture/ });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(button).toHaveFocus());
+    fireEvent.click(button);
+    expect(screen.getByLabelText('Video transcript')).toHaveAccessibleDescription(/Show transcript/);
+    expect(screen.getByRole('link', { name: /Open video on YouTube/ })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    expect(screen.getByLabelText(/Transcribe a recording/)).toBeEnabled();
+    expect(screen.getByLabelText(/Import a transcript file/)).toBeEnabled();
+    expect(mocks.recover).not.toHaveBeenCalled();
+  });
+
   it.each(['Cancel', 'Escape'])('returns focus without saving on %s', async (action) => {
     render(<SourcesSidebar notebookId="book" hasSource />);
     expect(screen.getByText('Metadata only')).toBeVisible();

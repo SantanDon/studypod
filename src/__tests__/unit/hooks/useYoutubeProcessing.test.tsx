@@ -62,7 +62,7 @@ describe('YouTube source recovery', () => {
     });
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({
       sourceId: source.id, notebookId: source.notebook_id, content: '[0:42] Spoken words',
-      metadata: expect.objectContaining({ transcriptProvider: 'whisper-local' }),
+      metadata: expect.objectContaining({ transcriptProvider: 'whisper-local', extractedBy: 'whisper-local' }),
     }));
     if (mode === 'guest') {
       expect(mocks.localUpdate).toHaveBeenLastCalledWith(source.id, { processing_status: 'completed' });
@@ -166,7 +166,20 @@ describe('YouTube source recovery', () => {
     expect(mocks.updateSource).not.toHaveBeenCalled();
     expect(mocks.process).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Transcript still unavailable' }));
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Transcript still unavailable', description: expect.stringMatching(/existing source was kept.*transcribe a recording/),
+    }));
+  });
+  it('offers local recovery when YouTube requires human verification', async () => {
+    const unavailable = extraction('metadata_only');
+    mocks.extract.mockResolvedValue({
+      ...unavailable, metadata: { ...unavailable.metadata, availabilityReason: 'YouTube requires human verification.' },
+    });
+    expect((await submit()).success).toBe(false);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      description: expect.stringMatching(/YouTube requires human verification.*Paste captions.*transcribe a recording/),
+    }));
+    expect(mocks.updateSource).not.toHaveBeenCalled();
   });
   it('saves a new metadata-only video honestly without indexing or notebook AI generation', async () => {
     mocks.fetchSources.mockResolvedValue([]);
@@ -176,7 +189,9 @@ describe('YouTube source recovery', () => {
     expect(mocks.process).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(localStorage.getItem(`file_${url}`)).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Video saved without a transcript', description: expect.stringContaining('Paste captions') }));
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Video saved without a transcript', description: expect.stringMatching(/Paste captions.*transcribe a recording/),
+    }));
   });
   it('recovers the same local source for guest notebooks', async () => {
     mocks.auth.session = null;

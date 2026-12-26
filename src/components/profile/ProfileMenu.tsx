@@ -116,8 +116,8 @@ export function ProfileMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label="Open profile menu" variant="ghost" className="relative h-11 w-11 rounded-full">
-            <Avatar className="h-10 w-10">
+          <Button aria-label="Open profile menu" variant="ghost" className="relative h-11 w-11 max-sm:h-[44px] max-sm:w-[44px] max-sm:p-0 rounded-full">
+            <Avatar className="h-10 w-10 max-sm:h-[40px] max-sm:w-[40px]">
               <AvatarFallback className="bg-primary text-primary-foreground">
                 {userInitials}
               </AvatarFallback>

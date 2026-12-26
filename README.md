@@ -140,6 +140,12 @@ To plug in a custom command-line assistant (e.g., Qwen, Gemini, Llama):
 
 Keep your original source files and [download each episode separately in Studio](docs/GUEST_MODE.md#keep-a-copy-of-your-work). Notebook JSON includes source records, notes and chat, but no audio. Keep downloads private and out of Git.
 
+### When YouTube captions are unavailable
+
+In **Sources**, choose **Add transcript** on a video marked **Metadata only**. On YouTube, open the video description and select **Show transcript** if available. Paste the words with timestamps, or import a TXT, SRT or VTT file up to 1 MB.
+
+If you have a recording, choose **Transcribe a recording on this device**. Use the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on your device. Review the words and timestamps, then choose **Save transcript** to update the same video. Signed-in users must confirm saving the link and transcript to their account.
+
 ---
 
 ## 📖 Essential Documentation
@@ -151,7 +157,7 @@ Keep your original source files and [download each episode separately in Studio]
 | [Security Audit & Review](docs/SECURITY_AUDIT.md) | Assessment of sanitization passes & system security posture |
 | [Guest mode and recovery](docs/GUEST_MODE.md) | Browser storage, limits, local exports and episode downloads |
 | [Release gates](docs/studypod-release-gates.md) | Cloudflare preview packaging, browser checks and audio acceptance |
-| [YouTube Extraction Guide](docs/YOUTUBE_COOKIE_GUIDE.md) | Bypass Bot detection using browser cookies for YouTube extraction |
+| [YouTube transcript recovery](#when-youtube-captions-are-unavailable) | Add captions or transcribe a recording on your device |
 
 ---
 
