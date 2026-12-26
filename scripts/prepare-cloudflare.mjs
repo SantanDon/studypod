@@ -69,8 +69,8 @@ async function build() {
   const html = await readFile(page, 'utf8');
   if (!html.includes('<body>')) throw new Error('Missing preview warning location');
   await writeFile(page, html.replace('<body>', `<body>
-    <div role="note" style="padding:.55rem 1rem;text-align:center;color:#ecfdf5;background:#134e4a;font:500 14px/1.45 system-ui">
-      <strong>StudyPod preview</strong> · Separate test library. Use sample files and a test account only.
+    <div role="note" style="padding:.32rem .5rem;text-align:center;color:#f5f3ff;background:#302b51;font:500 12px/1.45 system-ui">
+      <strong>Preview</strong> · Test accounts and sample files only.
     </div>`).replace('<title>StudyPodLM</title>', '<title>StudyPod · Preview</title>')
     .replace('type="image/png" href="/logo.png"', 'href="/favicon.ico"'));
   await copyFile(join(root, 'cloudflare/_headers'), join(assets, '_headers'));

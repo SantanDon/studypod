@@ -27,7 +27,7 @@ const Dashboard = () => {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-background">
         <DashboardHeader userEmail={user?.email} />
-        <main className="max-w-7xl mx-auto px-6 py-8">
+        <main className="max-w-[75rem] mx-auto px-6 py-8">
           <div className="mb-8">
             <h1 className="text-4xl font-medium text-gray-900 dark:text-foreground mb-2">
               Welcome to StudyPod
@@ -47,7 +47,7 @@ const Dashboard = () => {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-background">
         <DashboardHeader userEmail={user?.email} />
-        <main className="max-w-7xl mx-auto px-6 py-8">
+        <main className="max-w-[75rem] mx-auto px-6 py-8">
           <div className="mb-8">
             <h1 className="text-4xl font-medium text-gray-900 dark:text-foreground mb-2">
               Welcome to StudyPod
@@ -72,7 +72,7 @@ const Dashboard = () => {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-background">
         <DashboardHeader userEmail={user?.email} />
-        <main className="max-w-7xl mx-auto px-6 py-8">
+        <main className="max-w-[75rem] mx-auto px-6 py-8">
           <div className="mb-8">
             <h1 className="text-4xl font-medium text-gray-900 dark:text-foreground mb-2">
               Welcome to StudyPod
@@ -92,7 +92,7 @@ const Dashboard = () => {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-background">
         <DashboardHeader userEmail={user?.email} />
-        <main className="max-w-7xl mx-auto px-6 py-8">
+        <main className="max-w-[75rem] mx-auto px-6 py-8">
           <div className="mb-8">
             <h1 className="text-4xl font-medium text-gray-900 dark:text-foreground mb-2">
               Welcome to StudyPod
@@ -113,10 +113,10 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-background">
+    <div className={`min-h-screen dark:bg-background ${hasNotebooks ? 'bg-white' : 'bg-[#faf9f6]'}`}>
       <DashboardHeader userEmail={user?.email} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <main className="max-w-[75rem] mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {hasNotebooks ? (
           <>
             <h1 className={`mb-6 text-3xl font-semibold tracking-tight text-foreground ${useCustomFonts ? 'font-heading' : ''}`}>Your research workspace</h1>

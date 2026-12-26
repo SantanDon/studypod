@@ -80,6 +80,15 @@ test('a first-time visitor can preview and edit a sample source', async ({ page 
 test('revision planner answers and opens the exact saved passage after reload', async ({ page }, testInfo) => {
   const verify = await observeBrowser(page, testInfo, true);
   await page.goto('/');
+  const sample = page.getByRole('region', { name: 'Weekly revision planner' });
+  await expect(sample).toContainText('What should I do on Friday?');
+  await sample.getByRole('button', { name: 'Monday' }).click();
+  await expect(sample).toContainText('How do I pick topics?');
+  await expect(sample).toContainText('List three questions from your last lesson.');
+  await sample.getByRole('button', { name: 'Wednesday' }).click();
+  await expect(sample).toContainText('When do I revisit mistakes?');
+  await expect(sample).toContainText('Cover the correction');
+  await sample.getByRole('button', { name: 'Friday' }).click();
   await page.getByRole('button', { name: 'Try the revision planner' }).click();
   const chat = page.getByRole('textbox', { name: 'Chat message' });
   await chat.fill('What should I do on Friday?');

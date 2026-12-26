@@ -142,10 +142,17 @@ test('real account: failed login, notebook/source persistence, logout, fresh log
     const ownedNotebook = await second.context.request.get(`/api/notebooks/${notebookId}`);
     expect(ownedNotebook.status()).toBe(200);
     const originalNotebook = await ownedNotebook.json();
-    const ownerNotebookWrite = await second.context.request.put(`/api/notebooks/${notebookId}`, { data: { title: originalNotebook.title } });
+    // APIRequestContext omits the browser's Origin header. Exercise the same
+    // write boundary as the app before checking ownership with both accounts.
+    const writeHeaders = { Origin: target.origin };
+    if (target.hostname === '127.0.0.1') {
+      const untrusted = await second.context.request.put(`/api/notebooks/${notebookId}`, { data: { title: originalNotebook.title } });
+      expect(untrusted.status()).toBe(403);
+    }
+    const ownerNotebookWrite = await second.context.request.put(`/api/notebooks/${notebookId}`, { headers: writeHeaders, data: { title: originalNotebook.title } });
     expect(ownerNotebookWrite.status()).toBe(200);
     expect((await ownerNotebookWrite.json()).title).toBe(originalNotebook.title);
-    const ownerSourceWrite = await second.context.request.put(`/api/notebooks/${notebookId}/sources/${persistedSource.id}`, { data: { title, content } });
+    const ownerSourceWrite = await second.context.request.put(`/api/notebooks/${notebookId}/sources/${persistedSource.id}`, { headers: writeHeaders, data: { title, content } });
     expect(ownerSourceWrite.status()).toBe(200);
     expect((await ownerSourceWrite.json()).content).toBe(content);
     receipt.ownerWriteControls = 'notebook and source PUT passed';
@@ -181,10 +188,10 @@ test('real account: failed login, notebook/source persistence, logout, fresh log
     }
     receipt.crossAccountOwnership = ownershipStatuses;
     receipt.phase = 'cross-account-write-denial';
-    const notebookWrite = await other.context.request.put(`/api/notebooks/${notebookId}`, { data: { title: 'Synthetic unauthorized update' } });
+    const notebookWrite = await other.context.request.put(`/api/notebooks/${notebookId}`, { headers: writeHeaders, data: { title: 'Synthetic unauthorized update' } });
     receipt.crossAccountNotebookWrite = notebookWrite.status();
     expect([403, 404]).toContain(notebookWrite.status());
-    const sourceWrite = await other.context.request.put(`/api/notebooks/${notebookId}/sources/${persistedSource.id}`, { data: { title: 'Synthetic unauthorized source update', content: 'Synthetic unauthorized replacement' } });
+    const sourceWrite = await other.context.request.put(`/api/notebooks/${notebookId}/sources/${persistedSource.id}`, { headers: writeHeaders, data: { title: 'Synthetic unauthorized source update', content: 'Synthetic unauthorized replacement' } });
     receipt.crossAccountSourceWrite = sourceWrite.status();
     expect([403, 404]).toContain(sourceWrite.status());
     const preservedNotebook = await second.context.request.get(`/api/notebooks/${notebookId}`);
