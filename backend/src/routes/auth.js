@@ -34,8 +34,7 @@ import {
 } from "../middleware/auth.js";
 import crypto, { randomBytes } from "crypto";
 import { AppError } from "../middleware/errorHandler.js";
-import * as otplib from "otplib";
-const { authenticator } = otplib;
+import { generateSecret, generateURI, verifySync } from "otplib";
 import QRCode from "qrcode";
 import jwt from "jsonwebtoken";
 import { logger } from "../utils/logger.js";
@@ -547,8 +546,8 @@ router.post(
         );
       }
 
-      const secret = authenticator.generateSecret();
-      const otpauth = authenticator.keyuri(user.email, "StudyPod", secret);
+      const secret = generateSecret();
+      const otpauth = generateURI({ label: user.email, issuer: "StudyPod", secret });
       const qrCode = await QRCode.toDataURL(otpauth);
 
       // Save encrypted secret to database
@@ -588,8 +587,8 @@ router.post(
       if (!user.twoFactorSecret)
         throw new AppError(400, "MFA_NOT_SETUP", "MFA has not been set up");
 
-      const isValid = authenticator.verify({
-        token: code,
+      const { valid: isValid } = verifySync({
+        token: String(code),
         secret: decryptSecret(user.twoFactorSecret),
       });
 
@@ -634,8 +633,8 @@ router.post("/mfa/verify", authLimiter, async (req, res, next) => {
       );
     }
 
-    const isValid = authenticator.verify({
-      token: code,
+    const { valid: isValid } = verifySync({
+      token: String(code),
       secret: decryptSecret(user.twoFactorSecret),
     });
 
@@ -703,8 +702,8 @@ router.post(
         throw new AppError(400, "MFA_NOT_ENABLED", "MFA is not enabled");
       }
 
-      const isValid = authenticator.verify({
-        token: code,
+      const { valid: isValid } = verifySync({
+        token: String(code),
         secret: decryptSecret(user.twoFactorSecret),
       });
 

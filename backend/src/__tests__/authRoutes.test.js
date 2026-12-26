@@ -10,6 +10,7 @@ import {
 import http from "node:http";
 import express from "express";
 import cookieParser from "cookie-parser";
+import { generateSync } from "otplib";
 
 // JWT_SECRET is captured at module-load time by the auth middleware, so set it
 // before dynamically importing the router.
@@ -27,6 +28,7 @@ const mockDb = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
   getUserByDisplayName: vi.fn(),
   getUserById: vi.fn(),
+  updateUser: vi.fn(),
   getNotebookById: vi.fn(),
   getUserPreferences: vi.fn(),
   getUserStats: vi.fn(),
@@ -279,6 +281,53 @@ describe("Sensitive credential management", () => {
     expect(status).toBe(403);
     expect(body.error).toMatch(/interactive studypod session/i);
     expect(mockDb.createApiKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("Interactive two-step sign-in", () => {
+  it("enrolls and validates real authenticator codes before granting access or disabling MFA", async () => {
+    const { generateToken } = await import("../middleware/auth.js");
+    const user = {
+      id: "test-mfa",
+      email: "two@example.test",
+      accountType: "human",
+      passwordHash: "hashed",
+      twoFactorEnabled: false,
+    };
+    const headers = { Authorization: `Bearer ${generateToken(user.id, user.email)}` };
+    mockDb.getUserById.mockResolvedValue(user);
+    mockDb.getUserByEmail.mockResolvedValue(user);
+    mockDb.updateUser.mockImplementation(async (_, updates) => Object.assign(user, updates));
+    const setup = await request("/api/auth/mfa/setup", { headers });
+    expect(setup.status).toBe(200);
+    expect(setup.body.qrCode.startsWith("data:image/png")).toBe(true);
+    expect(Boolean(user.twoFactorSecret && user.twoFactorSecret !== setup.body.secret)).toBe(true);
+    const current = () => generateSync({ secret: setup.body.secret });
+    const incorrect = () => {
+      const code = current();
+      return (code[0] === "0" ? "1" : "0") + code.slice(1);
+    };
+    const step = (name, code, extra = {}) => request("/api/auth/mfa/" + name, {
+      headers: name === "verify" ? {} : headers,
+      body: { code, ...extra },
+    });
+    expect((await step("enable", incorrect())).status).toBe(400);
+    expect(user.twoFactorEnabled).toBe(false);
+    expect((await step("enable", current())).status).toBe(200);
+    expect(user.twoFactorEnabled).toBe(true);
+    bcryptMock.compare.mockResolvedValue(true);
+    const challenge = await request("/api/auth/signin", {
+      body: { email: user.email, password: "test-password" },
+    });
+    expect(challenge.body.mfaRequired).toBe(true);
+    const extra = { mfaToken: challenge.body.mfaToken };
+    expect((await step("verify", incorrect(), extra)).status).toBe(401);
+    expect((await step("verify", current(), extra)).status).toBe(200);
+    expect((await step("disable", incorrect())).status).toBe(400);
+    expect(user.twoFactorEnabled).toBe(true);
+    expect((await step("disable", current())).status).toBe(200);
+    expect(user.twoFactorEnabled).toBe(false);
+    expect(user.twoFactorSecret).toBeNull();
   });
 });
 
