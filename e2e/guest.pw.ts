@@ -30,14 +30,21 @@ test('guest notebook persists and exposes sources, chat, studio, and honest audi
   const notebookUrl = page.url();
   await expect(page.getByRole('heading', { name: 'Add a source to get started' })).toBeVisible();
   await expect(page.getByRole('main', { name: 'Notebook workspace' })).toBeVisible();
+  const notebookHeading = page.getByRole('heading', { level: 1 });
+  await expect(notebookHeading).toHaveCount(1);
+  await expect(notebookHeading).toHaveAccessibleName(/\S/);
   await expect(page.getByRole('region', { name: 'Guest account' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('notebook-workspace.png'), fullPage: true });
   if (testInfo.project.name === 'mobile-390') {
     await page.getByRole('tab', { name: 'Sources', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+    await expect(notebookHeading).toHaveCount(1);
+    await expect(notebookHeading).toHaveAccessibleName(/\S/);
     await page.getByRole('tab', { name: 'Chat', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Add a source to get started' })).toBeVisible();
     await page.getByTestId('mobile-studio-tab').click();
+    await expect(notebookHeading).toHaveCount(1);
+    await expect(notebookHeading).toHaveAccessibleName(/\S/);
   } else {
     await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
   }

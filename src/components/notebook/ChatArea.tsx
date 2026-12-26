@@ -19,7 +19,6 @@ import ChatEvidenceScope, { ChatEvidenceScopeValue } from './ChatEvidenceScope';
 import { Citation, EnhancedChatMessage } from '@/types/message';
 import { IMMERSIVE_PROMPTS, BOOKMARK_PROMPTS, CHAT_FOLLOW_UP_PROMPTS } from '@/config/prompts';
 import { useToast } from '@/hooks/use-toast';
-import { formatDisplayTitle } from '@/lib/utils/displayTitle';
 import { useAudiobookStore } from '@/stores/audiobookStore';
 import type { AudiobookReadingContext } from '@/stores/audiobookStore';
 import { getReadingFollowUpPrompts, getVisibleChatQuestion, withAudiobookReadingContext } from '@/lib/audio/readingContext';
@@ -619,7 +618,6 @@ const ChatArea = ({
             </div>
           )}
           <ScrollArea className="notebook-chat-history flex-1 h-full bg-background dark:bg-background" ref={scrollAreaRef}>
-             <h1 className="sr-only">{formatDisplayTitle(notebook?.title, 'Untitled notebook')}</h1>
              {!hasConversation && showDescription && (
                <div className="mx-auto max-w-3xl px-5 pt-4 sm:px-8">
                  <div className="rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm leading-6 text-foreground">
