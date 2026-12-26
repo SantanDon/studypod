@@ -320,11 +320,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     resetPassphrase: async (resetToken: string, newPassphrase: string) => {
       setError(null);
       try {
-        const data = await ApiService.resetPassphrase(resetToken, newPassphrase);
-        if (data.user) {
-          // Auto-login after reset
-          signInWithCloud(data.user);
-        }
+        await ApiService.resetPassphrase(resetToken, newPassphrase);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Reset failed";
         setError(msg);

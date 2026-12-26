@@ -9,7 +9,7 @@ import { createSuggestedGoalsRepository, ensureSuggestedGoalSchema } from "./sug
 import dotenv from "dotenv";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { eq, sql, and, or, desc, asc, inArray, lt } from "drizzle-orm";
+import { eq, sql, and, or, desc, asc, inArray, lt, gt } from "drizzle-orm";
 import { logger } from "../utils/logger.js";
 import { recoverNotebookIfAbsent } from "./notebookRecovery.js";
 import { createSingleFlight } from "../utils/singleFlight.js";
@@ -566,20 +566,34 @@ export const dbHelpers = {
       .where(eq(schema.users.id, userId));
   },
 
-  async getRecoveryTokenByHash(hash) {
+  async resetPasswordWithRecoveryToken(hash, passwordHash) {
     const db = await getDatabase();
-    const result = await db
-      .select()
-      .from(schema.recoveryTokens)
-      .where(
-        and(
-          eq(schema.recoveryTokens.tokenHash, hash),
-          eq(schema.recoveryTokens.used, false),
-          sql`${schema.recoveryTokens.expiresAt} > CURRENT_TIMESTAMP`,
-        ),
-      )
-      .limit(1);
-    return result[0];
+    const { recoveryTokens, users } = schema;
+    return db.transaction(async (tx) => {
+      // Claim in one write. Drizzle converts the Date to Unix seconds.
+      const claimed = await tx
+        .update(recoveryTokens)
+        .set({ used: true })
+        .where(
+          and(
+            eq(recoveryTokens.tokenHash, hash),
+            eq(recoveryTokens.used, false),
+            sql`typeof(${recoveryTokens.expiresAt}) = 'integer'`,
+            gt(recoveryTokens.expiresAt, new Date()),
+          ),
+        )
+        .returning({ userId: recoveryTokens.userId });
+      if (!claimed.length) return false;
+      if (claimed.length !== 1) throw new Error("Ambiguous recovery token");
+
+      const changed = await tx
+        .update(users)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(eq(users.id, claimed[0].userId))
+        .returning({ id: users.id });
+      if (changed.length !== 1) throw new Error("Recovery account unavailable");
+      return true;
+    });
   },
 
   async createRecoveryToken(id, userId, tokenHash, expiresAt) {
@@ -590,14 +604,6 @@ export const dbHelpers = {
       tokenHash,
       expiresAt: new Date(expiresAt),
     });
-  },
-
-  async markRecoveryTokenUsed(id) {
-    const db = await getDatabase();
-    return await db
-      .update(schema.recoveryTokens)
-      .set({ used: true })
-      .where(eq(schema.recoveryTokens.id, id));
   },
 
   async getUserByRecoveryHash(hash) {

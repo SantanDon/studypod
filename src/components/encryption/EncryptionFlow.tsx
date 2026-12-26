@@ -8,7 +8,6 @@
 import { useState, useEffect } from "react";
 import AccountCreation from "./AccountCreation";
 import { Authentication } from "./Authentication";
-import { RecoveryAccess } from "./RecoveryAccess";
 
 import { AccountSelector } from "./AccountSelector";
 
@@ -24,7 +23,6 @@ type FlowState =
   | "select-account"
   | "create-account"
   | "authenticate"
-  | "recovery-access"
   | "recover-account"
   | "unlocked"
   | "cloud-login"
@@ -103,15 +101,6 @@ export function EncryptionFlow({
     setFlowState("recover-account");
   };
 
-  const handleRecoverySuccess = () => {
-    // After successful recovery, show authentication
-    setFlowState("authenticate");
-  };
-
-  const handleRecoveryCancel = () => {
-    setFlowState("authenticate");
-  };
-
   const handleContinueAsGuest = () => {
     if (onUnlocked) {
       onUnlocked();
@@ -153,22 +142,16 @@ export function EncryptionFlow({
           />
         )}
 
-        {flowState === "recovery-access" && (
-          <RecoveryAccess
-            onSuccess={handleRecoverySuccess}
-            onCancel={handleRecoveryCancel}
-          />
-        )}
-
         {flowState === "recover-account" && (
           <RecoveryView
             onBack={() => setFlowState(selectedUserId ? "authenticate" : "cloud-login")}
-            onSuccess={handleAuthenticationSuccess}
+            onSuccess={() => setFlowState("cloud-login")}
           />
         )}
 
         {flowState === "cloud-login" && (
           <CloudLogin
+            onRecover={handleShowRecovery}
             onSuccess={handleAuthenticationSuccess}
             onCancel={listAllUserIds().length ? () => setFlowState("select-account") : undefined}
             initialIsSignUp={false}

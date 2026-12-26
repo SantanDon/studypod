@@ -179,6 +179,15 @@ export const ApiService = {
     return response.json();
   },
 
+  async supportsAccountRecovery(signal: AbortSignal) {
+    const response = await fetch(`${API_BASE_URL}/auth/recovery-status`, {
+      signal, cache: "no-store", credentials: "omit", redirect: "error",
+    });
+    if (!response.ok) return false;
+    const status = await response.json();
+    return status?.version === 2 && status.requiresSignIn === true;
+  },
+
   async recover(displayName: string, recoveryKey: string) {
     const response = await fetch(`${API_BASE_URL}/auth/recover`, {
       method: "POST",
@@ -206,7 +215,7 @@ export const ApiService = {
       throw new Error(errorData.error || "Passphrase reset failed");
     }
 
-    return response.json(); // { success, user }; secure cookies carry the session
+    return response.json(); // { success, requiresSignIn }
   },
 
   async verifyEmail(token: string) {

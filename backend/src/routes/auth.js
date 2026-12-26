@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { rateLimit } from "express-rate-limit";
 import { v4 as uuidv4 } from "uuid";
 import { dbHelpers } from "../db/database.js";
+import { verifyAccountRecoveryKey } from "../services/recoveryVerifier.js";
 
 const authLimiter = rateLimit({
   windowMs: 5 * 60 * 1000, // 5 minutes
@@ -950,36 +951,33 @@ router.delete(
 );
 
 // Account Recovery Flow
+// Older servers cannot verify signup keys or enforce MFA after a reset.
+// Let a separately deployed frontend check before collecting any key.
+router.get("/recovery-status", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ version: 2, requiresSignIn: true });
+});
+
 router.post("/recover", authLimiter, async (req, res, next) => {
   try {
     const { displayName, recoveryKey } = req.body;
 
-    if (!displayName || !recoveryKey) {
+    if (
+      typeof displayName !== "string" || !displayName ||
+      typeof recoveryKey !== "string" || !recoveryKey
+    ) {
       return res
         .status(400)
         .json({ error: "Display name and recovery key are required" });
     }
 
     const user = await dbHelpers.getUserByDisplayName(displayName);
-    if (!user) {
+    const valid = await verifyAccountRecoveryKey(recoveryKey, user?.recoveryHash);
+    if (!user || !valid) {
       throw new AppError(
         401,
         "INVALID_RECOVERY_KEY",
         "Invalid recovery credentials",
       );
-    }
-
-    // Verify recovery key matches stored hash (BIP39 phrase -> normalized SHA256)
-    const providedHash = crypto
-      .createHash("sha256")
-      .update(recoveryKey.trim().toLowerCase())
-      .digest("hex");
-
-    // Check against recoveryHash column
-    const userByHash = await dbHelpers.getUserByRecoveryHash(providedHash);
-
-    if (!userByHash || userByHash.id !== user.id) {
-      throw new AppError(401, "INVALID_RECOVERY_KEY", "Invalid recovery key");
     }
 
     // Generate 15-minute reset token
@@ -1007,7 +1005,10 @@ router.post("/reset-passphrase", authLimiter, async (req, res, next) => {
   try {
     const { resetToken, newPassphrase } = req.body;
 
-    if (!resetToken || !newPassphrase || newPassphrase.length < 8) {
+    if (
+      typeof resetToken !== "string" || !resetToken ||
+      typeof newPassphrase !== "string" || newPassphrase.length < 8
+    ) {
       return res
         .status(400)
         .json({ error: "Valid reset token and 8+ char passphrase required" });
@@ -1017,49 +1018,17 @@ router.post("/reset-passphrase", authLimiter, async (req, res, next) => {
       .createHash("sha256")
       .update(resetToken)
       .digest("hex");
-    const tokenRecord = await dbHelpers.getRecoveryTokenByHash(resetTokenHash);
-
-    if (!tokenRecord) {
+    const newPasswordHash = await bcrypt.hash(newPassphrase, 10);
+    const changed = await dbHelpers.resetPasswordWithRecoveryToken(
+      resetTokenHash,
+      newPasswordHash,
+    );
+    if (!changed) {
       return res.status(401).json({ error: "Invalid or expired reset token" });
     }
 
-    const user = await dbHelpers.getUserById(tokenRecord.userId);
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    // Update password
-    const newPasswordHash = await bcrypt.hash(newPassphrase, 10);
-    await dbHelpers.updateUser(user.id, { passwordHash: newPasswordHash });
-
-    // Mark token used
-    await dbHelpers.markRecoveryTokenUsed(tokenRecord.id);
-
-    // Make sure we generate real login tokens so the UI can auto-login
-    const accessToken = generateToken(user.id, user.email);
-    const refreshToken = generateRefreshToken(user.id, user.email);
-
-    const cookieOptions = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    };
-
-    res.cookie("accessToken", accessToken, cookieOptions);
-    res.cookie("refreshToken", refreshToken, {
-      ...cookieOptions,
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
-
-    res.json({
-      success: true,
-      user: {
-        id: user.id,
-        displayName: user.displayName,
-        email: user.email,
-      },
-    });
+    // Only the normal sign-in flow may issue a session after checking MFA.
+    res.json({ success: true, requiresSignIn: true });
   } catch (error) {
     next(error);
   }

@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { ApiService } from "@/services/apiService";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,22 +23,53 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
   const [loading, setLoading] = useState(false);
   const { recoverAccount, resetPassphrase } = useAuth();
   const { toast } = useToast();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    let active = true;
+    ApiService.supportsAccountRecovery(controller.signal)
+      .catch(() => false)
+      .then((supported) => {
+        window.clearTimeout(timeout);
+        if (active) setAvailable(supported);
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, []);
+
+  if (!available) {
+    return (
+      <section className="space-y-4 rounded-xl border bg-card p-6">
+        <h2 className="text-2xl font-semibold tracking-tight">Account recovery</h2>
+        <p role="status" className="text-sm leading-relaxed text-muted-foreground">
+          {available === null ? "Checking recovery options…" :
+            "Passphrase reset is unavailable here right now. Keep your recovery key and browser data. Encrypted files still need your original passphrase on the device where you saved them."}
+        </p>
+        <Button className="min-h-11 w-full" onClick={onBack}>Back to sign in</Button>
+      </section>
+    );
+  }
 
   const handleRecover = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
       const data = await recoverAccount(displayName, recoveryKey);
+      setRecoveryKey("");
       setResetToken(data.resetToken);
       setStep("reset");
       toast({
-        title: "Phrase Verified",
-        description: "Recovery Case accepted. Please set your new passphrase.",
+        title: "Recovery key verified",
+        description: "Choose a new passphrase within 15 minutes.",
       });
     } catch (err) {
       toast({
-        title: "Recovery Failed",
-        description: err instanceof Error ? err.message : "Invalid recovery phrase or display name",
+        title: "Couldn’t verify your details",
+        description: err instanceof Error ? err.message : "Check your recovery key and display name.",
         variant: "destructive",
       });
     } finally {
@@ -60,8 +92,8 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
     try {
       await resetPassphrase(resetToken, newPassphrase);
       toast({
-        title: "Account Restored",
-        description: "Your passphrase has been updated and you are now logged in.",
+        title: "Passphrase updated",
+        description: "Sign in with your new passphrase to continue.",
       });
       onSuccess();
     } catch (err) {
@@ -84,24 +116,26 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
           </div>
         </div>
         <h2 className="text-2xl font-semibold text-foreground tracking-tight">
-          {step === "identify" ? "Recovery Case" : "New Security Anchor"}
+          {step === "identify" ? "Recover your account" : "Choose a new passphrase"}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {step === "identify" 
-            ? "Enter your 24-word recovery phrase to regain access." 
-            : "Set a strong new passphrase for your account."}
+          {step === "identify"
+            ? "Use the key you saved when you created your account. This restores account access only."
+            : "You’ll need to sign in again after changing your passphrase."}
+          {" "}Encrypted files on this device still need your original passphrase.
         </p>
       </div>
 
       {step === "identify" ? (
-        <form onSubmit={handleRecover} className="space-y-4">
+        <form key="identify" onSubmit={handleRecover} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="displayName">Account Display Name</Label>
+            <Label htmlFor="displayName">Display name</Label>
             <Input
               id="displayName"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. Satoshi"
+              autoComplete="username"
+              autoCapitalize="none"
               disabled={loading}
               required
               className="bg-background/50 border-emerald-500/20 focus:border-emerald-500"
@@ -109,30 +143,31 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="recoveryKey">24-Word Phrase</Label>
-            <textarea
+            <Label htmlFor="recoveryKey">Recovery key or 24-word phrase</Label>
+            <Input
               id="recoveryKey"
+              type="password"
+              autoComplete="off"
+              maxLength={512}
               value={recoveryKey}
               onChange={(e) => setRecoveryKey(e.target.value)}
-              placeholder="word1 word2 word3..."
+              placeholder="Paste your saved key or phrase"
               disabled={loading}
               required
-              rows={4}
-              className="flex min-h-[120px] w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border-emerald-500/20 focus:border-emerald-500"
             />
           </div>
 
           <div className="pt-2 flex flex-col gap-2">
-            <Button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={loading}>
+            <Button type="submit" className="min-h-11 w-full" disabled={loading}>
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Verifying Phrase...
+                  Checking key…
                 </>
               ) : (
                 <>
                   <KeyRound className="w-4 h-4 mr-2" />
-                  Verify Recovery Case
+                  Verify key
                 </>
               )}
             </Button>
@@ -144,16 +179,17 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
               className="text-muted-foreground"
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Login
+              Back to sign in
             </Button>
           </div>
         </form>
       ) : (
-        <form onSubmit={handleReset} className="space-y-4">
+        <form key="reset" onSubmit={handleReset} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="newPassphrase">New Passphrase</Label>
+            <Label htmlFor="newPassphrase">New passphrase</Label>
             <Input
               id="newPassphrase"
+              autoComplete="new-password"
               type="password"
               value={newPassphrase}
               onChange={(e) => setNewPassphrase(e.target.value)}
@@ -165,13 +201,14 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="confirmPassphrase">Confirm New Passphrase</Label>
+            <Label htmlFor="confirmPassphrase">Confirm new passphrase</Label>
             <Input
               id="confirmPassphrase"
+              autoComplete="new-password"
               type="password"
               value={confirmPassphrase}
               onChange={(e) => setConfirmPassphrase(e.target.value)}
-              placeholder="Repeat your password"
+              placeholder="Repeat your new passphrase"
               disabled={loading}
               required
               minLength={8}
@@ -179,15 +216,18 @@ export const RecoveryView = ({ onBack, onSuccess }: RecoveryViewProps) => {
           </div>
 
           <div className="pt-2">
-            <Button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={loading}>
+            <Button type="submit" className="min-h-11 w-full" disabled={loading}>
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Securing Account...
+                  Updating passphrase…
                 </>
               ) : (
-                "Reset & Login"
+                "Update passphrase"
               )}
+            </Button>
+            <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={onBack} disabled={loading}>
+              Back to sign in
             </Button>
           </div>
         </form>
