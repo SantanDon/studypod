@@ -87,8 +87,10 @@ async function build() {
     observability: { enabled: false },
     vars: { API_ORIGIN: PREVIEW_API, RUNTIMES: modules },
     assets: {
-      directory: './assets', binding: 'ASSETS', not_found_handling: 'single-page-application',
-      run_worker_first: [...routes.flatMap(p => [p, p + '/*']), ...Object.keys(modules)]
+      directory: './assets', binding: 'ASSETS',
+      // Route the document and deep links through the HTTPS guard. Hashed
+      // assets still bypass the Worker and its daily request allowance.
+      run_worker_first: ['/', '/index', '/index.html', ...routes.flatMap(p => [p, p + '/*']), ...Object.keys(modules)]
     }
   };
   await writeFile(join(next, 'wrangler.json'), JSON.stringify(config, null, 2) + '\n');

@@ -91,15 +91,35 @@ export async function forward(request, origin, send = fetch) {
   return new Response(response.body, { status: response.status, headers: out });
 }
 
+async function serve(request, env, ctx, url) {
+  const path = url.pathname;
+  try {
+    if (Object.hasOwn(env.RUNTIMES, path)) return await sendRuntime(request, env, ctx, env.RUNTIMES[path]);
+    if (routes.some(p => path === p || path.startsWith(p + '/'))) return await forward(request, env.API_ORIGIN);
+    const asset = await env.ASSETS.fetch(request);
+    // Reserve the SPA shell for page visits. Missing scripts and audio must fail.
+    if (asset.status !== 404 || !['GET', 'HEAD'].includes(request.method) ||
+        path.startsWith('/assets/') || path.startsWith('/runtime/') ||
+        !(request.headers.get('accept')?.includes('text/html') ||
+          request.headers.get('sec-fetch-mode') === 'navigate' || !path.split('/').pop().includes('.'))) return asset;
+    return await env.ASSETS.fetch(new URL('/', url), { method: request.method });
+  } catch {
+    return problem(502, 'StudyPod is temporarily unavailable. Please retry.');
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const path = new URL(request.url).pathname;
-    try {
-      if (Object.hasOwn(env.RUNTIMES, path)) return await sendRuntime(request, env, ctx, env.RUNTIMES[path]);
-      if (routes.some(p => path === p || path.startsWith(p + '/'))) return await forward(request, env.API_ORIGIN);
-      return await env.ASSETS.fetch(request);
-    } catch {
-      return problem(502, 'StudyPod is temporarily unavailable. Please retry.');
+    const url = new URL(request.url);
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+      if (!['GET', 'HEAD'].includes(request.method)) return problem(403, 'HTTPS required');
+      url.protocol = 'https:';
+      return Response.redirect(url.href, 308);
     }
+    const result = await serve(request, env, ctx, url);
+    if (url.protocol !== 'https:') return result;
+    const response = new Response(result.body, result);
+    response.headers.set('strict-transport-security', 'max-age=31536000');
+    return response;
   }
 };

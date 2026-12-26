@@ -10,6 +10,28 @@ const site = 'https://preview.example';
 const req = (path, headers = {}, method = 'GET') => new Request(site + path, { method, headers });
 const deny = () => assert.fail('Unexpected network access');
 
+test('upgrade document links without forwarding insecure sign-in requests', async () => {
+  const env = { RUNTIMES: {}, ASSETS: { fetch: deny } };
+  for (const path of ['/', '/notebook/42?tab=studio', '/api/auth/me']) {
+    const r = await worker.fetch(new Request('http://preview.example' + path), env);
+    assert.equal(r.status, 308);
+    assert.equal(r.headers.get('location'), site + path);
+  }
+  const signIn = new Request('http://preview.example/api/auth/login', { method: 'POST' });
+  assert.equal((await worker.fetch(signIn, env)).status, 403);
+});
+
+test('HTTPS deep links use the shell, with real 404s for missing media', async () => {
+  const env = { RUNTIMES: {}, ASSETS: { fetch: async ref =>
+    new URL(ref.url ?? ref).pathname === '/' ? new Response('web') : new Response(null, { status: 404 })
+  } };
+  const r = await worker.fetch(req('/notebook/42'), env);
+  assert.equal(await r.text(), 'web');
+  assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000');
+  assert.equal((await worker.fetch(req('/assets/missing.wasm'), env)).status, 404);
+  assert.equal((await worker.fetch(req('/missing.wav'), env)).status, 404);
+});
+
 test('preview cannot send credentials to an unapproved backend', async () => {
   for (const origin of [undefined, site, PREVIEW_API + '.example']) {
     assert.equal((await forward(req('/api/auth/me'), origin, deny)).status, 503);
