@@ -94,10 +94,16 @@ describe('MarkdownRenderer answer readability', () => {
       citations: [citation],
     }} onCitationClick={onCitationClick} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Citation 1' }));
-
+    const marker = screen.getByRole('button', { name: 'Citation 1' });
+    fireEvent.click(marker);
     expect(onCitationClick).toHaveBeenCalledWith(citation);
-    expect(screen.getByText(citation.excerpt!)).toBeInTheDocument();
+    // The panel owns the passage. A second inline copy would make the next click close it.
+    expect(screen.getByText(`“${citation.excerpt}”`, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(citation.excerpt!)).not.toBeInTheDocument();
+    expect(marker).not.toHaveAttribute('aria-expanded');
+    fireEvent.click(marker);
+    expect(onCitationClick).toHaveBeenCalledTimes(2);
+    expect(onCitationClick).toHaveBeenLastCalledWith(citation);
   });
 
   it('does not repair text authored by the user', () => {
