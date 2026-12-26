@@ -38,6 +38,11 @@ export function EncryptionFlow({
   allowGuest = true,
 }: EncryptionFlowProps) {
   const [flowState, setFlowState] = useState<FlowState>("loading");
+  const [preferDisplayName, setPreferDisplayName] = useState(false);
+  const returnToCloudLogin = () => {
+    setPreferDisplayName(true);
+    setFlowState("cloud-login");
+  };
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const { isUnlocked } = useEncryptionStore();
   const navigate = useNavigate();
@@ -144,8 +149,8 @@ export function EncryptionFlow({
 
         {flowState === "recover-account" && (
           <RecoveryView
-            onBack={() => setFlowState(selectedUserId ? "authenticate" : "cloud-login")}
-            onSuccess={() => setFlowState("cloud-login")}
+            onBack={() => selectedUserId ? setFlowState("authenticate") : returnToCloudLogin()}
+            onSuccess={returnToCloudLogin}
           />
         )}
 
@@ -155,6 +160,7 @@ export function EncryptionFlow({
             onSuccess={handleAuthenticationSuccess}
             onCancel={listAllUserIds().length ? () => setFlowState("select-account") : undefined}
             initialIsSignUp={false}
+            initialUseName={preferDisplayName}
           />
         )}
 

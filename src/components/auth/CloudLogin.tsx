@@ -13,6 +13,7 @@ interface CloudLoginProps {
   onCancel?: () => void;
   onRecover?: () => void;
   initialIsSignUp?: boolean;
+  initialUseName?: boolean;
 }
 
 export const CloudLogin = ({
@@ -20,9 +21,10 @@ export const CloudLogin = ({
   onCancel,
   onRecover,
   initialIsSignUp = false,
+  initialUseName = false,
 }: CloudLoginProps) => {
   const [isSignUp, setIsSignUp] = useState(initialIsSignUp);
-  const [useName, setUseName] = useState(false);
+  const [useName, setUseName] = useState(initialUseName);
   const byName = !isSignUp && useName;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

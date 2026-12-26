@@ -1,4 +1,3 @@
-import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -15,30 +14,22 @@ interface GoalSummary {
   recentTitles: { id: string; title: string; status: string; progressPct: number }[];
 }
 
-const GoalsPulse: React.FC = () => {
+interface GoalsPulseProps {
+  notebooks: { id: string; title?: string | null }[];
+}
+
+const GoalsPulse = ({ notebooks }: GoalsPulseProps) => {
   const { session } = useAuth();
   const isAuthenticated = !!session?.access_token;
 
-  const { data: notebooks, isLoading: loadingNotebooks } = useQuery({
-    queryKey: ['notebooks-for-goals', isAuthenticated],
-    queryFn: async () => {
-      if (!isAuthenticated) return [];
-      return ApiService.fetchNotebooks(session!.access_token);
-    },
-    enabled: isAuthenticated,
-  });
-
-  const notebookList = useMemo(() => {
-    if (!notebooks) return [];
-    return Array.isArray(notebooks) ? notebooks : (notebooks.notebooks || []);
-  }, [notebooks]);
+  const notebookList = notebooks.slice(0, 6);
 
   const { data: goalSummaries, isLoading: loadingGoals } = useQuery({
-    queryKey: ['dashboard-goals-pulse', notebookList.length, isAuthenticated],
-    queryFn: async (): Promise<GoalSummary[]> => {
-      if (!isAuthenticated || notebookList.length === 0) return [];
+    queryKey: ['dashboard-goals-pulse', session?.user?.id, notebookList.map(({id, title}) => [id, title])],
+    queryFn: async () => {
       const summaries: GoalSummary[] = [];
-      for (const nb of notebookList.slice(0, 6)) {
+      let unavailable = false;
+      for (const nb of notebookList) {
         try {
           const res = await ApiService.fetchResearchGoals(nb.id, session!.access_token, { includeArchived: false });
           const goals = res.goals || [];
@@ -58,16 +49,17 @@ const GoalsPulse: React.FC = () => {
             })),
           });
         } catch {
-          // skip notebook on error
+          unavailable = true;
         }
       }
-      return summaries;
+      return { summaries, unavailable };
     },
     enabled: isAuthenticated && notebookList.length > 0,
     staleTime: 60_000,
   });
 
-  if (loadingNotebooks || loadingGoals) {
+  if (!isAuthenticated) return null;
+  if (loadingGoals) {
     return (
       <div className="bg-white dark:bg-card border border-gray-100 dark:border-border rounded-2xl p-5 shadow-sm space-y-4">
         <div className="h-4 bg-gray-100 dark:bg-muted animate-pulse rounded w-1/3" />
@@ -79,7 +71,8 @@ const GoalsPulse: React.FC = () => {
     );
   }
 
-  const summaries = goalSummaries || [];
+  const summaries = goalSummaries?.summaries ?? [];
+  const unavailable = goalSummaries?.unavailable;
   const totals = summaries.reduce(
     (acc, s) => ({
       active: acc.active + s.active,
@@ -104,9 +97,11 @@ const GoalsPulse: React.FC = () => {
           <div className="w-10 h-10 mx-auto rounded-full bg-gray-50 dark:bg-muted flex items-center justify-center mb-2">
             <i className="fi fi-rr-bullseye text-gray-300 dark:text-muted-foreground/40 text-base"></i>
           </div>
-          <p className="text-xs font-bold text-gray-700 dark:text-muted-foreground">No goals yet</p>
-          <p className="text-[10px] text-gray-400 mt-1 max-w-[200px] mx-auto">
-            Open a notebook and add a research goal to start the synthesis loop.
+          <p className="text-sm font-bold text-gray-700 dark:text-foreground">
+            {unavailable ? 'Goals unavailable' : notebookList.length < notebooks.length ? 'No goals in recent notebooks' : 'No goals yet'}
+          </p>
+          <p className="text-sm leading-5 text-gray-600 dark:text-muted-foreground mt-1 max-w-[260px] mx-auto">
+            {unavailable ? 'We couldn’t load your goals. Try again in a moment.' : 'Open a notebook and choose Research Goals in Studio to add a goal.'}
           </p>
         </div>
       </div>
@@ -115,14 +110,14 @@ const GoalsPulse: React.FC = () => {
 
   return (
     <div className="bg-white dark:bg-card border border-gray-100 dark:border-border rounded-2xl p-5 shadow-sm space-y-4">
-      <div className="flex items-center justify-between border-b border-gray-50 dark:border-border/30 pb-3">
+      <div className="flex flex-wrap gap-2 items-center justify-between border-b border-gray-50 dark:border-border/30 pb-3">
         <h3 className="font-bold text-gray-900 dark:text-foreground text-sm flex items-center gap-2">
           <span className="w-6 h-6 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-center">
             <i className="fi fi-rr-bullseye text-indigo-600 dark:text-indigo-400 text-[10px]"></i>
           </span>
           <span>Research Goals</span>
         </h3>
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-gray-400">
+        <div className="flex items-center gap-1.5 text-xs font-semibold">
           <span className="bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-full">{totals.active} active</span>
           {totals.completed > 0 && (
             <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">{totals.completed} done</span>
@@ -130,18 +125,19 @@ const GoalsPulse: React.FC = () => {
         </div>
       </div>
 
+      {unavailable && <p role="status" className="text-sm text-gray-600 dark:text-muted-foreground">Some goals couldn’t load.</p>}
       <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
         {summaries.map((s) => (
           <div key={s.notebookId} className="border border-gray-100 dark:border-border rounded-xl p-3 hover:border-indigo-100 dark:hover:border-indigo-900/50 transition-all">
             <div className="flex items-center justify-between mb-2">
               <Link
                 to={`/notebook/${s.notebookId}`}
-                className="text-xs font-bold text-gray-800 dark:text-foreground hover:text-indigo-600 dark:hover:text-indigo-400 truncate flex-1 min-w-0"
+                className="text-sm font-bold text-gray-800 dark:text-foreground hover:text-indigo-600 dark:hover:text-indigo-400 truncate flex-1 min-w-0"
               >
                 {s.notebookTitle}
               </Link>
-              <span className="text-[10px] text-gray-400 font-mono flex-shrink-0 ml-2">
-                {s.active}/{s.total}
+              <span className="text-xs text-gray-600 dark:text-muted-foreground tabular-nums flex-shrink-0 ml-2">
+                {s.completed}/{s.total} done
               </span>
             </div>
             <div className="space-y-1.5">
@@ -151,22 +147,24 @@ const GoalsPulse: React.FC = () => {
                     g.status === 'completed' ? 'bg-emerald-500' :
                     g.status === 'paused' ? 'bg-amber-500' : 'bg-indigo-500'
                   }`} />
-                  <span className={`text-[11px] truncate flex-1 min-w-0 ${
-                    g.status === 'completed' ? 'text-gray-400 line-through' : 'text-gray-700 dark:text-muted-foreground'
+                  <span className={`text-sm truncate flex-1 min-w-0 ${
+                    g.status === 'completed' ? 'text-gray-600 dark:text-muted-foreground line-through' : 'text-gray-700 dark:text-muted-foreground'
                   }`}>
-                    {g.title}
+                    {g.title}{g.status === 'paused' && ' (paused)'}
                   </span>
                   {g.progressPct > 0 && g.progressPct < 100 && (
-                    <span className="text-[9px] text-gray-400 font-mono flex-shrink-0">{g.progressPct}%</span>
+                    <span className="text-xs text-gray-600 dark:text-muted-foreground tabular-nums flex-shrink-0">{g.progressPct}%</span>
                   )}
                 </div>
               ))}
             </div>
-            {s.total > 0 && s.active > 0 && (
-              <div className="mt-2 h-1 bg-gray-100 dark:bg-muted rounded-full overflow-hidden">
+            {s.total > 0 && (
+              <div role="progressbar" aria-label={`Completed goals in ${s.notebookTitle}`}
+                aria-valuenow={Math.round((s.completed / s.total) * 100)}
+                className="mt-2 h-1 bg-gray-100 dark:bg-muted rounded-full overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-indigo-500 to-indigo-400 rounded-full transition-all"
-                  style={{ width: `${Math.round(((s.total - s.active) / s.total) * 100)}%` }}
+                  style={{ width: `${(s.completed / s.total) * 100}%` }}
                 />
               </div>
             )}

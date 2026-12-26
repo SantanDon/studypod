@@ -142,7 +142,7 @@ const Dashboard = () => {
                   </div>
                 ) : <p className="mt-2 text-sm text-muted-foreground">No saved audio yet. Open a notebook's Studio to create an audio overview.</p>}
               </section>
-              <GoalsPulse />
+              <GoalsPulse notebooks={notebooks} />
               {FEATURE_FLAGS.SIGNAL_QUEUE_VISIBLE && <WhatsHappening />}
             </div>
             </div>

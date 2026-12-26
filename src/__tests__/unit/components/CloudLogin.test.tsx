@@ -15,6 +15,12 @@ function credentials() {
 }
 
 describe('cloud account transitions', () => {
+  it('returns from recovery to a blank display name sign-in form', () => {
+    render(<CloudLogin initialUseName onRecover={vi.fn()} />);
+    expect(screen.getByLabelText('Display Name')).toHaveValue('');
+    expect(screen.getByRole('button', { name: /forgot passphrase/i })).toBeVisible();
+  });
+
   it('opens the workspace after cookie-authenticated signup without asking for nonexistent verification', async () => {
     const user = { id: 'fixture', email: 'fixture@example.test', createdAt: '2026-10-12' };
     mocks.signup.mockResolvedValue({ user });
