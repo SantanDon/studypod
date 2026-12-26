@@ -12,7 +12,7 @@ vi.mock('@/hooks/useSources', () => ({
     sources: [
       { id: 'video', title: 'Lecture', type: 'youtube', processing_status: 'degraded',
         metadata: JSON.stringify({ videoId: 'dQw4w9WgXcQ', transcriptStatus: 'metadata_only' }) },
-      { id: 'ready', title: 'Ready', type: 'youtube', processing_status: 'completed', metadata: { transcriptStatus: 'captions' } },
+      { id: 'ready', title: 'Ready', type: 'youtube', processing_status: 'completed', metadata: { transcriptStatus: 'captions', transcriptLineCount: 3, timestampedTranscript: true } },
     ],
   }),
 }));
@@ -32,6 +32,8 @@ describe('saved YouTube transcript', () => {
   it.each(['Cancel', 'Escape'])('returns focus without saving on %s', async (action) => {
     render(<SourcesSidebar notebookId="book" hasSource />);
     expect(screen.getByText('Metadata only')).toBeVisible();
+    expect(screen.getByText('1 video transcript ready')).toHaveAttribute('role', 'status');
+    expect(screen.getByText('Timestamped')).toBeVisible();
     const button = screen.getByRole('button', { name: /Add transcript for/ });
     fireEvent.click(button);
     expect(screen.getByRole('dialog', { name: 'Add transcript' })).toBeVisible();

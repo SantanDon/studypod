@@ -95,11 +95,6 @@ export const useYoutubeProcessing = () => {
         return false;
       }
 
-      if (!transcript) toast({
-        title: duplicateSource ? "Retrying YouTube transcript" : "Processing YouTube Video",
-        description: "Fetching transcript and metadata...",
-      });
-
       const result = transcript
         ? pastedCaptions(transcript, videoId, duplicateSource?.title)
         : await extractYoutubeTranscript(url, session?.access_token, language);
@@ -217,7 +212,6 @@ export const useYoutubeProcessing = () => {
 
         // Supplying a transcript does not imply permission to send the text to an AI provider.
         if (isFirstUsableSource && !transcript) {
-          console.log("🚀 Triggering notebook generation for YouTube source...");
           try {
             // Mark notebook as generating
             if (!session?.access_token) {
@@ -233,7 +227,6 @@ export const useYoutubeProcessing = () => {
               sourceType: "youtube",
             });
 
-            console.log("✅ Notebook generation completed for YouTube source");
           } catch (genError) {
             console.error("Failed to generate notebook content:", genError);
             // Still mark as completed
@@ -246,11 +239,7 @@ export const useYoutubeProcessing = () => {
           queryClient.invalidateQueries({ queryKey: ["notebooks"] });
         }
         
-        toast({
-          title: duplicateSource ? "Transcript recovered" : "Video Added",
-          description: `Transcript added successfully (${result.metadata.transcriptLineCount || 0} caption lines).`,
-        });
-        
+        // The source row announces readiness without covering the passage.
         return true;
       } catch (processingError) {
         console.error("Error processing YouTube content:", processingError);

@@ -56,7 +56,8 @@ const getSourceIcon = (sourceType: string = "") => {
 };
 
 const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType = 'click', onCitationClick }: LiquidCitationProps) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [expanded, setIsOpen] = useState(false);
+  const isOpen = !onCitationClick && expanded;
   const evidenceId = useId();
 
   if (!citation) {
@@ -69,7 +70,10 @@ const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType
 
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!isOpen) onCitationClick?.(citation);
+    if (onCitationClick) {
+      onCitationClick(citation);
+      return;
+    }
     setIsOpen((open) => !open);
   };
 
@@ -89,8 +93,8 @@ const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType
         type="button"
         aria-label={`Citation ${index}`}
         aria-description={showSource ? [citation.source_title, location].filter(Boolean).join(', ') : undefined}
-        aria-expanded={isOpen}
-        aria-controls={evidenceId}
+        aria-expanded={onCitationClick ? undefined : isOpen}
+        aria-controls={onCitationClick ? undefined : evidenceId}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={handleToggle}

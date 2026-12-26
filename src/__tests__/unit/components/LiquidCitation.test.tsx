@@ -12,6 +12,20 @@ const citation = (sourceId: string, excerpt: string): Citation => ({
 });
 
 describe('citation keyboard disclosure', () => {
+  it('reopens the source viewer on every activation without toggling an inline excerpt', async () => {
+    const user = userEvent.setup();
+    const target = citation('Cedar', 'Cedar has 17 blue trays.');
+    const opened: Citation[] = [];
+    render(<LiquidCitation citation={target} index={1} onCitationClick={item => opened.push(item)} />);
+    const button = screen.getByRole('button', { name: 'Citation 1' });
+    await user.click(button);
+    await user.keyboard('{Enter}');
+    expect(opened).toEqual([target, target]);
+    expect(button).not.toHaveAttribute('aria-expanded');
+    expect(button).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByText(target.excerpt!)).toBeNull();
+  });
+
   it('uses Enter and Space to open and close the correct excerpt without submitting its containing form', async () => {
     const user = userEvent.setup();
     let submissions = 0;

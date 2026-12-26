@@ -65,7 +65,10 @@ export function NotebookBackups() {
       {authMethod !== 'encryption' && (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            {isGuest ? 'Includes only guest notebooks in this browser.' : 'Includes this account on this server only. This file cannot be imported into an account.'}
+            {isGuest
+              ? 'Only guest notebooks in this browser are included.'
+              : 'Only notebooks in this account on this server are included. This file cannot be imported into an account.'}
+            {' '}Audio is excluded.
           </p>
           <Button disabled={exporting} onClick={handleExportData} className="h-auto w-full min-h-11 whitespace-normal">
             <Download aria-hidden="true" className="mr-2 h-4 w-4 shrink-0" />
@@ -77,7 +80,7 @@ export function NotebookBackups() {
         <Headphones className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
           <p className="font-medium">Save audio separately</p>
-          <p className="mt-1 text-muted-foreground">Open a notebook, select a recording in Studio and choose Download. Audio is excluded from JSON files.</p>
+          <p className="mt-1 text-muted-foreground">Open a notebook, select a recording in Studio and choose Download.</p>
         </div>
       </div>
       {!isGuest && (

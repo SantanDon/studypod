@@ -33,7 +33,7 @@ describe('guest limits', () => {
     expect(dialog.textContent).toContain(allowance);
     expect(dialog.textContent).toContain('stay in this browser, separate from your account');
     expect(dialog.textContent).toContain('sign out and choose Continue as Guest');
-    expect(dialog.textContent).toMatch(/profile menu.*Data Management.*Download guest notebooks/);
+    expect(dialog.textContent).toMatch(/profile menu.*Backup.*Download guest notebooks/);
     expect(dialog.textContent).not.toMatch(/unlimited|unlock|podcast|cloud AI|automatic/i);
     expect(dialog.className).toContain('overflow-y-auto');
     expect(dialog.className).toContain('max-h-[90dvh]');

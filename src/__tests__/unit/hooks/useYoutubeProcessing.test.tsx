@@ -96,6 +96,7 @@ describe('YouTube source recovery', () => {
   it('recovers a signed-in metadata-only source in its existing notebook without duplication', async () => {
     const { success } = await submit();
     expect(success).toBe(true);
+    expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.fetchSources).toHaveBeenCalledWith('owned-notebook', 'qa-token');
     expect(mocks.extract).toHaveBeenCalledWith(url, 'qa-token', 'fr');
     expect(mocks.createSource).not.toHaveBeenCalled();

@@ -447,9 +447,6 @@ const ChatArea = ({
       setIsShareOpen(true);
     }
   };
-  const handleCitationClick = (citation: Citation) => {
-    onCitationClick?.(citation);
-  };
   const handleExampleQuestionClick = (question: string) => {
     // Add question to clicked set to remove it from display
     setClickedQuestions(prev => new Set(prev).add(question));
@@ -652,7 +649,7 @@ const ChatArea = ({
                                 ? getVisibleChatQuestion(String(messages[index - 1].message.content)) : undefined}
                               content={isUserMessage(msg) && typeof msg.message.content === 'string'
                                 ? getVisibleChatQuestion(msg.message.content) : msg.message.content}
-                              onCitationClick={handleCitationClick}
+                              onCitationClick={onCitationClick}
                               isUserMessage={isUserMessage(msg)}
                             />
                           </div>

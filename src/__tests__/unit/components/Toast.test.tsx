@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   Toast, ToastAction, ToastClose, ToastDescription,
   ToastProvider, ToastTitle, ToastViewport,
@@ -20,6 +20,65 @@ describe('Retry notification', () => {
       <ToastViewport />
     </ToastProvider>,
   );
+
+  it('keeps the visible item in a native list with a separate live announcement', async () => {
+    renderNotification();
+
+    const list = screen.getByRole('list');
+    const item = within(list).getByRole('listitem');
+    expect(item.tagName).toBe('LI');
+    expect(item.parentElement).toBe(list);
+    expect(item).not.toHaveAttribute('role');
+    expect(item).toBeVisible();
+    expect(item).toHaveTextContent('AI Temporarily Unavailable');
+
+    const announcement = screen.getByRole('status');
+    expect(list).not.toContainElement(announcement);
+    expect(announcement).toHaveAttribute('aria-live', 'assertive');
+    await waitFor(() => expect(announcement).toHaveTextContent('AI Temporarily Unavailable'));
+    expect(announcement).toHaveTextContent('Your draft is still available. Retry shortly.');
+    expect(announcement).toHaveTextContent('Retry sending message');
+  });
+
+  it('pauses the timeout while focused and resumes after leaving the notification', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ToastProvider>
+          <Toast duration={5000}><ToastTitle>Saved</ToastTitle><ToastClose /></Toast>
+          <ToastViewport />
+        </ToastProvider>,
+      );
+      const close = screen.getByRole('button', { name: 'Dismiss notification' });
+      act(() => { vi.advanceTimersByTime(2000); });
+      act(() => close.focus());
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(close).toBeInTheDocument();
+      act(() => close.blur());
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(close).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('supports keyboard access to the action and dismissal without retrying', () => {
+    const onRetry = vi.fn();
+    renderNotification(onRetry);
+    const list = screen.getByRole('list');
+    const item = screen.getByRole('listitem');
+    const retry = screen.getByRole('button', { name: 'Retry' });
+
+    fireEvent.keyDown(document, { key: 'F8', code: 'F8' });
+    expect(list).toHaveFocus();
+    fireEvent.keyDown(list, { key: 'Tab' });
+    expect(item).toHaveFocus();
+    fireEvent.keyDown(item, { key: 'Tab' });
+    expect(retry).toHaveFocus();
+    fireEvent.keyDown(retry, { key: 'Escape' });
+    expect(item).not.toBeInTheDocument();
+    expect(onRetry).not.toHaveBeenCalled();
+  });
 
   it('lets the user dismiss a failure notification without retrying', () => {
     const onRetry = vi.fn();

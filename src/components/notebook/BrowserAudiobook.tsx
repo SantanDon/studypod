@@ -9,16 +9,44 @@ import { MAX_CHAPTER_CHARS, generateBrowserChapter } from "@/lib/tts/browserChap
 const maxChars = 2_000_000;
 const selectStyle = "block min-h-11 w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-background px-3 text-base font-normal text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
 
+type SavedFolder = { path: string; count: number };
+type SaveSession = {
+  bookId: string;
+  title: string;
+  sections: ReturnType<typeof bookSections>;
+  next: number;
+  folder?: FileSystemDirectoryHandle;
+  locations: SavedFolder[];
+};
+
+function savedCount(locations: SavedFolder[]) {
+  const count = locations.reduce((sum, item) => sum + item.count, 0);
+  return count + (count === 1 ? " section" : " sections");
+}
+
 function canRead(text: string) {
   return text.length <= maxChars && text.trim().length > 0 && !text.includes("\0") && !text.includes("\uFFFD");
 }
 
 async function saveSection(folder: FileSystemDirectoryHandle, name: string, blob: Blob, signal: AbortSignal) {
+  // create:true also opens existing files. Refuse even an empty file left by another writer.
+  const conflict = new Error(name + " already exists. Choose a new folder to keep both files.");
+  try {
+    await folder.getFileHandle(name);
+    throw conflict;
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+  }
+  signal.throwIfAborted();
   const file = await folder.getFileHandle(name, { create: true });
+  const initial = await file.getFile();
+  if (initial.size) throw conflict;
   const stream = await file.createWritable();
   try {
     signal.throwIfAborted();
     await stream.write(blob);
+    const current = await file.getFile();
+    if (current.size || current.lastModified !== initial.lastModified) throw conflict;
     signal.throwIfAborted();
     await stream.close();
   } catch (error) {
@@ -42,7 +70,9 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [audio, setAudio] = useState<{url: string; title: string; name: string; savedIn?: string}>();
+  const [audio, setAudio] = useState<{url: string; title: string; name: string; savedIn?: SavedFolder[]}>();
+  // Never persist directory handles, book text or progress outside this panel.
+  const [session, setSession] = useState<SaveSession>();
   const [downloadRequested, setDownloadRequested] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController>();
@@ -51,10 +81,13 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   const sections = useMemo(() => bookSections(book?.content || "", MAX_CHAPTER_CHARS), [book?.content]);
   const position = Math.min(index, sections.length - 1);
   const section = sections[position];
+  const resume = session && session.bookId === book?.id && session.title === book.title &&
+    session.sections === sections && session.next === position ? session : undefined;
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url); }, [audio]);
   function choose(id: string) {
+    setSession(undefined);
     setSelected(id);
     setIndex(0);
     setError("");
@@ -71,7 +104,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       await task(controller.signal);
     } catch (failure) {
       if (controller.signal.aborted || (failure instanceof Error && failure.name === "AbortError")) {
-        setStatus("Stopped. Any sections already saved are still on your device.");
+        setStatus("Stopped.");
       } else {
         setStatus("");
         setError(failure instanceof Error ? failure.message : "Try again with a smaller file.");
@@ -114,14 +147,17 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
     return run(async signal => {
       const title = book.title.replace(/\.(txt|pdf|md)$/iu, "");
       const stem = title.replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 60) || "Book";
-      let folder: FileSystemDirectoryHandle | undefined;
-      let savedIn: string | undefined;
+      let folder = all ? resume?.folder : undefined;
+      let locations = resume?.locations || [];
+      let newPath: string | undefined;
       if (all) {
         if (!directoryPicker) throw new Error("Save one section at a time in this browser.");
-        const directory = await directoryPicker.call(window, {mode: "readwrite"});
-        signal.throwIfAborted();
-        folder = await directory.getDirectoryHandle("StudyPod " + stem + " " + crypto.randomUUID(), {create: true});
-        savedIn = [directory.name, folder.name].filter(Boolean).join(" / ");
+        if (!folder) {
+          const directory = await directoryPicker.call(window, {mode: "readwrite"});
+          signal.throwIfAborted();
+          folder = await directory.getDirectoryHandle("StudyPod " + stem + " " + crypto.randomUUID(), {create: true});
+          newPath = [directory.name, folder.name].filter(Boolean).join(" / ");
+        }
       }
       const end = all ? sections.length : position + 1;
       for (let i = position; i < end; i++) {
@@ -141,13 +177,25 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
           onProgress: (done, total) => setStatus(label + " · " + (done ? Math.round(100 * done / total) + "%" : "Preparing voice…")),
         });
         signal.throwIfAborted();
-        if (folder) await saveSection(folder, name, blob, signal);
-        signal.throwIfAborted();
-        setIndex(i);
+        if (folder) {
+          try {
+            await saveSection(folder, name, blob, signal);
+          } catch (failure) {
+            if (!signal.aborted) setSession({bookId: book.id, title: book.title, sections, next: i, locations});
+            throw failure;
+          }
+          // A successful close counts even if Cancel was pressed while it was in flight.
+          locations = newPath ? [...locations, {path: newPath, count: 1}] :
+            locations.map((entry, n) => n === locations.length - 1 ? {...entry, count: entry.count + 1} : entry);
+          newPath = undefined;
+          setSession(i + 1 < end ? {bookId: book.id, title: book.title, sections, next: i + 1, folder, locations} : undefined);
+        }
+        setIndex(Math.min(i + 1, end - 1));
         setDownloadRequested(false);
-        setAudio({url: URL.createObjectURL(blob), title: title + " · " + label, name, savedIn});
+        setAudio({url: URL.createObjectURL(blob), title: title + " · " + label, name, savedIn: folder ? locations : undefined});
       }
-      setStatus(folder ? "Saved " + (end - position) + " sections as WAV files." : "Ready to play or download.");
+      const destination = locations.length > 1 ? " across " + locations.length + " folders" : "";
+      setStatus(folder ? "Saved " + savedCount(locations) + " as WAV files" + destination + "." : "Ready to play or download.");
     });
   }
 
@@ -187,11 +235,15 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         {!audio && "The first English voice download is about 93 MB. "}Keep this panel open during narration.
       </p>}
       <p role="status" className="rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium [overflow-wrap:anywhere] empty:hidden">{status}</p>
+      {!busy && resume && resume.locations.length > 0 && <p className="text-sm leading-5">
+        Saved {savedCount(resume.locations)}. Continue from section {position + 1} {resume.folder ? "in the same folder" : "in a new folder"}.
+      </p>}
       {busy ? <Button className="min-h-11 w-full gap-2" variant="outline" onClick={() => active.current?.abort()}><Loader2 aria-hidden className="size-4 animate-spin" /> Cancel</Button> :
         section && <div className="space-y-2">
           <Button className="min-h-11 w-full gap-2 rounded-xl" onClick={() => void generate(false)}><Headphones aria-hidden className="size-4" /> Narrate section</Button>
-          {directoryPicker && sections.length - position > 1 && <Button variant="outline" className="min-h-11 w-full gap-2 whitespace-normal rounded-xl" onClick={() => void generate(true)}>
-            <FolderDown aria-hidden className="size-4 shrink-0" /> {position === 0 ? "Save whole book to folder" : "Save from here to end"}
+          {directoryPicker && (sections.length - position > 1 || resume) && <Button variant="outline" className="min-h-11 w-full gap-2 whitespace-normal rounded-xl" onClick={() => void generate(true)}>
+            <FolderDown aria-hidden className="size-4 shrink-0" /> {resume && !resume.folder ? "Choose a new folder" :
+              position === 0 ? "Save whole book to folder" : position === sections.length - 1 ? "Save last section to folder" : "Save from here to end"}
           </Button>}
         </div>}
     </div>
@@ -201,9 +253,14 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       <audio className="w-full min-w-0" aria-label={audio.title} key={audio.url} controls src={audio.url} />
       <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name} onClick={() => setDownloadRequested(true)}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
       <div className="space-y-1 text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-        {audio.savedIn && <details key={audio.savedIn}>
-          <summary className="min-h-11 cursor-pointer rounded-lg py-3 font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Saved folder location</summary>
-          <p className="select-all rounded-lg bg-muted p-2 text-foreground">{audio.savedIn}</p>
+        {audio.savedIn && <details key={audio.savedIn.length} open={audio.savedIn.length > 1}>
+          <summary className="min-h-11 cursor-pointer rounded-lg py-3 font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            {audio.savedIn.length > 1 ? "Saved folder locations" : "Saved folder location"}
+          </summary>
+          {audio.savedIn.map(entry => <div key={entry.path} className="mb-2 rounded-lg bg-muted p-2 text-foreground">
+            <span className="font-medium">{savedCount([entry])}</span>
+            <p className="select-all">{entry.path}</p>
+          </div>)}
         </details>}
         <p aria-live="polite" className="empty:hidden">
           {downloadRequested ? "Download requested. Check your browser’s downloads for " + audio.name + "."

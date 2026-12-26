@@ -43,11 +43,14 @@ const Toast = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
     VariantProps<typeof toastVariants>
 >(({ className, variant, ...props }, ref) => {
+  // Radix announces through a separate live region. Keep the visible <li>
+  // in the viewport's <ol> a native list item instead of a second status.
   return (
     <ToastPrimitives.Root
       ref={ref}
       className={cn(toastVariants({ variant }), className)}
       {...props}
+      role={undefined}
     />
   )
 })

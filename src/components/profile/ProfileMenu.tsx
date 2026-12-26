@@ -31,7 +31,7 @@ import { DeveloperSettings } from '@/components/settings/DeveloperSettings';
 // Add proper accessibility descriptions for dialogs
 const DIALOG_DESCRIPTIONS = {
   settings: "Manage your local model connection, account preferences, and storage usage",
-  dataManagement: "Keep a copy of your notebooks and recordings. Store downloaded files somewhere private.",
+  dataManagement: "Save notebook text and recordings separately. Store downloaded files somewhere private.",
   about: "View information about the application including version and credits"
 };
 
@@ -184,10 +184,10 @@ export function ProfileMenu() {
             <span>Visual Effects</span>
           </DropdownMenuItem>
 
-          {/* Data Management */}
+          {/* Backup */}
           <DropdownMenuItem onClick={() => setShowDataManagement(true)}>
             <i className="fi fi-rr-database mr-2 h-4 w-4"></i>
-            <span>Data Management</span>
+            <span>Backup</span>
           </DropdownMenuItem>
 
           <DropdownMenuItem asChild>
@@ -265,11 +265,11 @@ export function ProfileMenu() {
         </DialogContent>
       </Dialog>
 
-      {/* Data Management Dialog */}
+      {/* Backup Dialog */}
       <Dialog open={showDataManagement} onOpenChange={setShowDataManagement}>
         <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Data Management</DialogTitle>
+            <DialogTitle>Backup</DialogTitle>
             <DialogDescription>
               {DIALOG_DESCRIPTIONS.dataManagement}
             </DialogDescription>

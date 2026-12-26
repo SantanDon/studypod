@@ -446,11 +446,6 @@ const SourcesSidebar = ({
   };
 
   const handleSourceClick = (source: Source) => {
-    console.log("SourcesSidebar: Source clicked from list", {
-      sourceId: source.id,
-      sourceTitle: source.title,
-    });
-
     // Clear any existing citation state first
     if (setSelectedCitation) {
       setSelectedCitation(null);
@@ -469,15 +464,12 @@ const SourcesSidebar = ({
       // Deliberately omitting chunk_lines_from and chunk_lines_to to prevent auto-scroll
     };
 
-    console.log("SourcesSidebar: Created mock citation", mockCitation);
-
     // Keep source and citation selection in this event's React update. A delayed
     // callback can reopen the reader after returning to the list or remounting.
     setSelectedCitation?.(mockCitation);
   };
 
   const handleBackToSources = () => {
-    console.log("SourcesSidebar: Back to sources clicked");
     onActiveSourceChange?.(null);
     onCitationClose?.();
   };
@@ -502,15 +494,6 @@ const SourcesSidebar = ({
 
   // If we have a selected citation, show the content viewer
   if (selectedCitation) {
-    console.log("SourcesSidebar: Rendering content viewer for citation", {
-      citationId: selectedCitation.citation_id,
-      sourceId: selectedCitation.source_id,
-      hasLineData: !!(
-        selectedCitation.chunk_lines_from && selectedCitation.chunk_lines_to
-      ),
-      isFromSourceList: selectedCitation.citation_id === -1,
-    });
-
     // An all-sources answer can cite a different document than the open card.
     const sourceRecord = sources?.find((source) => source.id === selectedCitation.source_id);
     const { chunk_lines_from: first = 0, chunk_lines_to: last = 0 } = selectedCitation;
@@ -563,11 +546,19 @@ const SourcesSidebar = ({
     );
   }
 
+  const readyTranscripts = sources?.filter(source =>
+    source.type === "youtube" && getSourceProcessingStatus(source) === "completed"
+    && !needsTranscript(source) && parseSourceMetadata(source).transcriptLineCount
+  ).length ?? 0;
+
   return (
     <div className="w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
       <div className="p-4 border-b border-gray-200 dark:border-border flex-shrink-0">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight text-foreground">Sources</h2>
+          <span className="sr-only" role="status" aria-atomic="true">
+            {readyTranscripts > 0 && `${readyTranscripts} video transcript${readyTranscripts === 1 ? "" : "s"} ready`}
+          </span>
           <Button
             variant="outline"
             size="sm"

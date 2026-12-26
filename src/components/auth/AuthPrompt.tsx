@@ -70,7 +70,7 @@ export const AuthPromptModal = () => {
               <p className="flex gap-2 rounded-lg bg-muted p-3 text-foreground">
                 <Download aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  To back up your work, open the profile menu and choose <strong>Data Management</strong>,
+                  To back up your work, open the profile menu and choose <strong>Backup</strong>,
                   then <strong>Download guest notebooks</strong>.
                 </span>
               </p>
