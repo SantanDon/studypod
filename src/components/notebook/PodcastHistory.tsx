@@ -43,6 +43,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   notebookId,
   onPlay,
   onDeleted,
+  currentAudioUrl,
   currentPodcastId,
   sources,
   sourcesLoading,
@@ -149,11 +150,24 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
     );
   }
 
+  const playerVisible = Boolean(currentAudioUrl && currentAudioUrl !== "webspeech_fallback");
+  const visibleEpisodes = showAll ? podcasts : playerVisible ? [] : podcasts.slice(0, 1);
   return (
     <div>
       {errorNotice}
+      {playerVisible && (
+        <button
+          type="button"
+          aria-expanded={showAll}
+          className="my-1 flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium text-indigo-800 hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-indigo-950"
+          onClick={() => setShowAll((expanded) => !expanded)}
+        >
+          {showAll ? "Hide saved episodes" : `Saved episodes (${podcasts.length}) and sources`}
+          <span aria-hidden="true">{showAll ? "−" : "+"}</span>
+        </button>
+      )}
       <div className="space-y-2">
-        {(showAll ? podcasts : podcasts.slice(0, 1)).map((podcast, index) => {
+        {visibleEpisodes.map((podcast, index) => {
           const checkpoint = loadPlaybackCheckpoint(podcast.id);
           const resumeAt = getResumableTime(checkpoint, podcast.duration);
           const progress =
@@ -165,6 +179,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
           return (
             <div
               key={podcast.id}
+              data-testid="saved-episode"
               className={`rounded-xl border px-3 pt-3 pb-1 transition-colors ${
                 isCurrent
                   ? "border-indigo-500 bg-indigo-50 dark:border-indigo-600 dark:bg-indigo-950/30"
@@ -320,7 +335,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
           );
         })}
       </div>
-      {podcasts.length > 1 && (
+      {!playerVisible && podcasts.length > 1 && (
         <button
           type="button"
           className="mt-1 min-h-11 w-full rounded-lg text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

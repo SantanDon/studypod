@@ -19,6 +19,16 @@ describe("saved podcast download", () => {
     mocked.loadAudio.mockReset();
   });
 
+  it("keeps one player on screen with access to all saved controls", () => {
+    mocked.podcasts = [{ id: "episode-1", notebook_id: "book-1", title: "Intro", created_at: "2026-11-01T10:00:00Z", duration: 60, source_ids: [] }];
+    render(<PodcastHistory notebookId="book-1" onPlay={vi.fn()} sources={[]} sourcesLoading={false} sourcesFetching={false} sourcesError={null} retrySources={vi.fn()} currentPodcastId="episode-1" currentAudioUrl="blob:episode" />);
+    expect(screen.queryByTestId("saved-episode")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Saved episodes (1) and sources", expanded: false }));
+    expect(screen.getByRole("button", { name: "Prepare download for Intro" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide saved episodes", expanded: true }));
+    expect(screen.queryByTestId("saved-episode")).toBeNull();
+  });
+
   it("keeps the newest controls visible and expands older recordings on request", () => {
     mocked.podcasts = ["Latest", "Earlier"].map((title, i) => ({
       id: "episode-" + i, notebook_id: "book-1", title,

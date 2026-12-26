@@ -105,7 +105,7 @@ const AudioPlayer = ({
       <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload={takePlayRequest ? "auto" : "metadata"} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-40 flex-1 items-center gap-3">
+        <div className="flex min-w-[min(100%,12rem)] flex-1 items-center gap-3">
           <div className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-900 text-white shadow-sm ring-1 ring-inset ring-white/20" aria-hidden="true">
             <Artwork className="h-6 w-6" strokeWidth={1.6} />
           </div>
@@ -116,9 +116,8 @@ const AudioPlayer = ({
             <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
             {recordingDetails && <p className="mt-1 break-words text-sm leading-5 text-foreground/80">{recordingDetails}</p>}
             {resumedFrom > 0 && (
-              <p className="mt-1 text-xs text-muted-foreground" role="status">
-                Resumed at {formatTime(resumedFrom)} - progress saves
-                automatically
+              <p className="mt-1 text-sm text-muted-foreground" role="status">
+                Resumed at {formatTime(resumedFrom)}
               </p>
             )}
           </div>

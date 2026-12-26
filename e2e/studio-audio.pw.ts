@@ -826,7 +826,8 @@ for (const scenario of [
         receipt.dashboardCue = { realRecentMetadata: true, realCheckpoint: true, exactEpisode: true, pausedAtCheckpoint: true, keyboardAction: true, noHorizontalOverflow: true, dashboardNoHorizontalOverflow: true };
         progress();
         await reopenAudio(page, kind);
-        // Reload restores the player; saved history remains below that player.
+        // Reload restores the player and folds the duplicate episode list.
+        await page.getByRole('button', { name: /^Saved episodes .* and sources/, expanded: false }).click();
         await expect(page.locator('.studypod-listen-history').getByRole('button', { name: /^Resume .+ at / })).toBeVisible();
         await page.getByRole('button', { name: /^Resume .+ at / }).click();
         player = page.locator('.podcast-player-container');
@@ -1334,7 +1335,9 @@ for (const scenario of [
         receipt.phase = 'delete-saved-podcast'; progress();
         const podcastUrl = `/api/notebooks/${id}/studio/podcasts`;
         const escapedTitle = savedPodcast.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const episode = page.locator('div.group').filter({ has: page.getByRole('button', { name: new RegExp(`^(?:Play ${escapedTitle}|Resume ${escapedTitle} at .+)$`) }) });
+        const collapsedHistory = page.getByRole('button', { name: /^Saved episodes .* and sources/, expanded: false });
+        if (await collapsedHistory.isVisible()) await collapsedHistory.click();
+        const episode = page.getByTestId('saved-episode').filter({ has: page.getByRole('button', { name: new RegExp(`^(?:Play ${escapedTitle}|Resume ${escapedTitle} at .+)$`) }) });
         // Delete the episode while its actual decoded media is playing. Server
         // removal alone cannot detect an orphaned blob player continuing to play.
         const deletingPlayer = page.locator('.podcast-player-container');
