@@ -325,7 +325,23 @@ const StudioSidebar = ({
           {notebookId && (
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
               <div className="space-y-3" data-testid="audio-overview-studio-card">
-                <StudioSectionHeading title="Audio Overview" />
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <StudioSectionHeading title="Audio Overview" />
+                  {!hasOnlyTweets && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 gap-2 rounded-xl px-3 text-sm"
+                      onClick={() => setActiveWorkspace('audiobook')}
+                      data-testid="audiobook-studio-card"
+                      title="Narrate a book on this device, chapter by chapter"
+                    >
+                      <Headphones className="h-4 w-4" aria-hidden="true" />
+                      <span>Audiobook</span>
+                      <span className="sr-only">Local beta. Narrate a book you own or a public domain book, chapter by chapter.</span>
+                    </Button>
+                  )}
+                </div>
                 <PodcastView notebookId={notebookId} onOpenSource={onCitationClick} />
               </div>
             </section>
@@ -342,16 +358,6 @@ const StudioSidebar = ({
               testId="open-document-workspace"
             />
 
-            {!hasOnlyTweets && (
-              <StudioActionCard
-                icon={Headphones}
-                title="Audiobook"
-                description="Narrate a book you own or a public domain book, chapter by chapter."
-                onClick={() => setActiveWorkspace('audiobook')}
-                testId="audiobook-studio-card"
-                badge="Local beta"
-              />
-            )}
           </section>
 
           <section className="space-y-3" aria-label="Notes">

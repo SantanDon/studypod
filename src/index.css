@@ -213,12 +213,12 @@
 }
 
 .studypod-chat-scope {
-  flex: 1 1 10rem;
+  flex: 1 1 9rem;
   max-width: 13rem;
   margin-inline-start: auto;
 }
 
-@container (max-width: 24rem) {
+@container (max-width: 21rem) {
   .studypod-chat-scope {
     order: 1;
     flex-basis: 100%;
@@ -259,7 +259,7 @@
 }
 
 .studypod-audio-studio .studypod-audio-section-heading {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
   color: var(--audio-ink);
 }
 

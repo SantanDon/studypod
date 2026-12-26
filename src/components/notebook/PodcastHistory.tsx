@@ -57,6 +57,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
   const [preparingDownloadId, setPreparingDownloadId] = useState<string | null>(null);
   const [preparedDownload, setPreparedDownload] = useState<{ podcastId: string; blob: Blob } | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const downloadRequestRef = useRef(0);
 
   useEffect(() => () => {
@@ -151,8 +152,8 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   return (
     <div>
       {errorNotice}
-      <div className="space-y-3">
-        {podcasts.map((podcast, index) => {
+      <div className="space-y-2">
+        {(showAll ? podcasts : podcasts.slice(0, 1)).map((podcast, index) => {
           const checkpoint = loadPlaybackCheckpoint(podcast.id);
           const resumeAt = getResumableTime(checkpoint, podcast.duration);
           const progress =
@@ -164,7 +165,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
           return (
             <div
               key={podcast.id}
-              className={`group rounded-xl border p-3 transition-colors ${
+              className={`rounded-xl border px-3 pt-3 pb-1 transition-colors ${
                 isCurrent
                   ? "border-indigo-500 bg-indigo-50 dark:border-indigo-600 dark:bg-indigo-950/30"
                   : index === 0
@@ -198,7 +199,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     </button>
                   )}
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   {index === 0 && <p className="mb-1 text-xs font-semibold text-indigo-800 dark:text-indigo-300">{resumeAt > 0 ? "Continue listening" : "Latest episode"}</p>}
                   <p className="font-medium text-gray-900 dark:text-gray-100 text-sm truncate">
                     {podcast.title}
@@ -231,57 +232,57 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                 </div>
               </div>
 
-              <details className="mt-3 border-t border-slate-200 pt-2 text-sm dark:border-border">
-                <summary className="min-h-11 cursor-pointer rounded-md py-2 font-medium text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
-                  Sources used for this audio ({podcast.source_ids?.length ?? 0})
-                </summary>
-                {!podcast.source_ids?.length ? (
-                  <p className="pb-2 text-slate-600 dark:text-muted-foreground">This saved episode has no recorded source list.</p>
-                ) : sourcesLoading ? (
-                  <p role="status" className="pb-2 text-slate-600 dark:text-muted-foreground">Checking recorded sources...</p>
-                ) : sourcesError ? (
-                  <div role="alert" className="pb-2 text-slate-700 dark:text-foreground">
-                    <p>Could not verify these recorded sources right now.</p>
-                    <button type="button" onClick={retrySources} disabled={sourcesFetching} className="min-h-11 rounded-md font-medium text-indigo-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-50 dark:text-indigo-200">
-                      {sourcesFetching ? "Retrying sources..." : "Retry sources"}
-                    </button>
-                  </div>
-                ) : (
-                  <ul className="space-y-2 pb-2">
-                    {podcast.source_ids.map((sourceId, sourceIndex) => {
-                      const source = sources.find((item) => item.id === sourceId && item.notebook_id === notebookId);
-                      const readyNow = source ? isSourceUsableForGroundedWork(source) : false;
-                      return (
-                        <li key={`${sourceId}-${sourceIndex}`} className="min-w-0 rounded-lg bg-white/70 px-3 py-2 dark:bg-background/50">
-                          {source ? (
-                            <>
-                              <p className="break-words font-medium text-slate-900 dark:text-foreground">{source.title}</p>
-                              <p className="text-xs text-slate-600 dark:text-muted-foreground">
-                                {readyNow ? "Ready now" : `Current status: ${getSourceProcessingStatus(source)}. This does not change which source was recorded for the episode.`}
-                              </p>
-                              {onOpenSource && (
-                                <button type="button" onClick={() => onOpenSource(source)} className="min-h-11 rounded-md text-left font-medium text-indigo-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
-                                  View {source.title} in Sources
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <p className="break-all text-slate-600 dark:text-muted-foreground">Recorded source {sourceIndex + 1} is no longer in this notebook.</p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </details>
+              <div className="mt-2 flex flex-wrap items-center gap-x-1 border-t border-slate-200 pt-1 text-sm dark:border-border">
+                <details className="min-w-0 flex-1 open:basis-full">
+                  <summary className="min-h-11 cursor-pointer rounded-md py-3 font-medium text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
+                    Sources<span className="sr-only"> used for this audio</span> ({podcast.source_ids?.length ?? 0})
+                  </summary>
+                  {!podcast.source_ids?.length ? (
+                    <p className="pb-2 text-slate-600 dark:text-muted-foreground">This saved episode has no recorded source list.</p>
+                  ) : sourcesLoading ? (
+                    <p role="status" className="pb-2 text-slate-600 dark:text-muted-foreground">Checking recorded sources...</p>
+                  ) : sourcesError ? (
+                    <div role="alert" className="pb-2 text-slate-700 dark:text-foreground">
+                      <p>Could not verify these recorded sources right now.</p>
+                      <button type="button" onClick={retrySources} disabled={sourcesFetching} className="min-h-11 rounded-md font-medium text-indigo-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-50 dark:text-indigo-200">
+                        {sourcesFetching ? "Retrying sources..." : "Retry sources"}
+                      </button>
+                    </div>
+                  ) : (
+                    <ul className="space-y-2 pb-2">
+                      {podcast.source_ids.map((sourceId, sourceIndex) => {
+                        const source = sources.find((item) => item.id === sourceId && item.notebook_id === notebookId);
+                        const readyNow = source ? isSourceUsableForGroundedWork(source) : false;
+                        return (
+                          <li key={`${sourceId}-${sourceIndex}`} className="min-w-0 rounded-lg bg-white/70 px-3 py-2 dark:bg-background/50">
+                            {source ? (
+                              <>
+                                <p className="break-words font-medium text-slate-900 dark:text-foreground">{source.title}</p>
+                                <p className="text-xs text-slate-600 dark:text-muted-foreground">
+                                  {readyNow ? "Ready now" : `Current status: ${getSourceProcessingStatus(source)}. This does not change which source was recorded for the episode.`}
+                                </p>
+                                {onOpenSource && (
+                                  <button type="button" onClick={() => onOpenSource(source)} className="min-h-11 rounded-md text-left font-medium text-indigo-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-indigo-200">
+                                    View {source.title} in Sources
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <p className="break-all text-slate-600 dark:text-muted-foreground">Recorded source {sourceIndex + 1} is no longer in this notebook.</p>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </details>
 
-              <div className="flex items-center space-x-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                <div className="flex flex-col items-start">
+                <div className="ml-auto flex items-center">
                   <button
                     type="button"
                     onClick={() => void handleDownload(podcast)}
                     disabled={preparingDownloadId === podcast.id}
-                    className="min-h-11 min-w-11 p-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 rounded-full hover:bg-gray-200 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                    className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium text-indigo-800 transition-colors hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-200 dark:hover:bg-indigo-900/40"
                     aria-label={
                       preparingDownloadId === podcast.id
                         ? `Preparing download for ${podcast.title}`
@@ -291,21 +292,14 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     }
                     title={preparedDownload?.podcastId === podcast.id ? "Download file" : "Prepare download"}
                   >
-                    <FontAwesomeIcon icon={faDownload} className="text-xs" />
-                    <span className="ml-2">
-                      {preparingDownloadId === podcast.id
-                        ? "Preparing…"
-                        : preparedDownload?.podcastId === podcast.id
-                          ? "Download file"
-                          : "Prepare download"}
-                    </span>
+                    <FontAwesomeIcon
+                      icon={preparingDownloadId === podcast.id ? faSpinner : faDownload}
+                      spin={preparingDownloadId === podcast.id}
+                      aria-hidden="true"
+                    />
+                    {preparingDownloadId === podcast.id ? "Preparing…" :
+                      preparedDownload?.podcastId === podcast.id ? "Download file" : "Download"}
                   </button>
-                  {preparedDownload?.podcastId === podcast.id && (
-                    <span role="status" className="px-2 text-xs text-gray-500 dark:text-gray-400">
-                      Audio ready. Select Download file to save it.
-                    </span>
-                  )}
-                </div>
                 <button
                   onClick={() => handleDelete(podcast)}
                   disabled={isDeleting}
@@ -315,11 +309,27 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                 >
                   <FontAwesomeIcon icon={faTrash} className="text-xs" />
                 </button>
+                </div>
+                {preparedDownload?.podcastId === podcast.id && (
+                  <span role="status" className="basis-full pb-2 text-xs text-muted-foreground">
+                    Audio ready. Select Download file to save it.
+                  </span>
+                )}
               </div>
             </div>
           );
         })}
       </div>
+      {podcasts.length > 1 && (
+        <button
+          type="button"
+          className="mt-1 min-h-11 w-full rounded-lg text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          onClick={() => setShowAll((expanded) => !expanded)}
+          aria-expanded={showAll}
+        >
+          {showAll ? "Show latest only" : `Show all ${podcasts.length} episodes`}
+        </button>
+      )}
     </div>
   );
 };

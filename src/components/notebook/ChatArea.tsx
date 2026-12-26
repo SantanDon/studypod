@@ -522,7 +522,7 @@ const ChatArea = ({
     if (chatScope === 'active' && activeSource) {
       return `Ask only ${activeSource.title}...`;
     }
-    return chatMode === 'agent' ? "Ask your agent to analyze this notebook..." : "Start typing a question about your sources…";
+    return chatMode === 'agent' ? "Ask the notebook agent…" : "Ask about your sources…";
   };
   return <div className="flex-1 flex flex-col h-full overflow-hidden">
       {!hasSource && sourceCount === 0 && sourcesLoading ? (

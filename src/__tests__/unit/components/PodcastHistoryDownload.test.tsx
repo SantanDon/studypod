@@ -19,6 +19,21 @@ describe("saved podcast download", () => {
     mocked.loadAudio.mockReset();
   });
 
+  it("keeps the newest controls visible and expands older recordings on request", () => {
+    mocked.podcasts = ["Latest", "Earlier"].map((title, i) => ({
+      id: "episode-" + i, notebook_id: "book-1", title,
+      created_at: "2026-11-01T10:00:00Z", duration: 60, source_ids: [],
+    }));
+    render(<PodcastHistory notebookId="book-1" onPlay={vi.fn()} sources={[]} sourcesLoading={false}
+      sourcesFetching={false} sourcesError={null} retrySources={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Prepare download for Latest" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Play Earlier" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 2 episodes", expanded: false }));
+    expect(screen.getByRole("button", { name: "Play Earlier" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show latest only", expanded: true }));
+    expect(screen.queryByRole("button", { name: "Play Earlier" })).toBeNull();
+  });
+
   it("prepares audio first and starts the download only on a fresh follow-up click", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mocked.podcasts = [{
