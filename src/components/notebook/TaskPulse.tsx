@@ -12,7 +12,9 @@ const TaskPulse = ({ notebookId }: { notebookId?: string }) => {
         <h3 className="text-sm font-semibold text-foreground">Saved tasks</h3>
         {tasks && <Badge variant="outline">{pending} pending</Badge>}
       </div>
-      <p className="text-xs text-muted-foreground">Keep a chat response here with Save response as task.</p>
+      {!isLoading && isAuthenticated && notebookId && (
+        <p className="text-sm text-muted-foreground">Select “Save as task” under a chat answer to keep it here.</p>
+      )}
       {isLoading ? <p role="status" className="text-xs text-muted-foreground">Loading saved tasks…</p>
         : !isAuthenticated ? <p className="text-xs text-muted-foreground">Sign in to save and revisit tasks.</p>
         : !notebookId ? <p className="text-xs text-muted-foreground">Choose a notebook to see its saved tasks.</p>
