@@ -66,6 +66,7 @@ describe('guest limits', () => {
   it('shows the current guest allowance and opens signup from the banner', () => {
     useGuest.mockReturnValue({ isGuest: true, usageAvailable: true, remainingNotebooks: 1 });
     const { rerender } = render(<GuestBanner />);
+    expect(screen.getByRole('region', { name: 'Guest account' })).toBeTruthy();
     expect(screen.getByText('Guest · 1 notebook left')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect(navigate).toHaveBeenCalledWith('/auth?mode=cloud-signup');

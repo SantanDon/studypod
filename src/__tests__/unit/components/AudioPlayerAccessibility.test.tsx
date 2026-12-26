@@ -24,12 +24,17 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("audio control accessibility", () => {
   it("names the focusable playback thumb and routes keyboard seek to the player", () => {
-    render(<AudioPlayer audioUrl="/synthetic.wav" title="Cedar conversation" />);
+    const { container } = render(<AudioPlayer audioUrl="/synthetic.wav" title="Cedar conversation" />);
     const seek = screen.getByRole("slider", { name: "Cedar conversation playback position" });
+    const volume = screen.getByRole("slider", { name: "Volume" });
+    expect([...container.querySelectorAll("[aria-valuetext]")]).toEqual([seek, volume]);
+    expect(screen.getAllByLabelText("Cedar conversation playback position")).toEqual([seek]);
+    expect(screen.getAllByLabelText("Volume")).toEqual([volume]);
     expect(seek).toHaveAttribute("tabindex", "0");
+    expect(seek).toHaveAttribute("aria-valuemin", "0");
     expect(seek).toHaveAttribute("aria-valuenow", "10");
+    expect(seek).toHaveAttribute("aria-valuemax", "60");
     expect(seek).toHaveAttribute("aria-valuetext", "10 of 60");
-    expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute("aria-valuetext", "50%");
     seek.focus();
     expect(seek).toHaveFocus();
     fireEvent.keyDown(seek, { key: "ArrowRight" });
@@ -38,7 +43,25 @@ describe("audio control accessibility", () => {
     expect(handlers.handleSeek).toHaveBeenLastCalledWith([60]);
     expect(screen.getByRole("button", { name: "Restart from the beginning" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Play" })).toBeEnabled();
-    expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute("tabindex", "0");
+  });
+
+  it("adjusts the volume from its named thumb without seeking", () => {
+    render(<AudioPlayer audioUrl="/synthetic.wav" title="Cedar conversation" />);
+    const volume = screen.getByRole("slider", { name: "Volume" });
+    expect(volume).toHaveAttribute("tabindex", "0");
+    expect(volume).toHaveAttribute("aria-valuemin", "0");
+    expect(volume).toHaveAttribute("aria-valuenow", "0.5");
+    expect(volume).toHaveAttribute("aria-valuemax", "1");
+    expect(volume).toHaveAttribute("aria-valuetext", "50%");
+    volume.focus();
+    expect(volume).toHaveFocus();
+    fireEvent.keyDown(volume, { key: "ArrowDown" });
+    expect(handlers.handleVolumeChange).toHaveBeenLastCalledWith([0.4]);
+    fireEvent.keyDown(volume, { key: "Home" });
+    expect(handlers.handleVolumeChange).toHaveBeenLastCalledWith([0]);
+    fireEvent.keyDown(volume, { key: "End" });
+    expect(handlers.handleVolumeChange).toHaveBeenLastCalledWith([1]);
+    expect(handlers.handleSeek).not.toHaveBeenCalled();
   });
 
   it("offers working playback controls when only browser speech is available", () => {
@@ -71,12 +94,13 @@ describe("audio control accessibility", () => {
   });
 
   it("preserves visible labels and descriptions on the interactive thumb", () => {
-    render(<><span id="chapter-label">Chapter position</span>
+    const { container } = render(<><span id="chapter-label">Chapter position</span>
       <span id="chapter-help">Seek within the current chapter</span>
       <Slider defaultValue={[10]} max={60} aria-label="Fallback position"
         aria-labelledby="chapter-label" aria-describedby="chapter-help" /></>);
     const seek = screen.getByRole("slider", { name: "Chapter position" });
     expect(seek).toHaveAccessibleDescription("Seek within the current chapter");
     expect(seek).toHaveAttribute("aria-label", "Fallback position");
+    expect([...container.querySelectorAll("[aria-labelledby], [aria-describedby]")]).toEqual([seek]);
   });
 });

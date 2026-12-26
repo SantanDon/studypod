@@ -70,16 +70,16 @@ const Notebook = () => {
 
   if (isLoading) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-background text-foreground space-y-4">
+      <main className="h-screen w-screen flex flex-col items-center justify-center bg-background text-foreground space-y-4">
         <div className="w-12 h-12 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
         <p className="text-muted-foreground text-sm animate-pulse">Loading notebook...</p>
-      </div>
+      </main>
     );
   }
 
   if (!notebook) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-background text-foreground px-4 text-center">
+      <main className="h-screen w-screen flex flex-col items-center justify-center bg-background text-foreground px-4 text-center">
         <div className="max-w-md p-8 rounded-2xl bg-card border border-border shadow-xl backdrop-blur-md flex flex-col items-center space-y-6 animate-in fade-in zoom-in-95 duration-200">
           <div className="w-16 h-16 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-2">
             <i className="fi fi-rr-exclamation text-3xl"></i>
@@ -104,7 +104,7 @@ const Notebook = () => {
             Return to Dashboard
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -116,131 +116,133 @@ const Notebook = () => {
         notebookId={notebookId} 
       />
       
-      {/* Global podcast generation indicator */}
-      <PodcastGenerationIndicator />
-      
-      {/* Agent Ingestion indicator */}
-      {isIngesting && (
-         <div className="bg-primary/10 text-primary py-2 px-4 flex items-center justify-center text-sm font-medium border-b border-primary/20 z-50">
-           <div className="w-4 h-4 rounded-full border-2 border-primary border-t-transparent animate-spin mr-2"></div>
-           {ingestionStatus || 'Processing files from Agent Dropbox...'}
-         </div>
-      )}
-      
-      <NotebookBookWorkspace key={notebookId} notebookId={notebookId!}>
-      {documentWorkspaceOpen && notebookId ? (
-        <div className="flex-1 min-h-0 overflow-hidden">
-          <Suspense fallback={<StudioLoading />}>
-            <DocumentsPanel
-              notebookId={notebookId}
-              activeSourceId={activeSourceId}
-              initialDocumentId={initialDocumentId}
-              onClose={() => {
-                setDocumentWorkspaceOpen(false);
-                setInitialDocumentId(null);
-              }}
-            />
-          </Suspense>
-        </div>
-      ) : isDesktop ? (
-        // Desktop layout (3-column resizable)
-        <div className="flex-1 flex overflow-hidden">
-          <ResizablePanelGroup direction="horizontal">
-            <ResizablePanel 
-              defaultSize={isSourceDocumentOpen ? 35 : 25} 
-              id="notebook-sources"
-              minSize={15}
-              className="flex flex-col"
-            >
-              <ErrorBoundary
-                variant="component"
-                title="Sources Error"
-                message="Failed to load sources. Please try again."
-                showHomeButton={false}
-              >
-                <SourcesSidebar
-                  hasSource={hasSource || false}
-                  notebookId={notebookId}
-                  selectedCitation={selectedCitation}
-                  onCitationClose={handleCitationClose}
-                  setSelectedCitation={setSelectedCitation}
-                  activeSourceId={activeSourceId}
-                  onActiveSourceChange={handleActiveSourceChange}
-                />
-              </ErrorBoundary>
-            </ResizablePanel>
-            
-            <ResizableHandle withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
-            
-            <ResizablePanel 
-              defaultSize={isSourceDocumentOpen ? 35 : 45} 
-              id="notebook-chat"
-              minSize={25}
-              className="flex flex-col"
-            >
-              <ErrorBoundary
-                variant="component"
-                title="Chat Error"
-                message="Failed to load chat. Please try again."
-                showHomeButton={false}
-              >
-                <ChatArea
-                  hasSource={hasSource || false}
-                  notebookId={notebookId}
-                  notebook={notebook}
-                  activeSourceId={activeSourceId}
-                  onCitationClick={handleCitationClick}
-                />
-        </ErrorBoundary>
-            </ResizablePanel>
-            
-            <ResizableHandle withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
-            
-            <ResizablePanel 
-              defaultSize={30} 
-              id="notebook-studio"
-              minSize={20}
-              className="flex flex-col"
-            >
-              <ErrorBoundary
-                variant="component"
-                title="Studio Error"
-                message="Failed to load studio. Please try again."
-                showHomeButton={false}
-              >
-                <Suspense fallback={<StudioLoading />}>
-                  <StudioSidebar
-                    notebookId={notebookId}
-                    onCitationClick={handleCitationClick}
-                    activeSourceId={activeSourceId}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </div>
-      ) : (
-        // Mobile/Tablet layout (tabs)
-        <ErrorBoundary
-          variant="component"
-          title="Content Error"
-          message="Failed to load notebook content. Please try again."
-        >
-          <MobileNotebookTabs
-            hasSource={hasSource || false}
-            notebookId={notebookId}
-            notebook={notebook}
-            selectedCitation={selectedCitation}
-            onCitationClose={handleCitationClose}
-            setSelectedCitation={setSelectedCitation}
-            onCitationClick={handleCitationClick}
-            activeSourceId={activeSourceId}
-            onActiveSourceChange={handleActiveSourceChange}
-          />
-        </ErrorBoundary>
-      )}
+      <main aria-label="Notebook workspace" className="flex flex-1 min-h-0 flex-col">
+        {/* Global podcast generation indicator */}
+        <PodcastGenerationIndicator />
 
-      </NotebookBookWorkspace>
+        {/* Agent Ingestion indicator */}
+        {isIngesting && (
+           <div className="bg-primary/10 text-primary py-2 px-4 flex items-center justify-center text-sm font-medium border-b border-primary/20 z-50">
+             <div className="w-4 h-4 rounded-full border-2 border-primary border-t-transparent animate-spin mr-2"></div>
+             {ingestionStatus || 'Processing files from Agent Dropbox...'}
+           </div>
+        )}
+
+        <NotebookBookWorkspace key={notebookId} notebookId={notebookId!}>
+        {documentWorkspaceOpen && notebookId ? (
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <Suspense fallback={<StudioLoading />}>
+              <DocumentsPanel
+                notebookId={notebookId}
+                activeSourceId={activeSourceId}
+                initialDocumentId={initialDocumentId}
+                onClose={() => {
+                  setDocumentWorkspaceOpen(false);
+                  setInitialDocumentId(null);
+                }}
+              />
+            </Suspense>
+          </div>
+        ) : isDesktop ? (
+          // Desktop layout (3-column resizable)
+          <div className="flex-1 flex overflow-hidden">
+            <ResizablePanelGroup direction="horizontal">
+              <ResizablePanel
+                defaultSize={isSourceDocumentOpen ? 35 : 25}
+                id="notebook-sources"
+                minSize={15}
+                className="flex flex-col"
+              >
+                <ErrorBoundary
+                  variant="component"
+                  title="Sources Error"
+                  message="Failed to load sources. Please try again."
+                  showHomeButton={false}
+                >
+                  <SourcesSidebar
+                    hasSource={hasSource || false}
+                    notebookId={notebookId}
+                    selectedCitation={selectedCitation}
+                    onCitationClose={handleCitationClose}
+                    setSelectedCitation={setSelectedCitation}
+                    activeSourceId={activeSourceId}
+                    onActiveSourceChange={handleActiveSourceChange}
+                  />
+                </ErrorBoundary>
+              </ResizablePanel>
+
+              <ResizableHandle withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
+
+              <ResizablePanel
+                defaultSize={isSourceDocumentOpen ? 35 : 45}
+                id="notebook-chat"
+                minSize={25}
+                className="flex flex-col"
+              >
+                <ErrorBoundary
+                  variant="component"
+                  title="Chat Error"
+                  message="Failed to load chat. Please try again."
+                  showHomeButton={false}
+                >
+                  <ChatArea
+                    hasSource={hasSource || false}
+                    notebookId={notebookId}
+                    notebook={notebook}
+                    activeSourceId={activeSourceId}
+                    onCitationClick={handleCitationClick}
+                  />
+                </ErrorBoundary>
+              </ResizablePanel>
+
+              <ResizableHandle withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
+
+              <ResizablePanel
+                defaultSize={30}
+                id="notebook-studio"
+                minSize={20}
+                className="flex flex-col"
+              >
+                <ErrorBoundary
+                  variant="component"
+                  title="Studio Error"
+                  message="Failed to load studio. Please try again."
+                  showHomeButton={false}
+                >
+                  <Suspense fallback={<StudioLoading />}>
+                    <StudioSidebar
+                      notebookId={notebookId}
+                      onCitationClick={handleCitationClick}
+                      activeSourceId={activeSourceId}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          </div>
+        ) : (
+          // Mobile/Tablet layout (tabs)
+          <ErrorBoundary
+            variant="component"
+            title="Content Error"
+            message="Failed to load notebook content. Please try again."
+          >
+            <MobileNotebookTabs
+              hasSource={hasSource || false}
+              notebookId={notebookId}
+              notebook={notebook}
+              selectedCitation={selectedCitation}
+              onCitationClose={handleCitationClose}
+              setSelectedCitation={setSelectedCitation}
+              onCitationClick={handleCitationClick}
+              activeSourceId={activeSourceId}
+              onActiveSourceChange={handleActiveSourceChange}
+            />
+          </ErrorBoundary>
+        )}
+
+        </NotebookBookWorkspace>
+      </main>
       <AntigravityTelemetry notebookId={notebookId} />
     </div>
   );

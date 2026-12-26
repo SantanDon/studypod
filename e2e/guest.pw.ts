@@ -29,6 +29,8 @@ test('guest notebook persists and exposes sources, chat, studio, and honest audi
   await page.waitForURL(/\/notebook\/[a-zA-Z0-9-]+/);
   const notebookUrl = page.url();
   await expect(page.getByRole('heading', { name: 'Add a source to get started' })).toBeVisible();
+  await expect(page.getByRole('main', { name: 'Notebook workspace' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Guest account' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('notebook-workspace.png'), fullPage: true });
   if (testInfo.project.name === 'mobile-390') {
     await page.getByRole('tab', { name: 'Sources', exact: true }).click();

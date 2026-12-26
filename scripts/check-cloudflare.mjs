@@ -297,6 +297,7 @@ test('production and preview rebuild independently and keep Worker code out of p
   assert.ok(Array.isArray(original.assets.run_worker_first));
   const warning = await readFile(join(preview, 'assets/index.html'), 'utf8');
   assert.match(warning, /Test accounts and sample files only/);
+  assert.match(warning, /role="region" aria-label="Preview environment"/);
   await build(productionArgs, root);
   const pinned = await config(production);
   assert.equal(pinned.name, 'fixture');

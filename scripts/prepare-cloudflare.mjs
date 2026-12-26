@@ -94,7 +94,7 @@ export async function build(args = [], root = projectRoot) {
   body:has([data-notebook-view]) > #root { flex:1; min-height:0 }
   #root > div:has([data-notebook-view]), [data-notebook-view] { height:100% }
 </style>
-<div role="note" style="padding:.32rem .5rem;text-align:center;color:#f5f3ff;background:#302b51;font:500 12px/1.45 system-ui">
+<div role="region" aria-label="Preview environment" style="padding:.32rem .5rem;text-align:center;color:#f5f3ff;background:#302b51;font:500 12px/1.45 system-ui">
       <strong>Preview</strong> · Test accounts and sample files only.
     </div>`).replace('<title>StudyPodLM</title>', '<title>StudyPod · Preview</title>')
       .replace('type="image/png" href="/logo.png"', 'href="/favicon.ico"'));
