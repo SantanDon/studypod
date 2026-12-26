@@ -70,3 +70,8 @@ uploads/
 
 # gstack
 .gstack/
+
+# Generated Workers deployment package and local runtime
+.cloudflare/
+.cloudflare-next/
+.wrangler/

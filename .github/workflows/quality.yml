@@ -57,6 +57,11 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Verify Cloudflare preview packaging and routing
+        run: |
+          npm run test:cloudflare
+          node scripts/prepare-cloudflare.mjs
+
       - name: Install browser acceptance runtime
         run: npx playwright install --with-deps chromium
 
