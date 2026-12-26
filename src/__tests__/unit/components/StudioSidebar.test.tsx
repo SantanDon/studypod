@@ -137,7 +137,7 @@ vi.mock('@/components/ui/scroll-area', () => ({
 }));
 
 vi.mock('@/components/notebook/NoteEditor', () => ({ default: () => <div>Note editor</div> }));
-vi.mock('@/components/notebook/PodcastView', () => ({ default: () => <div>Audio Overview</div> }));
+vi.mock('@/components/notebook/PodcastView', () => ({ default: () => <div>Podcast options</div> }));
 vi.mock('@/components/notebook/ConceptMapView', () => ({ default: () => <div>Concept map view</div> }));
 vi.mock('@/components/notebook/SourceComparisonView', () => ({
   default: () => {
@@ -199,7 +199,7 @@ describe('StudioSidebar', () => {
     renderStudioSidebar();
 
     const audioStudio = screen.getByRole('region', { name: 'Audio studio' });
-    expect(within(audioStudio).getByRole('heading', { name: 'Audio Overview' })).toBeVisible();
+    expect(within(audioStudio).getByRole('heading', { name: 'Podcast' })).toBeVisible();
     expect(screen.getByText('2 of 3 sources ready')).toBeInTheDocument();
     expect(screen.getByText("Sources that aren’t ready are skipped.")).toBeInTheDocument();
     expect(screen.getByText('Create from sources')).toBeInTheDocument();
@@ -258,11 +258,11 @@ describe('StudioSidebar', () => {
     expect(mockGenerateCards).toHaveBeenCalledWith('deck-1', 'source-1', 'First source', 'First source content', 5);
   });
 
-  it('exposes Audio Overview and accessible comparison controls for ready bookmarks', async () => {
+  it('exposes Podcast and accessible comparison controls for ready bookmarks', async () => {
     sourceType = 'tweet';
     const user = userEvent.setup();
     renderStudioSidebar();
-    expect(screen.getByRole('heading', { name: 'Audio Overview' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Podcast' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: /Compare Sources/i }));
     expect(screen.getByRole('button', { name: /Open comparison/i })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: /Open comparison/i }));

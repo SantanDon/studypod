@@ -77,18 +77,24 @@ const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType
   const lines = content ? content.split('\n') : ["No content available."];
   const startLine = typeof citation.chunk_lines_from === 'number' ? citation.chunk_lines_from : undefined;
 
+  const endLine = citation.chunk_lines_to;
+  const location = startLine && Number.isInteger(startLine) && startLine > 0 &&
+    typeof endLine === 'number' && Number.isInteger(endLine) && endLine >= startLine
+    ? (startLine === endLine ? `Line ${startLine}` : `Lines ${startLine}–${endLine}`)
+    : undefined;
+
   return (
     <span className="inline select-none">
       <motion.button
         type="button"
         aria-label={`Citation ${index}`}
-        aria-description={showSource ? citation.source_title : undefined}
+        aria-description={showSource ? [citation.source_title, location].filter(Boolean).join(', ') : undefined}
         aria-expanded={isOpen}
         aria-controls={evidenceId}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={handleToggle}
-        className={`cursor-pointer inline-flex items-center ${showSource ? "min-h-9" : "min-h-6"} rounded px-2 py-0.5 text-xs font-semibold border transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 ${
+        className={`cursor-pointer inline-flex items-center ${showSource ? "min-h-11 max-w-full flex-wrap justify-center gap-x-1" : "min-h-6"} rounded px-2 py-0.5 text-xs font-semibold border transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 ${
           isOpen
             ? "bg-blue-800 text-white border-blue-800 shadow-sm dark:bg-blue-200 dark:text-blue-950"
             : "bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100 dark:bg-slate-900 dark:text-blue-200 dark:border-blue-500"
@@ -96,7 +102,8 @@ const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType
       >
         [{index}]
         {showSource && citation.source_title &&
-          <span title={citation.source_title} className="ml-1 max-w-[10rem] truncate">{citation.source_title}</span>}
+          <span title={citation.source_title} className="max-w-[min(10rem,100%)] truncate">{citation.source_title}</span>}
+        {showSource && location && <span className="whitespace-nowrap font-medium">{location}</span>}
       </motion.button>
 
       <AnimatePresence>
@@ -118,11 +125,7 @@ const LiquidCitation = ({ citation, index, showSource, triggerType: _triggerType
                 <span className="font-semibold text-slate-100 break-words" title={citation.source_title}>
                   {citation.source_title || "Source"}
                 </span>
-                {typeof citation.chunk_lines_from === 'number' && typeof citation.chunk_lines_to === 'number' && (
-                  <span className="shrink-0 text-slate-300">
-                    {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}
-                  </span>
-                )}
+                {location && <span className="shrink-0 text-slate-300">{location}</span>}
               </span>
               <span className="text-[10px] uppercase tracking-wider bg-blue-950 text-blue-200 px-1.5 py-0.5 rounded font-semibold">
                 {citation.source_type || "DOCUMENT"}

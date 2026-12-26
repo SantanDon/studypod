@@ -46,3 +46,13 @@ describe('citation keyboard disclosure', () => {
     expect(submissions).toBe(0);
   });
 });
+it('identifies a source and its exact lines and ignores reversed bounds', () => {
+  const evidence = { ...citation('Cedar source', 'Cedar has 17 blue trays.'), chunk_lines_from: 2, chunk_lines_to: 4 };
+  const { rerender } = render(<LiquidCitation showSource index={1} citation={evidence} />);
+  const button = screen.getByRole('button', { name: 'Citation 1' });
+  expect(button).toHaveTextContent('Lines 2–4');
+  expect(button).toHaveAttribute('aria-description', 'Cedar source, Lines 2–4');
+  rerender(<LiquidCitation showSource index={1} citation={{ ...evidence, chunk_lines_to: 1 }} />);
+  expect(button).not.toHaveTextContent('Line');
+  expect(button).toHaveAttribute('aria-description', 'Cedar source');
+});

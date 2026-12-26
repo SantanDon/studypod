@@ -346,9 +346,9 @@
 }
 .studypod-audio-studio .episode-actions .footer-btn:first-child {
   grid-column: 1 / -1;
-  background: var(--audio-action);
-  border-color: transparent;
-  color: white;
+  color: var(--audio-accent);
+  border-color: color-mix(in srgb, var(--audio-accent) 45%, var(--audio-paper));
+  font-weight: 600;
 }
 .studypod-audio-studio .episode-actions .footer-btn:enabled:hover {
   box-shadow: inset 0 0 0 1px var(--audio-accent);

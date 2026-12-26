@@ -518,11 +518,11 @@ const ChatArea = ({
         return "Add a ready source to chat...";
       }
     }
-    if (isGuest) return chatMode === 'agent' ? 'Ask your agent' : 'Ask your sources';
+    if (isGuest) return chatMode === 'agent' ? 'Explore your sources' : 'Ask your sources';
     if (chatScope === 'active' && activeSource) {
       return `Ask only ${activeSource.title}...`;
     }
-    return chatMode === 'agent' ? "Ask the notebook agent…" : "Ask about your sources…";
+    return chatMode === 'agent' ? "Ask for a summary or comparison…" : "Ask about your sources…";
   };
   return <div className="flex-1 flex flex-col h-full overflow-hidden">
       {!hasSource && sourceCount === 0 && sourcesLoading ? (
@@ -542,7 +542,7 @@ const ChatArea = ({
           <div className="studypod-chat-toolbar flex flex-wrap items-center justify-between gap-2">
               <div className="contents sm:flex sm:items-center sm:gap-4">
                 <h2 className="sr-only">
-                  {chatMode === 'agent' ? 'Agent Collaboration' : 'Study Chat'}
+                  {chatMode === 'agent' ? 'Explore your sources' : 'Study Chat'}
                 </h2>
                 <div className="flex bg-muted p-0.5 rounded-lg">
                   <button 
@@ -553,12 +553,13 @@ const ChatArea = ({
                     Study
                   </button>
                   <button 
+                    title="Explore ideas, compare sources or try a writing prompt"
                     onClick={() => setChatMode('agent')}
                     aria-pressed={chatMode === 'agent'}
                     className={`min-h-10 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Agent</span>
+                    <span>Explore</span>
                   </button>
                 </div>
               </div>

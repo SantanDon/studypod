@@ -108,30 +108,30 @@ const MobileNotebookTabs = ({
   }, [notebookId]);
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-      <TabsList className="grid w-full grid-cols-3 bg-gray-100 dark:bg-muted p-1 h-12 rounded-none border-b border-gray-200 dark:border-border">
+      <TabsList className="grid w-full grid-cols-3 bg-gray-100 dark:bg-muted p-1 h-[54px] rounded-none border-b border-gray-200 dark:border-border">
         <TabsTrigger 
           value="sources" 
-          className="flex items-center space-x-2 text-sm data-[state=active]:bg-white dark:data-[state=active]:bg-background data-[state=active]:shadow-sm"
+          className="flex min-h-11 items-center gap-1.5 text-sm data-[state=active]:bg-white dark:data-[state=active]:bg-background data-[state=active]:shadow-sm"
         >
           <i aria-hidden="true" className="fi fi-rr-file h-4 w-4"></i>
-          <span className="text-[11px] sm:text-sm">Sources</span>
+          <span className="text-sm">Sources</span>
         </TabsTrigger>
         <TabsTrigger 
           ref={chatTabRef}
           value="chat" 
-          className="flex items-center space-x-2 text-sm data-[state=active]:bg-white dark:data-[state=active]:bg-background data-[state=active]:shadow-sm"
+          className="flex min-h-11 items-center gap-1.5 text-sm data-[state=active]:bg-white dark:data-[state=active]:bg-background data-[state=active]:shadow-sm"
         >
           <i aria-hidden="true" className="fi fi-rr-comment h-4 w-4"></i>
-          <span className="text-[11px] sm:text-sm">Chat</span>
+          <span className="text-sm">Chat</span>
         </TabsTrigger>
         <TabsTrigger 
           ref={studioTabRef}
           value="studio" 
-          className="flex items-center space-x-2 text-sm data-[state=active]:bg-white dark:data-[state=active]:bg-background data-[state=active]:shadow-sm"
+          className="flex min-h-11 items-center gap-1.5 text-sm data-[state=active]:bg-white dark:data-[state=active]:bg-background data-[state=active]:shadow-sm"
           data-testid="mobile-studio-tab"
         >
           <i aria-hidden="true" className="fi fi-rr-notebook h-4 w-4"></i>
-          <span className="text-[11px] sm:text-sm">Studio</span>
+          <span className="text-sm">Studio</span>
         </TabsTrigger>
       </TabsList>
 

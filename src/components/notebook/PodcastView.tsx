@@ -102,6 +102,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     "dialogue",
   );
   const [podcastFocus, setPodcastFocus] = useState("");
+  const sourceReading = podcastType !== "deep-dive" && !podcastFocus.trim();
   const sourceScopeMessage = sourcesLoading
     ? "Checking which sources are ready for audio."
     : sourcesError
@@ -110,7 +111,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         ? "Add a source to this notebook before creating audio."
         : usableSources.length === 0
           ? "No sources are ready for audio yet. Wait for processing or add another source."
-          : `${podcastType === "deep-dive" || podcastFocus.trim() ? "Uses selected passages from your sources." : "Hear selected passages in order, read by one or two voices."}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
+          : `${sourceReading ? "Listen to selected passages in order, read by one or two voices." : "Create a discussion based on selected passages."}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
   const cannotCreateAudio = sourcesLoading || Boolean(sourcesError) || usableSources.length === 0;
   const { notes } = useNotes(safeNotebookId);
   const { toast } = useToast();
@@ -1351,13 +1352,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
       <section className="studypod-create studypod-create-again" aria-labelledby="studypod-create-again-heading">
         <div className="studypod-audio-section-heading">
-          <span className="studypod-audio-eyebrow">Create</span>
-          <h3 id="studypod-create-again-heading">Make another overview</h3>
+          <h3 id="studypod-create-again-heading">{sourceReading ? "New source reading" : "New podcast"}</h3>
           <p id="studypod-audio-regenerate-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
         </div>
         <div className="player-footer episode-actions">
           <button type="button" className="footer-btn" onClick={() => { void handleGenerate(); }} disabled={cannotCreateAudio || isStarting} aria-describedby="studypod-audio-regenerate-scope">
-            <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : "Regenerate overview"}
+            <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : sourceReading ? "Create another reading" : "Create another podcast"}
           </button>
           <button ref={customizeAudioRef} aria-label="Customize audio" type="button" className="footer-btn" onClick={() => setShowAudioLab(true)} disabled={cannotCreateAudio || isStarting} aria-expanded={false} aria-controls="studypod-audio-customize" aria-describedby="studypod-audio-regenerate-scope">
             <FontAwesomeIcon icon={faFlask} /> Customize

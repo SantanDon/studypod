@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Github } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import VisualEffectsSettings from '@/components/settings/VisualEffectsSettings';
 import { LocalInferenceSettings } from '@/components/settings/LocalInferenceSettings';
@@ -270,6 +271,13 @@ export function ProfileMenu() {
           <DropdownMenuItem onClick={() => setShowDataManagement(true)}>
             <i className="fi fi-rr-database mr-2 h-4 w-4"></i>
             <span>Data Management</span>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem asChild>
+            <a href="https://github.com/SantanDon/studypod" target="_blank" rel="noopener noreferrer">
+              <Github aria-hidden="true" className="mr-2 h-4 w-4" />
+              StudyPod on GitHub
+            </a>
           </DropdownMenuItem>
 
           {/* About */}

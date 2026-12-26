@@ -326,7 +326,7 @@ const StudioSidebar = ({
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
               <div className="space-y-3" data-testid="audio-overview-studio-card">
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <StudioSectionHeading title="Audio Overview" />
+                  <StudioSectionHeading title="Podcast" />
                   {!hasOnlyTweets && (
                     <Button
                       type="button"
