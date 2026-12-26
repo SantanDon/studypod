@@ -15,6 +15,7 @@ class VoiceWorker {
   terminate = terminate;
   async postMessage(request: TTSWorkerRequest) {
     if (request.type === "init") {
+      this.onmessage?.({ data: { type: "progress", message: "Downloading voices · 20 MB", percentage: 35 } });
       this.onmessage?.({ data: { type: "ready" } });
     } else if (request.type === "synthesize") {
       requests.push(request);
@@ -25,7 +26,7 @@ class VoiceWorker {
 }
 
 function options(controller = new AbortController()) {
-  return { signal: controller.signal, onProgress: vi.fn() };
+  return { signal: controller.signal, onProgress: vi.fn(), onVoiceProgress: vi.fn() };
 }
 
 describe("browser chapter narration", () => {
@@ -52,6 +53,7 @@ describe("browser chapter narration", () => {
     expect(requests.map(part => part.text)).toEqual([first, last]);
     expect(requests.every(part => part.voice === "af_heart" && part.speed === 1)).toBe(true);
     expect(opts.onProgress.mock.calls).toEqual([[0, 2], [1, 2], [2, 2]]);
+    expect(opts.onVoiceProgress).toHaveBeenCalledWith("Downloading voices · 20 MB", 35);
     expect(revoke).toHaveBeenCalledTimes(2);
     expect(result.type).toBe("audio/wav");
     const data = new DataView(await result.arrayBuffer());

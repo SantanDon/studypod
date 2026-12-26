@@ -94,8 +94,6 @@ const SourcesSidebar = ({
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
   const [retryingSourceId, setRetryingSourceId] = useState<string | null>(null);
-  const [selectedSourceForViewing, setSelectedSourceForViewing] =
-    useState<Source | null>(null);
 
   const { sources, isLoading, isFetching, error: sourcesError, retrySources } = useSources(notebookId);
   const { user, session } = useAuth();
@@ -184,39 +182,6 @@ const SourcesSidebar = ({
       (item) => !existingUrls.has(item.url.trim().toLowerCase())
     );
   }, [sources]);
-
-  // Get the source content for the selected citation
-  const getSourceContent = (citation: Citation) => {
-    const source = sources?.find((s) => s.id === citation.source_id);
-    return source?.content || "";
-  };
-
-  // Get the source summary for the selected citation
-  const getSourceSummary = (citation: Citation) => {
-    const source = sources?.find((s) => s.id === citation.source_id);
-    return source?.summary || "";
-  };
-
-  // Get the source URL for the selected citation
-  const getSourceUrl = (citation: Citation) => {
-    const source = sources?.find((s) => s.id === citation.source_id);
-    return source?.url || "";
-  };
-
-  // Get the source summary for a selected source
-  const getSelectedSourceSummary = () => {
-    return selectedSourceForViewing?.summary || "";
-  };
-
-  // Get the source content for a selected source
-  const getSelectedSourceContent = () => {
-    return selectedSourceForViewing?.content || "";
-  };
-
-  // Get the source URL for a selected source
-  const getSelectedSourceUrl = () => {
-    return selectedSourceForViewing?.url || "";
-  };
 
   const renderSourceIcon = (type: string) => {
     if (type === "youtube" || type === "video") {
@@ -463,8 +428,6 @@ const SourcesSidebar = ({
       setSelectedCitation(null);
     }
 
-    // Set the selected source for viewing
-    setSelectedSourceForViewing(source);
     onActiveSourceChange?.(source.id);
 
     // Create a mock citation for the selected source without line data (this prevents auto-scroll)
@@ -487,7 +450,6 @@ const SourcesSidebar = ({
 
   const handleBackToSources = () => {
     console.log("SourcesSidebar: Back to sources clicked");
-    setSelectedSourceForViewing(null);
     onActiveSourceChange?.(null);
     onCitationClose?.();
   };
@@ -521,28 +483,15 @@ const SourcesSidebar = ({
       isFromSourceList: selectedCitation.citation_id === -1,
     });
 
-    // Determine which citation to display and get appropriate content/summary/url
-    const displayCitation = selectedCitation;
-    const sourceContent = selectedSourceForViewing
-      ? getSelectedSourceContent()
-      : getSourceContent(selectedCitation);
-    const sourceSummary = selectedSourceForViewing
-      ? getSelectedSourceSummary()
-      : getSourceSummary(selectedCitation);
-    const sourceUrl = selectedSourceForViewing
-      ? getSelectedSourceUrl()
-      : getSourceUrl(selectedCitation);
-    const sourceRecord = selectedSourceForViewing
-      || sources?.find((source) => source.id === selectedCitation.source_id)
-      || null;
-    const sourceMetadata = sourceRecord ? parseSourceMetadata(sourceRecord) : {};
+    // An all-sources answer can cite a different document than the open card.
+    const sourceRecord = sources?.find((source) => source.id === selectedCitation.source_id);
 
     return (
       <div className="w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
         <div className="p-4 border-b border-gray-200 dark:border-border flex-shrink-0">
           <div className="flex items-center justify-between">
             <h2 ref={viewerHeadingRef} tabIndex={-1} className="min-w-0 break-words text-lg font-medium text-gray-900 dark:text-foreground outline-none">
-              Source: {selectedCitation.source_title}
+              Source: {sourceRecord?.title || selectedCitation.source_title}
             </h2>
             <Button variant="ghost" onClick={handleBackToSources} aria-label="Back to source list" className="min-h-11 min-w-11 p-2 [&_svg]:!w-6 [&_svg]:!h-6">
               <i aria-hidden="true" className="fi fi-rr-arrow-left h-6 w-6"></i>
@@ -556,16 +505,23 @@ const SourcesSidebar = ({
         </div>
 
         <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading source…</div>}>
-          <SourceContentViewer
-            notebookId={notebookId}
-            citation={displayCitation}
-            sourceContent={sourceContent}
-            sourceSummary={sourceSummary}
-            sourceUrl={sourceUrl}
-            sourceMetadata={sourceMetadata}
-            className="flex-1 overflow-hidden"
-            isOpenedFromSourceList={selectedCitation.citation_id === -1}
-          />
+          {sourceRecord ? (
+            <SourceContentViewer
+              key={sourceRecord.id}
+              notebookId={notebookId}
+              citation={selectedCitation}
+              sourceContent={sourceRecord.content}
+              sourceSummary={sourceRecord.summary}
+              sourceUrl={sourceRecord.url}
+              sourceMetadata={parseSourceMetadata(sourceRecord)}
+              className="flex-1 overflow-hidden"
+              isOpenedFromSourceList={selectedCitation.citation_id === -1}
+            />
+          ) : (
+            <p role="status" className="p-4 text-sm text-muted-foreground">
+              {isLoading || isFetching ? 'Loading source…' : 'This source is unavailable.'}
+            </p>
+          )}
         </React.Suspense>
       </div>
     );

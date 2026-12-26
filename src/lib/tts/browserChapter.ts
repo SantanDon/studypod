@@ -1,6 +1,6 @@
 import { concatenatePcmWav, type WavPart } from "./pcmWav";
 import { getStreamingTTSGenerator } from "./streamingTTSGenerator";
-import { getTTSWorkerManager, TTSWorkerManager } from "./ttsWorker";
+import { getTTSWorkerManager, TTSWorkerManager, type ProgressCallback } from "./ttsWorker";
 
 export const MAX_CHAPTER_CHARS = 6000;
 const MAX_CHUNK_CHARS = 280;
@@ -35,7 +35,11 @@ function splitChapter(text: string): string[] {
 
 export async function generateBrowserChapter(
   text: string,
-  { signal, onProgress }: { signal: AbortSignal; onProgress: (completed: number, total: number) => void },
+  { signal, onProgress, onVoiceProgress }: {
+    signal: AbortSignal;
+    onProgress: (completed: number, total: number) => void;
+    onVoiceProgress?: ProgressCallback;
+  },
 ): Promise<Blob> {
   signal.throwIfAborted();
   const chunks = splitChapter(text);
@@ -58,7 +62,7 @@ export async function generateBrowserChapter(
     onProgress(0, chunks.length);
     signal.throwIfAborted();
     signal.addEventListener("abort", cancel, { once: true });
-    await worker.initialize();
+    await worker.initialize(onVoiceProgress);
     const parts: WavPart[] = [];
     let bytes = 0;
     for (const chunk of chunks) {

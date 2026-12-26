@@ -125,8 +125,16 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         signal.throwIfAborted();
         const label = "Section " + (i + 1) + " of " + sections.length;
         const name = String(i + 1).padStart(4, "0") + " - " + stem + ".wav";
+        let announced = -1;
         const blob = await generateBrowserChapter(sections[i].text, {
           signal,
+          onVoiceProgress: (message, percent) => {
+            // Avoid announcing every megabyte to screen readers.
+            const step = Math.floor(percent / 5);
+            if (signal.aborted || !percent || step === announced) return;
+            announced = step;
+            setStatus(percent >= 90 ? label + " · Starting narration…" : message);
+          },
           onProgress: (done, total) => setStatus(label + " · " + (done ? Math.round(100 * done / total) + "%" : "Preparing voice…")),
         });
         signal.throwIfAborted();
@@ -135,7 +143,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         setIndex(i);
         setAudio({url: URL.createObjectURL(blob), title: title + " · " + label, name});
       }
-      setStatus(folder ? "Saved " + (end - position) + " sections in " + folder.name + "." : "Ready to play or download.");
+      setStatus(folder ? "Saved " + (end - position) + " sections in a new StudyPod " + stem + " folder." : "Ready to play or download.");
     });
   }
 
@@ -171,7 +179,8 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         </label>
         <div tabIndex={0} role="region" aria-label="Text to narrate" className="max-h-40 overflow-y-auto whitespace-pre-line rounded-xl bg-muted/60 p-3 font-serif text-base leading-7 [overflow-wrap:anywhere]">{section.text}</div>
       </>}
-      <p className="text-sm leading-5 text-muted-foreground">Your browser downloads an English voice once. Keep this panel open while it reads.</p>
+      <p className="text-sm leading-5 text-muted-foreground">The English voice can take a few minutes to download the first time. Keep this panel open while it reads.</p>
+      <p role="status" className="rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium [overflow-wrap:anywhere] empty:hidden">{status}</p>
       {busy ? <Button className="min-h-11 w-full gap-2" variant="outline" onClick={() => active.current?.abort()}><Loader2 aria-hidden className="size-4 animate-spin" /> Cancel</Button> :
         section && <div className="space-y-2">
           <Button className="min-h-11 w-full gap-2 rounded-xl" onClick={() => void generate(false)}><Headphones aria-hidden className="size-4" /> Narrate section</Button>
@@ -180,7 +189,6 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
           </Button>}
         </div>}
     </div>
-    <p role="status" className="text-sm [overflow-wrap:anywhere] empty:hidden">{status}</p>
     {error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>}
     {audio && <div className="space-y-3 rounded-2xl border bg-card p-4">
       <p className="text-sm font-medium [overflow-wrap:anywhere]">{audio.title}</p>

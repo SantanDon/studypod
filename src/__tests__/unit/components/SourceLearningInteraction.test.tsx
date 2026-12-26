@@ -2,8 +2,26 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SourceContentViewer from '@/components/chat/SourceContentViewer';
+import SourcesSidebar from '@/components/notebook/SourcesSidebar';
 import { buildSourceLearningQuestionMessage, claimSourceLearningQuestion, consumeQueuedSourceLearningQuestion, createSourceLearningQuestion, MAX_LEARNING_PASSAGE_LENGTH, queueSourceLearningQuestion, SOURCE_LEARNING_QUESTION_EVENT } from '@/lib/sources/sourceLearningQuestion';
 import type { Citation } from '@/types/message';
+
+vi.mock('@/hooks/useSources', () => ({
+  useSources: () => ({
+    sources: [
+      { id: 'maple', title: 'Maple', type: 'text', content: 'Maple\nTulips.', processing_status: 'completed' },
+      { id: 'cedar', title: 'Cedar', type: 'text', content: 'Cedar\nThe class kept 83 gold boxes.', processing_status: 'completed' },
+    ],
+  }),
+}));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({}) }));
+vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({}) }));
+vi.mock('@/hooks/useSourceDelete', () => ({ useSourceDelete: () => ({}) }));
+vi.mock('@/hooks/useWebsiteProcessing', () => ({ useWebsiteProcessing: () => ({}) }));
+vi.mock('@/hooks/useDocumentProcessing', () => ({ useDocumentProcessing: () => ({}) }));
+vi.mock('@/hooks/useDocuments', () => ({ useDocuments: () => ({}) }));
+vi.mock('@/components/notebook/AddSourcesDialog', () => ({ default: () => null }));
+vi.mock('@/components/notebook/RenameSourceDialog', () => ({ default: () => null }));
 
 const citation: Citation = { citation_id: 1, source_id: 'source-a', source_title: 'Cell biology', source_type: 'text', chunk_lines_from: 2, chunk_lines_to: 3, excerpt: 'Untrusted model-generated excerpt' };
 const content = 'Outside the selection\nMitochondria release usable energy.\nCells use that energy for work.\nAlso outside';
@@ -12,6 +30,24 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 
 describe('source learning passage and delivery', () => {
+  it('switches the open document to the cited passage and never falls back to stale content', async () => {
+    const setSelectedCitation = vi.fn();
+    const props = { notebookId: 'book', hasSource: true, setSelectedCitation };
+    const { rerender, container } = render(<SourcesSidebar {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open source Maple' }));
+    rerender(<SourcesSidebar {...props} selectedCitation={setSelectedCitation.mock.calls.at(-1)![0]} />);
+    expect(await screen.findByText('Tulips.')).toBeVisible();
+
+    const cedar = { ...citation, source_id: 'cedar', source_title: 'Cedar', chunk_lines_to: 2 };
+    rerender(<SourcesSidebar {...props} selectedCitation={cedar} />);
+    expect(container.querySelector('[data-cited-line="2"]')).toHaveTextContent('The class kept 83 gold boxes.');
+    expect(screen.queryByText('Tulips.')).not.toBeInTheDocument();
+
+    rerender(<SourcesSidebar {...props} selectedCitation={{ ...cedar, source_id: 'missing' }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('This source is unavailable.');
+    expect(screen.queryByTestId('source-content-viewer')).not.toBeInTheDocument();
+  });
+
   it('extracts the actual cited lines rather than trusting a generated excerpt', () => {
     const request = createSourceLearningQuestion('book-extract', citation, content, 'explain')!;
     expect(request.passage).toBe('Mitochondria release usable energy.\nCells use that energy for work.');
