@@ -47,6 +47,15 @@ export async function forward(request, origin, send = fetch) {
       (write && !source && site !== 'same-origin' && request.headers.has('cookie'))) {
     return problem(403, 'Use StudyPod from the same site');
   }
+  // The browser checks its HttpOnly session on every visit. A guest has
+  // nothing to refresh. Never short-circuit a token, even a refresh-only one.
+  if (request.method === 'GET' && url.pathname === '/api/user/profile' &&
+      request.headers.get('authorization') === 'Bearer COOKIE_SESSION' &&
+      !/(?:^|;)\s*(?:accessToken|refreshToken)\s*=/.test(request.headers.get('cookie') || '')) {
+    const guest = problem(401, 'No active session');
+    guest.headers.set('x-studypod-session', 'absent');
+    return guest;
+  }
   const target = new URL(origin);
   target.pathname = url.pathname;
   target.search = url.search;

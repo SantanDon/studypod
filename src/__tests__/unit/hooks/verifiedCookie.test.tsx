@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, renderHook, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
 import { ApiService } from '@/services/apiService';
+import { localStorageService } from '@/services/localStorageService';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { AuthContext } from '@/contexts/AuthContextInstance';
 import { generateServerAiResponse, getServerAiAuthValue } from '@/lib/ai/serverAiClient';
@@ -10,7 +11,7 @@ vi.mock('@/services/apiService', () => ({ ApiService: {
   getUser: async () => ({ user: { id: 'returning', displayName: 'Test' } }),
   signout: vi.fn(async () => undefined),
 } }));
-vi.mock('@/services/localStorageService', () => ({ localStorageService: { setCurrentUser: vi.fn() } }));
+vi.mock('@/services/localStorageService', () => ({ localStorageService: { getCurrentUser: vi.fn(), setCurrentUser: vi.fn() } }));
 vi.mock('@/stores/encryptionStore', () => ({ useEncryptionStore: {} }));
 
 function blockStorage(...methods: string[]) {
@@ -23,6 +24,25 @@ function blockStorage(...methods: string[]) {
   }));
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+it.each([
+  ['guest', 'guest', 'local', 'local'],
+  ['guest', 'guest', 'other', undefined],
+  ['guest', 'cloud', 'local', undefined],
+  ['cloud', 'cloud', 'local', undefined],
+])('only restores a matching guest when no cookie exists (%s, %s, %s)', async (type, savedType, id, expected) => {
+  vi.spyOn(ApiService, 'getUser').mockResolvedValueOnce({ user: null });
+  const user = { id: 'local', email: '', account_type: type, created_at: '' };
+  vi.mocked(localStorageService.getCurrentUser).mockReturnValueOnce(user);
+  localStorage.setItem('currentSession', JSON.stringify({ user: { ...user, id, account_type: savedType } }));
+  const { result } = renderHook(() => useContext(AuthContext), { wrapper: AuthProvider });
+  await waitFor(() => expect(result.current?.loading).toBe(false));
+  expect(result.current?.user?.id).toBe(expected);
+  expect(localStorage.getItem('currentSession') === null).toBe(type === 'cloud');
+  expect(() => getServerAiAuthValue()).toThrow('Guest identity unavailable');
+  localStorage.setItem('guest_id', 'guest_abcdef123456');
+  expect(getServerAiAuthValue()).toBe('guest_abcdef123456');
+});
 
 it.each([null, '{', 'full', 'denied'])('restores a verified cookie with damaged or missing storage (%s)', async stored => {
   const guest = 'guest_abcdef123456';

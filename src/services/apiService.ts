@@ -308,6 +308,12 @@ export const ApiService = {
       });
 
     let response = await requestProfile();
+    // A missing session is expected on a first visit. Signing out here
+    // would discard guest state and could lock a second tab during startup.
+    if (response.status === 401 && token === COOKIE_SESSION_MARKER &&
+        response.headers.get("x-studypod-session") === "absent") {
+      return { user: null };
+    }
     if (
       response.status === 401 &&
       token === COOKIE_SESSION_MARKER &&

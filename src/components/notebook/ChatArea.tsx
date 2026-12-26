@@ -559,7 +559,7 @@ const ChatArea = ({
                     className={`min-h-10 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Explore</span>
+                    <span>Explore ideas</span>
                   </button>
                 </div>
               </div>

@@ -111,7 +111,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         ? "Add a source to this notebook before creating audio."
         : usableSources.length === 0
           ? "No sources are ready for audio yet. Wait for processing or add another source."
-          : `${sourceReading ? "Listen to selected passages in order, read by one or two voices." : "Create a discussion based on selected passages."}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
+          : `${sourceReading ? "Hear short excerpts in source order with one or two voices." : "Create a discussion based on selected passages."}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
   const cannotCreateAudio = sourcesLoading || Boolean(sourcesError) || usableSources.length === 0;
   const { notes } = useNotes(safeNotebookId);
   const { toast } = useToast();

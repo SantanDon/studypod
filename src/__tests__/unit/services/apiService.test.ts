@@ -69,6 +69,15 @@ describe("ApiService browser session handling", () => {
     expect(dispatchSpy).not.toHaveBeenCalled();
   });
 
+  it("does not refresh or broadcast a sign-out for a confirmed guest", async () => {
+    const response = jsonResponse({ error: "No active session" }, 401);
+    response.headers.set("x-studypod-session", "absent");
+    fetchMock.mockResolvedValueOnce(response);
+    await expect(ApiService.getUser("COOKIE_SESSION")).resolves.toEqual({ user: null });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+  });
+
   it("signals logout only after cookie refresh fails", async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ error: "Expired" }, 401))

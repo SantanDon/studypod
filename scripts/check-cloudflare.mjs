@@ -10,6 +10,28 @@ const site = 'https://preview.example';
 const req = (path, headers = {}, method = 'GET') => new Request(site + path, { method, headers });
 const deny = () => assert.fail('Unexpected network access');
 
+test('a guest does not wake the API, but either session cookie and real bearers still get verified', async () => {
+  const profile = '/api/user/profile';
+  const authorization = 'Bearer COOKIE_SESSION';
+  for (const cookie of ['', 'theme=dark; prefaccessToken=1']) {
+    const guest = await forward(req(profile, { authorization, cookie }), PREVIEW_API, deny);
+    assert.equal(guest.status, 401);
+    assert.equal(guest.headers.get('x-studypod-session'), 'absent');
+    assert.match(guest.headers.get('cache-control'), /no-store/);
+  }
+  for (const headers of [
+    { authorization, cookie: 'theme=dark; refreshToken=test' },
+    { authorization, cookie: 'accessToken=test' },
+    { authorization: 'Bearer example' },
+  ]) {
+    const verified = await forward(req(profile, headers), PREVIEW_API, () => new Response('verified'));
+    assert.equal(await verified.text(), 'verified');
+    assert.equal(verified.headers.get('x-studypod-session'), null);
+  }
+  const crossSite = req(profile, { authorization, origin: 'https://other.example' });
+  assert.equal((await forward(crossSite, PREVIEW_API, deny)).status, 403);
+});
+
 test('upgrade document links without forwarding insecure sign-in requests', async () => {
   const env = { RUNTIMES: {}, ASSETS: { fetch: deny } };
   for (const path of ['/', '/notebook/42?tab=studio', '/api/auth/me']) {

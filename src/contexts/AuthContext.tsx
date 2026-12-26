@@ -62,10 +62,6 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     (newUser: LocalUser | null, newSession: LocalSession | null) => {
       if (authUserIdRef.current && authUserIdRef.current !== (newUser?.id ?? null)) clearPersonalProviderConnection();
       authUserIdRef.current = newUser?.id ?? null;
-      console.log(
-        "AuthContext: Updating auth state:",
-        newUser?.email || newUser?.displayName || "No user",
-      );
       setUser(newUser);
       setSession(newSession);
       setError((prev) => (newUser && prev ? null : prev));
@@ -105,7 +101,6 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   };
 
   const signInWithCloud = (userData: { id: string; email?: string; displayName?: string; account_type?: string; createdAt: string }) => {
-    console.log("AuthContext: Cloud sign in successful", userData.displayName);
     const { setUnlockedOnly } = useEncryptionStore.getState();
     
     try {
@@ -203,8 +198,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         // This is safer than trusting localStorage
         try {
           const profileData = await ApiService.getUser("COOKIE_SESSION");
-          if (mounted && !sessionCancelled.current && profileData.user) {
-            console.log("AuthContext: Verified session via cookie for", profileData.user.email);
+          if (!mounted || sessionCancelled.current) return;
+          if (profileData.user) {
             
             const mappedUser: LocalUser = {
               id: profileData.user.id,
@@ -226,30 +221,25 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
             setLoading(false);
             return;
           }
-        } catch (authErr) {
-          console.warn("AuthContext: No active cookie session or verification failed", authErr);
-          // If we had a cloud session stored, but verification failed, clear it!
-          const currentUser = localStorageService.getCurrentUser();
-          if (currentUser && currentUser.account_type !== 'guest') {
-            console.log("AuthContext: Clearing stale cloud session from localStorage");
-            localStorageService.setCurrentUser(null);
-            localStorage.removeItem("currentSession");
-          }
+        } catch {
+          if (!mounted || sessionCancelled.current) return;
         }
 
-        // Fallback for Guest/Local only if no cookie session
-        const currentUser = localStorageService.getCurrentUser();
-        const sessionData = safeGetItem("currentSession");
+        // A missing cookie and failed verification both rule out restoring
+        // a cloud identity from local storage. A guest can keep their work.
+        setVerifiedAiSession(false);
+        const storedUser = localStorageService.getCurrentUser();
+        if (storedUser && storedUser.account_type !== 'guest') {
+          clearPersonalProviderConnection();
+          localStorageService.setCurrentUser(null);
+          localStorage.removeItem("currentSession");
+        }
 
-        if (currentUser && sessionData) {
-          try {
-            const session = safeParseJSON<LocalSession>(sessionData);
-            if (mounted) {
-              console.log("AuthContext: Found existing local/guest session:", currentUser.email);
-              updateAuthState(currentUser, session);
-            }
-          } catch (parseError) {
-            console.error("Error parsing local session data:", parseError);
+        if (storedUser?.account_type === 'guest') {
+          const sessionData = safeGetItem("currentSession");
+          const session = sessionData && safeParseJSON<LocalSession>(sessionData);
+          if (mounted && session && session.user?.id === storedUser.id && session.user.account_type === 'guest') {
+            updateAuthState(storedUser, session);
           }
         }
 
