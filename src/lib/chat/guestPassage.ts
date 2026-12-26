@@ -55,9 +55,11 @@ function quotePassage(lines: string[], start: number, end: number, matched: stri
   }
   const exact = complete(text);
   if (exact) return exact;
-  // Finish a wrapped sentence, without absorbing the following paragraph.
+  // Matching cues are already in [start, end]. A later timestamp starts a
+  // new cue, even if the speaker's previous line had no punctuation.
+  const cueStart = /^\s*(?:##\s*)?\[(?:\d+:)?\d+:[0-5]\d\](?=\s|$)/u;
   for (let next = end + 1; next < lines.length && next <= end + 3; next++) {
-    if (!lines[next].trim()) break;
+    if (!lines[next].trim() || cueStart.test(lines[next])) break;
     const full = lines.slice(start, next + 1).join('\n').trimStart();
     const wrapped = complete(full.slice(0, 1201));
     if (wrapped && wrapped.excerpt.length <= 1200) return wrapped;

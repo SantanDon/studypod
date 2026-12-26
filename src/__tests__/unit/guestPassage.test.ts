@@ -6,6 +6,43 @@ function search(question: string, content: string) {
   return findGuestPassage(question, [{ id: 'book', title: 'Book', type: 'pdf', content } as LocalSource]);
 }
 
+function searchTranscript(question: string, content: string) {
+  return findGuestPassage(question, [{ id: 'video', title: 'Transcript', type: 'youtube', content }]);
+}
+
+it.each([
+  ['What type of cash flow analysis is mentioned?', "[7:34] There's this idea", '[7:58] like use a discounted cash flow analysis', '[8:22] ambition.'],
+  ['What kind of prose is a huge red flag?', "[0:00] clout chaser, someone that's lying", '[0:10] sending out obviously AI generated prose, huge red flag.', '[0:16] cloud slop in an email to us'],
+  ['What do they do live on air?', '[0:15] This show puts the fun back', '[0:22] strategies, review effective sales tactics, and even cold call live on air.', '[0:27] Learn from us'],
+])('limits the cited transcript to the matching cue for %s', (question, before, answer, after) => {
+  expect(searchTranscript(question, [before, answer, after].join('\n'))).toMatchObject({
+    chunk_lines_from: 2, chunk_lines_to: 2, excerpt: answer,
+  });
+});
+
+it('keeps both cues when the match spans them and stops before a third cue', () => {
+  const answer = '[1:02:03] The Cedar experiment used\r\n[1:02:05] seventeen blue trays';
+  const text = 'Introduction\r\n' + answer + '\r\n[1:02:08] Later that week.';
+  expect(searchTranscript('How many blue trays did the Cedar experiment use?', text)).toMatchObject({
+    chunk_lines_from: 2, chunk_lines_to: 3, excerpt: answer,
+  });
+});
+
+it('stops before a separate timestamp heading', () => {
+  const answer = 'A discounted cash flow analysis';
+  const text = '## [7:58]\n' + answer + '\n## [8:22]\nAmbition.';
+  expect(searchTranscript('cash flow', text)).toMatchObject({
+    chunk_lines_from: 2, chunk_lines_to: 2, excerpt: answer,
+  });
+});
+
+it('keeps an untimed line wrapping within a cue', () => {
+  const answer = '[0:18] Three seedlings grow\nin each tray.';
+  expect(searchTranscript('seedlings', answer + ' Next part.\n[0:22] Other notes.')).toMatchObject({
+    chunk_lines_from: 1, chunk_lines_to: 2, excerpt: answer,
+  });
+});
+
 it('cites both lines of a wrapped passage when each supplies search terms', () => {
   expect(search('What did Dr. Smith see on the landing on April 16?', 'Intro\nApril 16, Dr. Smith saw\na bird on the landing.\nAfterwards')).toMatchObject({
     chunk_lines_from: 2, chunk_lines_to: 3, excerpt: 'April 16, Dr. Smith saw\na bird on the landing.',

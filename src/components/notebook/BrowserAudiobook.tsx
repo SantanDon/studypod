@@ -8,9 +8,6 @@ import { MAX_CHAPTER_CHARS, generateBrowserChapter } from "@/lib/tts/browserChap
 
 const maxChars = 2_000_000;
 const selectStyle = "block min-h-11 w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-background px-3 text-base font-normal text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
-const directoryPicker = (window as Window & {
-  showDirectoryPicker?: (opts: {mode: "readwrite"}) => Promise<FileSystemDirectoryHandle>;
-}).showDirectoryPicker;
 
 function canRead(text: string) {
   return text.length <= maxChars && text.trim().length > 0 && !text.includes("\0") && !text.includes("\uFFFD");
@@ -31,6 +28,9 @@ async function saveSection(folder: FileSystemDirectoryHandle, name: string, blob
 }
 
 export function BrowserAudiobook({ sources }: { sources: Source[] }) {
+  const directoryPicker = (window as Window & {
+    showDirectoryPicker?: (opts: {mode: "readwrite"}) => Promise<FileSystemDirectoryHandle>;
+  }).showDirectoryPicker;
   const items = useMemo(() => sources.filter(source =>
     ["pdf", "ebook", "doc", "text", "copied-text", "website"].includes(source.type) &&
     isSourceUsableForGroundedWork(source) && source.processing_status !== "degraded" &&
@@ -42,7 +42,8 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [audio, setAudio] = useState<{url: string; title: string; name: string}>();
+  const [audio, setAudio] = useState<{url: string; title: string; name: string; savedIn?: string}>();
+  const [downloadRequested, setDownloadRequested] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController>();
   const choices = local ? [local, ...items] : items;
@@ -114,11 +115,13 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       const title = book.title.replace(/\.(txt|pdf|md)$/iu, "");
       const stem = title.replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 60) || "Book";
       let folder: FileSystemDirectoryHandle | undefined;
+      let savedIn: string | undefined;
       if (all) {
         if (!directoryPicker) throw new Error("Save one section at a time in this browser.");
         const directory = await directoryPicker.call(window, {mode: "readwrite"});
         signal.throwIfAborted();
         folder = await directory.getDirectoryHandle("StudyPod " + stem + " " + crypto.randomUUID(), {create: true});
+        savedIn = [directory.name, folder.name].filter(Boolean).join(" / ");
       }
       const end = all ? sections.length : position + 1;
       for (let i = position; i < end; i++) {
@@ -141,9 +144,10 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         if (folder) await saveSection(folder, name, blob, signal);
         signal.throwIfAborted();
         setIndex(i);
-        setAudio({url: URL.createObjectURL(blob), title: title + " · " + label, name});
+        setDownloadRequested(false);
+        setAudio({url: URL.createObjectURL(blob), title: title + " · " + label, name, savedIn});
       }
-      setStatus(folder ? "Saved " + (end - position) + " sections in a new StudyPod " + stem + " folder." : "Ready to play or download.");
+      setStatus(folder ? "Saved " + (end - position) + " sections as WAV files." : "Ready to play or download.");
     });
   }
 
@@ -179,7 +183,9 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         </label>
         <div tabIndex={0} role="region" aria-label="Text to narrate" className="max-h-40 overflow-y-auto whitespace-pre-line rounded-xl bg-muted/60 p-3 font-serif text-base leading-7 [overflow-wrap:anywhere]">{section.text}</div>
       </>}
-      <p className="text-sm leading-5 text-muted-foreground">The English voice can take a few minutes to download the first time. Keep this panel open while it reads.</p>
+      {(!audio || busy) && <p className="text-sm leading-5 text-muted-foreground">
+        {!audio && "The first English voice download is about 93 MB. "}Keep this panel open during narration.
+      </p>}
       <p role="status" className="rounded-xl bg-primary/10 px-3 py-2 text-sm font-medium [overflow-wrap:anywhere] empty:hidden">{status}</p>
       {busy ? <Button className="min-h-11 w-full gap-2" variant="outline" onClick={() => active.current?.abort()}><Loader2 aria-hidden className="size-4 animate-spin" /> Cancel</Button> :
         section && <div className="space-y-2">
@@ -193,8 +199,14 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
     {audio && <div className="space-y-3 rounded-2xl border bg-card p-4">
       <p className="text-sm font-medium [overflow-wrap:anywhere]">{audio.title}</p>
       <audio className="w-full min-w-0" aria-label={audio.title} key={audio.url} controls src={audio.url} />
-      <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
-      <p className="text-xs leading-5 text-muted-foreground">Save this recording before closing the panel or making another one.</p>
+      <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name} onClick={() => setDownloadRequested(true)}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
+      <div className="space-y-1 text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+        {audio.savedIn && <p>Saved in <span className="font-medium text-foreground">{audio.savedIn}</span></p>}
+        <p aria-live="polite" className="empty:hidden">
+          {downloadRequested ? "Download requested. Check your browser’s downloads for " + audio.name + "."
+            : !audio.savedIn && "Download this WAV before closing the panel or making another recording."}
+        </p>
+      </div>
     </div>}
   </section>;
 }
