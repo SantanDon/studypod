@@ -11,7 +11,7 @@ export function sharedCandidatePaths(paths) {
   const selected = candidateInputPaths(paths).filter(path => !excluded.test(path));
   for (const path of paths) {
     if (typeof path !== 'string' || path.includes('\\') || path.split('/').some(part => !part || part === '.' || part === '..') || excluded.test(path)) continue;
-    if (path === 'vercel.json' || /^(?:api\/.*\.[cm]?[jt]sx?|backend\/python\/.*\.(?:py|txt)|e2e\/(?:fixtures|shared-account-fixtures)\/.*\.(?:pdf|epub|docx?|pptx?|xlsx?|txt|csv|md|wav|mp3|mp4|webm))$/i.test(path)) selected.push(path);
+    if (/^(?:api\/.*\.[cm]?[jt]sx?|backend\/python\/.*\.(?:py|txt)|e2e\/(?:fixtures|shared-account-fixtures)\/.*\.(?:pdf|epub|docx?|pptx?|xlsx?|txt|csv|md|wav|mp3|mp4|webm))$/i.test(path)) selected.push(path);
   }
   return [...new Set(selected)].sort();
 }

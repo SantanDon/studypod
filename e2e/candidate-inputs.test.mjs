@@ -5,9 +5,18 @@ import { tmpdir } from 'node:os';
 import { resolve, sep, dirname } from 'node:path';
 import { candidateInputPaths, sourceFingerprint } from './candidate-inputs.mjs';
 
-const additional = ['backend/package.json', 'backend/package-lock.json', 'index.html', 'scripts/install-backend.js', 'scripts/validate-production-env.mjs', 'vitest.config.ts', 'eslint.config.js'];
+const additional = [
+  'backend/package.json', 'backend/package-lock.json', 'index.html', 'scripts/install-backend.js', 'scripts/validate-production-env.mjs', 'vitest.config.ts', 'eslint.config.js',
+  'cloudflare/_headers', 'cloudflare/entry.mjs', 'cloudflare/worker.mjs', 'cloudflare/lib/router.ts', 'render.yaml',
+  'vercel.json', '.vercelignore', 'Dockerfile', '.dockerignore',
+];
 const executable = ['src/main.tsx', 'public/brand.svg', 'e2e/full-flow.config.ts', 'backend/src/server.js', 'backend/scripts/migrate.mjs', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.app.json', 'playwright.config.ts'];
-const excluded = ['.env', '.env.production', 'backend/.env', '.ai-bridge/receipt.json', 'e2e/credentials.private.json', 'public/credentials.json', 'scripts/secrets/token.json', 'backend/src/.env.local', 'backend/src/local.db', 'backend/src/node_modules/pkg/index.js', 'scripts/dist/output.js', 'src/.cache/file.json', 'coverage/result.json', '../src/main.tsx', '/src/main.tsx', 'C:\\private\\token.json', 'src/../credentials.json'];
+const excluded = [
+  '.env', '.env.production', 'backend/.env', '.ai-bridge/receipt.json', 'e2e/credentials.private.json', 'public/credentials.json', 'scripts/secrets/token.json', 'backend/src/.env.local', 'backend/src/local.db', 'backend/src/node_modules/pkg/index.js', 'scripts/dist/output.js', 'src/.cache/file.json', 'coverage/result.json', '../src/main.tsx', '/src/main.tsx', 'C:\\private\\token.json', 'src/../credentials.json',
+  '.cloudflare/wrangler.json', '.cloudflare/assets/runtime.js', '.cloudflare-next/assets/main.js', 'cloudflare/.wrangler/tmp/worker.mjs',
+  'cloudflare/credentials.js', 'cloudflare/.env.js', 'cloudflare/secrets/key.ts', 'cloudflare/worker.private.mjs', 'cloudflare/uploads/runtime.js',
+  'cloudflare/dist/worker.js', 'cloudflare/test-results/fixture.ts', 'cloudflare/_headers.bak', 'cloudflare/../render.yaml', 'render.private.yaml', 'scripts/unrelated.yaml',
+];
 
 test('candidate inventory includes dependency, entrypoint and gate changes without admitting secrets or artifacts', () => {
   const selected = candidateInputPaths([...additional, ...executable, ...excluded]);

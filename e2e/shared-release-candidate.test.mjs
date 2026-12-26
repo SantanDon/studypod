@@ -27,6 +27,12 @@ test('candidate scope includes runtime, untracked tests, fixtures and deployment
   assert.deepEqual(sharedCandidatePaths([...kept, 'uploads/source.txt', 'e2e/test-results/report.json', '.ai-bridge/result.json', 'node_modules/a.js', 'src/.env.json', 'e2e/fixtures/credentials.txt', 'e2e/../secret.pdf', 'src/a.private.json']), kept.sort());
 });
 
+test('shared candidate binds deployment sources once and ignores private and generated files', () => {
+  const deployment = ['cloudflare/_headers', 'cloudflare/entry.mjs', 'cloudflare/worker.mjs', 'render.yaml', 'vercel.json', '.vercelignore', 'Dockerfile', '.dockerignore'];
+  const ignored = ['.cloudflare/wrangler.json', '.cloudflare-next/assets/main.js', 'cloudflare/.wrangler/tmp/worker.js', 'cloudflare/credentials.js', 'cloudflare/.env.ts', 'cloudflare/worker.private.mjs', 'render.private.yaml'];
+  assert.deepEqual(sharedCandidatePaths([...deployment, ...ignored, ...deployment]), deployment.sort());
+});
+
 test('fingerprint observes dirty content, untracked test additions, and tracked deletions', () => {
   const root = mkdtempSync(join(tmpdir(), 'studypod-candidate-'));
   const git = args => execFileSync('git', args, { cwd: root, windowsHide: true, stdio: 'pipe' });
