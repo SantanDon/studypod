@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from '../db/database.js';
+import { podcastTables } from '../db/podcastSchema.js';
 import { MAX_PODCAST_BYTES, podcastRepository, validatePodcastMetadata, validatePodcastWav } from './podcastRepository.js';
 export const PODCAST_CHUNK_BYTES = 1024 * 1024;
 export const PODCAST_UPLOAD_TTL_MS = 60 * 60 * 1000;
@@ -12,8 +13,8 @@ export function createPodcastChunkRepository({ repository = podcastRepository, g
   async function owned(book, user) {
     await repository.assertOwner(book, user);
     const client = (await database()).$client;
-    await client.execute(`CREATE TABLE IF NOT EXISTS studio_podcast_uploads (id TEXT PRIMARY KEY, notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, podcast_id TEXT NOT NULL, metadata_json TEXT NOT NULL, byte_length INTEGER NOT NULL, audio_sha256 TEXT NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL, UNIQUE(notebook_id,user_id,podcast_id))`);
-    await client.execute(`CREATE TABLE IF NOT EXISTS studio_podcast_chunks (upload_id TEXT NOT NULL REFERENCES studio_podcast_uploads(id) ON DELETE CASCADE, chunk_index INTEGER NOT NULL, bytes BLOB NOT NULL, chunk_sha256 TEXT NOT NULL, PRIMARY KEY(upload_id,chunk_index))`);
+    await client.execute(podcastTables.studio_podcast_uploads);
+    await client.execute(podcastTables.studio_podcast_chunks);
     return client;
   }
   async function expired(client) {

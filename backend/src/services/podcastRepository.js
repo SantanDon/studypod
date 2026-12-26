@@ -1,6 +1,7 @@
 import { measureAcceptancePhase } from "../utils/acceptanceTiming.js";
 import { createHash } from 'node:crypto';
 import { getDatabase } from '../db/database.js';
+import { podcastTables } from '../db/podcastSchema.js';
 
 export const MAX_PODCAST_BYTES = 50 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -56,11 +57,7 @@ export async function validatePodcastMetadata(client, notebookId, userId, metada
 
 export function createPodcastRepository({ getDatabase: database = getDatabase } = {}) {
   async function ensureSchema(client) {
-    await measureAcceptancePhase('schema', () => client.execute(`CREATE TABLE IF NOT EXISTS studio_podcasts (
-      id TEXT PRIMARY KEY, notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL,
-      created_at TEXT NOT NULL, duration REAL NOT NULL, audio_sha256 TEXT NOT NULL,
-      byte_length INTEGER NOT NULL, script_json TEXT NOT NULL, source_ids_json TEXT NOT NULL, audio_bytes BLOB NOT NULL)`));
+    await measureAcceptancePhase('schema', () => client.execute(podcastTables.studio_podcasts));
   }
   async function owned(notebookId, userId) {
     const db = await database(), client = db.$client;

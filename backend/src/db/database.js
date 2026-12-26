@@ -1,4 +1,5 @@
 import { previewBootstrap } from "./previewBootstrap.js";
+import { checkStorageSchema } from "./storageReadiness.js";
 import { createClient as createWebClient } from "@libsql/client/web";
 import { construct as drizzle } from "drizzle-orm/libsql/driver-core";
 import { migrate } from "drizzle-orm/libsql/migrator";
@@ -95,7 +96,7 @@ const initializeOnce = createSingleFlight(runDatabaseInitialization, {
 });
 
 export async function checkDatabase() {
-  await client.execute('SELECT 1 FROM users LIMIT 0');
+  await checkStorageSchema(client);
 }
 
 export async function getDatabase() {

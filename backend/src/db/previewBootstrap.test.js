@@ -13,6 +13,8 @@ test("only initializes an empty preview, then skips on restart", async () => {
   rows.push({ name: "users" });
   await expect(previewBootstrap(env, client, migrate)).rejects.toThrow(/unfamiliar/);
   rows.push({ name: "__drizzle_migrations" });
+  await expect(previewBootstrap(env, client, migrate)).rejects.toThrow(/unfamiliar/);
+  rows.push({ name: "notebooks" });
   await previewBootstrap(env, client, migrate);
   expect(migrate).toHaveBeenCalledTimes(1);
 });
