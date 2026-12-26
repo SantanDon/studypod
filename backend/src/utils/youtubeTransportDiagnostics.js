@@ -48,18 +48,37 @@ export function createTransportRecorder({ env = process.env, emit, now = () => p
     },
   };
 }
+export async function withYouTubeTimeout(work, timeoutMs, timers = { setTimeout, clearTimeout }) {
+  const timeout = new Error('YouTube lookup timed out');
+  timeout.name = 'AbortError';
+  if (timeoutMs <= 0) throw timeout;
+  const controller = new AbortController();
+  let timer;
+  const expiry = new Promise((_, reject) => {
+    timer = timers.setTimeout(() => {
+      controller.abort();
+      reject(timeout);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([work(controller.signal), expiry]);
+  } finally {
+    timers.clearTimeout(timer);
+  }
+}
+
 export async function fetchWithTransportTimeout(url, options, timeoutMs, recorder,
   fetchImpl = globalThis.fetch, timers = { setTimeout, clearTimeout }) {
-  const controller = new AbortController();
-  const timer = timers.setTimeout(() => controller.abort(), timeoutMs);
   const started = recorder.start();
   const phase = transportPhase(url);
   try {
-    const response = await fetchImpl(url, { ...options, signal: controller.signal });
+    const response = await withYouTubeTimeout(
+      signal => fetchImpl(url, { ...options, signal }), timeoutMs, timers,
+    );
     recorder.finish(phase, started, { status: response.status });
     return response;
   } catch (error) {
     recorder.finish(phase, started, { error });
     throw error;
-  } finally { timers.clearTimeout(timer); }
+  }
 }

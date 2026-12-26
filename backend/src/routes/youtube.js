@@ -20,31 +20,54 @@ import {
   recoverYouTubeCaptions,
 } from '../services/youtubeUnderstandingService.js';
 
-import { createTransportRecorder, fetchWithTransportTimeout } from '../utils/youtubeTransportDiagnostics.js';
+import { createTransportRecorder, fetchWithTransportTimeout, withYouTubeTimeout } from '../utils/youtubeTransportDiagnostics.js';
 
 const transportRecorder = createTransportRecorder({ emit: record => logger.info(JSON.stringify(record)) });
 const router = express.Router();
 const YT_FETCH_TIMEOUT = 15000;
+const YT_CAPTION_BUDGET = 20000;
 const YOUTUBE_INNERTUBE_API_KEY = process.env.YOUTUBE_INNERTUBE_API_KEY || '';
 
 function isPlaceholderKey(key) {
   return !key || key.includes('Placeholder') || key.startsWith('AIzaSyA88_') || key.startsWith('AIzaSyB99_') || key.length < 20;
 }
 
-async function fetchWithTimeout(url, options, timeoutMs = YT_FETCH_TIMEOUT) {
-  return fetchWithTransportTimeout(url, options, timeoutMs, transportRecorder);
+function createCaptionBudget() {
+  const deadline = Date.now() + YT_CAPTION_BUDGET;
+  const remaining = () => Math.max(0, deadline - Date.now());
+  return {
+    remaining,
+    async pause(ms) {
+      const delay = Math.min(ms, remaining());
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+    },
+    fetch(url, options, format = 'json', timeoutMs = YT_FETCH_TIMEOUT) {
+      // Keep the abort signal active until the entire body has been read.
+      return fetchWithTransportTimeout(url, options, Math.min(timeoutMs, remaining()), transportRecorder,
+        async (input, init) => {
+          const response = await fetch(input, init);
+          if (!response.ok) {
+            void response.body?.cancel().catch(() => {});
+            return response;
+          }
+          const data = format === 'text' ? await response.text() : await response.json();
+          return { ok: true, status: response.status, headers: response.headers, data };
+        });
+    },
+  };
 }
 
-async function fetchOEmbedMetadata(videoId) {
+async function fetchOEmbedMetadata(videoId, budget) {
   try {
     const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    const response = await fetchWithTimeout(
+    const response = await budget.fetch(
       `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`,
       { headers: { Accept: 'application/json' } },
+      'json',
       8000,
     );
     if (!response.ok) return null;
-    const data = await response.json();
+    const data = response.data;
     if (!data?.title) return null;
     return {
       title: data.title,
@@ -144,12 +167,12 @@ function parseXmlCaptions(xmlText) {
 // IP-session-bound. On Vercel (AWS datacenter), any IP-specific fmt like srv3
 // silently returns an empty response. fmt=json3 bypasses this restriction —
 // it works regardless of which server makes the request after the token is issued.
-async function recoverCaptionTracks(tracks, preferredLanguage, headers) {
+async function recoverCaptionTracks(tracks, preferredLanguage, headers, budget) {
   return recoverYouTubeCaptions(tracks, {
     preferredLanguage,
     fetchText: async captionUrl => {
-      const response = await fetchWithTimeout(captionUrl, { headers });
-      return response.ok ? response.text() : null;
+      const response = await budget.fetch(captionUrl, { headers }, 'text');
+      return response.ok ? response.data : null;
     },
     parseJson: parseJson3Captions,
     parseXml: parseXmlCaptions,
@@ -186,10 +209,14 @@ function parseJson3Captions(jsonText) {
 
 // ─── Route ───────────────────────────────────────────────────────────────────
 
-async function fetchTranscriptLibrary(videoId) {
+async function fetchTranscriptLibrary(videoId, budget) {
   try {
-    const { YoutubeTranscript } = await import('@danielxceron/youtube-transcript');
-    const items = await YoutubeTranscript.fetchTranscript(videoId);
+    const items = await withYouTubeTimeout(async signal => {
+      const { YoutubeTranscript } = await import('@danielxceron/youtube-transcript');
+      // This library has no abort option. Do not start it after expiry.
+      if (signal.aborted || !budget.remaining()) return null;
+      return YoutubeTranscript.fetchTranscript(videoId);
+    }, budget.remaining());
     if (items && items.length > 0) {
       return items.map(item => ({
         text: item.text,
@@ -204,7 +231,7 @@ async function fetchTranscriptLibrary(videoId) {
   return null;
 }
 
-async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'en') {
+async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLanguage = 'en') {
   let lastError = null;
   let fallbackMetadata = null;
   const rememberMetadata = (details, tracks) => {
@@ -236,7 +263,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
       : 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
     const webClientVersion = '2.20240415.01.00';
     
-    const playerResponse = await fetchWithTimeout(webPlayerUrl, {
+    const playerResponse = await budget.fetch(webPlayerUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -263,7 +290,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
     });
 
     if (playerResponse.ok) {
-      const playerData = await playerResponse.json();
+      const playerData = playerResponse.data;
       const playabilityStatus = playerData?.playabilityStatus || {};
       const videoDetails = playerData?.videoDetails || {};
       const captionTracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
@@ -288,7 +315,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
         if (captionTracks.length > 0) {
           const recovered = await recoverCaptionTracks(captionTracks, preferredLanguage, {
             'User-Agent': desktopUA, 'Referer': url,
-          });
+          }, budget);
           transcript = recovered.transcript;
           selectedTrack = recovered.track;
         }
@@ -324,7 +351,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
   // reliable from datacenter IPs, but caption URLs can occasionally return an
   // empty body. Retry the complete player + caption exchange before falling
   // back to the rate-limit-prone watch-page scraper.
-  for (let androidAttempt = 1; androidAttempt <= 3; androidAttempt += 1) {
+  for (let androidAttempt = 1; androidAttempt <= 3 && budget.remaining(); androidAttempt += 1) {
     try {
       logger.info(`[YouTube] Direct InnerTube ANDROID attempt ${androidAttempt}/3 for video ${videoId}`);
       const androidUA = 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)';
@@ -340,7 +367,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
         videoId
       });
 
-      const playerResponse = await fetchWithTimeout('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      const playerResponse = await budget.fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -353,7 +380,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
         throw new Error(`ANDROID player API returned HTTP ${playerResponse.status}`);
       }
 
-      const playerData = await playerResponse.json();
+      const playerData = playerResponse.data;
       const playabilityStatus = playerData?.playabilityStatus || {};
       const videoDetails = playerData?.videoDetails || {};
       const captionTracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
@@ -379,7 +406,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
 
       const { transcript, track } = await recoverCaptionTracks(captionTracks, preferredLanguage, {
         'User-Agent': androidUA, 'Accept-Language': 'en-US,en;q=0.9',
-      });
+      }, budget);
 
       if (transcript.length === 0) {
         throw new Error('ANDROID caption tracks returned no transcript lines');
@@ -408,19 +435,19 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
       lastError = androidError;
       if (androidError.definitive) break;
       if (androidAttempt < 3) {
-        await new Promise(resolve => setTimeout(resolve, 750 * androidAttempt));
+        await budget.pause(750 * androidAttempt);
       }
     }
   }
 
   // Strategy 2: HTML scraping for session cookies + InnerTube (handles bot detection via cookies)
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts && budget.remaining(); attempt++) {
     let apiKey = null;
     try {
       logger.info(`[YouTube] extractWithRetry scraping attempt ${attempt}/${maxAttempts} for video ${videoId}`);
 
       // 1. Fetch watch page with desktop User-Agent (better datacenter acceptance than mobile)
-      const pageResponse = await fetchWithTimeout(url, {
+      const pageResponse = await budget.fetch(url, {
         headers: {
           'User-Agent': desktopUA,
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
@@ -433,13 +460,13 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
           'Sec-Fetch-Site': 'none',
           'Cache-Control': 'max-age=0',
         }
-      });
+      }, 'text');
 
       if (!pageResponse.ok) {
         throw new Error(`Failed to fetch watch page: HTTP ${pageResponse.status}`);
       }
 
-      const html = await pageResponse.text();
+      const html = pageResponse.data;
 
       // Extract cookies
       let setCookies = [];
@@ -477,10 +504,10 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
       const visitorDataMatch = html.match(/"visitorData"\s*:\s*"([^"]+)"/) || html.match(/"visitor_data"\s*:\s*"([^"]+)"/);
       const visitorData = visitorDataMatch ? visitorDataMatch[1] : undefined;
 
-      logger.info(`[YouTube] Extracted InnerTube params: key=${apiKey?.substring(0, 8)}..., version=${clientVersion}, visitorData=${visitorData ? 'present' : 'none'}`);
+      logger.info('[YouTube] Player parameters available for caption lookup.');
 
       // 2. Call player API with MWEB client context
-      const playerResponse = await fetchWithTimeout(`https://www.youtube.com/youtubei/v1/player?key=${apiKey}&prettyPrint=false`, {
+      const playerResponse = await budget.fetch(`https://www.youtube.com/youtubei/v1/player?key=${apiKey}&prettyPrint=false`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -508,7 +535,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
         throw new Error(`InnerTube player API returned HTTP ${playerResponse.status}`);
       }
 
-      const playerData = await playerResponse.json();
+      const playerData = playerResponse.data;
       const playabilityStatus = playerData?.playabilityStatus || {};
       const videoDetails = playerData?.videoDetails || {};
       const captionTracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
@@ -533,7 +560,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
       if (captionTracks.length > 0) {
         const recovered = await recoverCaptionTracks(captionTracks, preferredLanguage, {
           'User-Agent': mobileUA, 'Referer': url, 'Cookie': sessionCookie,
-        });
+        }, budget);
         transcript = recovered.transcript;
         selectedTrack = recovered.track;
       } else {
@@ -563,7 +590,7 @@ async function extractWithRetry(videoId, maxAttempts = 3, preferredLanguage = 'e
       logger.error(`[YouTube] extractWithRetry attempt ${attempt} failed: ${err.message}`);
       lastError = err;
       if (attempt < maxAttempts) {
-        await new Promise(r => setTimeout(r, 1000));
+        await budget.pause(1000);
       }
     }
   }
@@ -645,8 +672,10 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     }
   }
 
+  const budget = createCaptionBudget();
+  const metadataRequest = fetchOEmbedMetadata(videoId, budget);
   if (!transcript?.length) {
-    const nativeResult = await extractWithRetry(videoId, 3, preferredLanguage);
+    const nativeResult = await extractWithRetry(videoId, budget, 3, preferredLanguage);
     transcript = nativeResult.transcript;
     metadata = nativeResult.metadata;
     identity = nativeResult.identity;
@@ -654,9 +683,9 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     diagnostics = [...diagnostics, ...(nativeResult.diagnostics || [])];
   }
 
-  if (!transcript?.length) {
+  if (!transcript?.length && budget.remaining()) {
     logger.info('[YouTube] Native extractors unavailable; trying transcript library fallback.');
-    const libItems = await fetchTranscriptLibrary(videoId);
+    const libItems = await fetchTranscriptLibrary(videoId, budget);
     if (libItems?.length) {
       transcript = libItems;
       metadata = metadata || {};
@@ -726,7 +755,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     }
   }
 
-  const oembedMetadata = await fetchOEmbedMetadata(videoId);
+  const oembedMetadata = await metadataRequest;
   metadata = mergeVideoMetadata(videoId, metadata, oembedMetadata);
   const availableTranscriptLanguages = [...new Set([
     ...(metadata.availableTranscriptLanguages || []),

@@ -42,6 +42,7 @@ export const useYoutubeProcessing = () => {
     onNewSourceBlocked?: () => void,
     onMissingCaptions?: () => void,
     localSpeech?: boolean,
+    recoverySourceId?: string,
   ): Promise<boolean> => {
     try {
       setIsProcessing(true);
@@ -68,10 +69,18 @@ export const useYoutubeProcessing = () => {
 
       const duplicateSource = videoId
         ? existingSources.find((source) => {
+            if (recoverySourceId !== undefined && source.id !== recoverySourceId) return false;
             const metadata = parseSourceMetadata(source);
             return source.type === "youtube" && (metadata.videoId === videoId || (source.url && extractVideoId(source.url) === videoId));
           })
         : null;
+
+      // A saved-video repair must never fall back to extraction or creating a new source.
+      if (recoverySourceId !== undefined && (!transcript?.trim() || !duplicateSource
+        || parseSourceMetadata(duplicateSource).transcriptStatus !== "metadata_only")) {
+        toast({ title: "Could not add transcript", description: "Check that the video still needs a transcript in this notebook." });
+        return false;
+      }
 
       if (!duplicateSource && onNewSourceBlocked) {
         onNewSourceBlocked();
@@ -268,6 +277,8 @@ export const useYoutubeProcessing = () => {
 
   return {
     addYoutubeVideoAsSource,
+    recoverYoutubeTranscript: (sourceId: string, notebookId: string, url: string, transcript: string, localSpeech?: boolean) =>
+      addYoutubeVideoAsSource(url, notebookId, "en", transcript, undefined, undefined, undefined, localSpeech, sourceId),
     isProcessing,
   };
 };

@@ -51,6 +51,48 @@ describe('YouTube source recovery', () => {
     mocks.process.mockResolvedValue(undefined);
     mocks.generate.mockResolvedValue(undefined);
   });
+  it.each(['guest', 'account'])('repairs only the selected %s video without extraction, creation or AI generation', async (mode) => {
+    if (mode === 'guest') mocks.auth.session = null;
+    const sources = [{ ...source, id: 'other-copy' }, { ...source, metadata: JSON.stringify(source.metadata) }];
+    mocks.fetchSources.mockResolvedValue(sources);
+    mocks.localGet.mockReturnValue(sources);
+    const { result } = renderHook(() => useYoutubeProcessing());
+    await act(async () => {
+      expect(await result.current.recoverYoutubeTranscript(source.id, source.notebook_id, url, '0:42 Spoken words', true)).toBe(true);
+    });
+    expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({
+      sourceId: source.id, notebookId: source.notebook_id, content: '[0:42] Spoken words',
+      metadata: expect.objectContaining({ transcriptProvider: 'whisper-local' }),
+    }));
+    if (mode === 'guest') {
+      expect(mocks.localUpdate).toHaveBeenLastCalledWith(source.id, { processing_status: 'completed' });
+      expect(mocks.updateSource).not.toHaveBeenCalled();
+    } else {
+      expect(mocks.updateSource).toHaveBeenLastCalledWith(source.notebook_id, source.id, { processing_status: 'completed' }, 'qa-token');
+      expect(mocks.localUpdate).not.toHaveBeenCalled();
+    }
+    expect(mocks.localCreate).not.toHaveBeenCalled();
+    expect(mocks.createSource).not.toHaveBeenCalled();
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('never replaces a different or already repaired source, or extracts when a saved transcript is empty', async () => {
+    const { result } = renderHook(() => useYoutubeProcessing());
+    await act(async () => {
+      const recover = (text: string) => result.current.recoverYoutubeTranscript(source.id, source.notebook_id, url, text);
+      expect(await recover('')).toBe(false);
+      mocks.fetchSources.mockResolvedValue([{ ...source, id: 'other-copy' }]);
+      expect(await recover('Hello')).toBe(false);
+      mocks.fetchSources.mockResolvedValue([{ ...source, metadata: { ...source.metadata, transcriptStatus: 'partial' } }]);
+      expect(await recover('Hello')).toBe(false);
+      mocks.fetchSources.mockResolvedValue([]);
+      expect(await recover('Hello')).toBe(false);
+    });
+    expect(mocks.updateSource).not.toHaveBeenCalled();
+    expect(mocks.createSource).not.toHaveBeenCalled();
+    expect(mocks.extract).not.toHaveBeenCalled();
+    expect(mocks.process).not.toHaveBeenCalled();
+  });
   it('recovers a signed-in metadata-only source in its existing notebook without duplication', async () => {
     const { success } = await submit();
     expect(success).toBe(true);

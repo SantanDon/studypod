@@ -37,14 +37,16 @@ function recordingDuration(file: File): Promise<number> {
 
 interface YouTubeUrlInputProps {
   open: boolean;
+  savedVideo?: { url: string; title: string; trigger: HTMLButtonElement };
   onOpenChange: (open: boolean) => void;
   onSubmit: (url: string, language: string, transcript?: string, localSpeech?: boolean) => Promise<boolean | void | 'needs-transcript'>;
 }
 
-const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps) => {
+const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUrlInputProps) => {
   const { session } = useAuth();
   const [allowUpload, setAllowUpload] = useState(false);
-  const [url, setUrl] = useState('');
+  const [inputUrl, setUrl] = useState('');
+  const url = savedVideo?.url ?? inputUrl;
   const [manual, setManual] = useState(true);
   const [text, setText] = useState('');
   const [needsHelp, setNeedsHelp] = useState(false);
@@ -169,15 +171,22 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
   const isLimitReached = !manual && status ? status.remaining <= 0 : false;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-expanded={expanded} className="[@media(max-height:360px)]:data-[expanded=true]:p-2 data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-y-auto p-4 sm:p-5 border-border bg-background text-foreground">
+    <Dialog open={open} onOpenChange={next => { if (!savedVideo || !isLoading) onOpenChange(next); }}>
+      <DialogContent
+        onCloseAutoFocus={event => {
+          if (savedVideo?.trigger.isConnected) {
+            event.preventDefault();
+            savedVideo.trigger.focus();
+          }
+        }}
+        data-expanded={expanded} className="[@media(max-height:360px)]:data-[expanded=true]:p-2 data-[expanded=true]:h-[94dvh] data-[expanded=true]:max-w-2xl flex max-h-[94dvh] max-w-md flex-col gap-2 overflow-y-auto p-4 sm:p-5 border-border bg-background text-foreground">
         <DialogHeader className={expanded ? "[@media(max-height:360px)]:sr-only" : undefined}>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
               <i className="fi fi-rr-play-alt h-5 w-5 text-red-500"></i>
             </div>
             <span className="text-xl font-semibold tracking-tight text-foreground">
-              Add YouTube video
+              {savedVideo ? 'Add transcript' : 'Add YouTube video'}
             </span>
           </DialogTitle>
         </DialogHeader>
@@ -185,6 +194,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className={expanded ? "flex min-h-36 flex-1 flex-col" : "-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-2"}>
             <div className={expanded ? "hidden" : "space-y-3"}>
+            {savedVideo ? (
+              <p className="break-words text-sm font-medium">{savedVideo.title}</p>
+            ) : <>
             <Label htmlFor="youtube-url" className="text-muted-foreground text-sm">
               YouTube video URL
             </Label>
@@ -211,6 +223,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                 </Button>
               ))}
             </div>
+            </>}
             </div>
             {manual ? <div className={expanded ? "flex min-h-0 flex-1 flex-col gap-2 pb-2" : "space-y-2"}>
               {needsHelp && !expanded && videoId && (
@@ -233,7 +246,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
                         if (file) void transcribe(file);
                       }} />
                   </Label>
-                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. Add Source saves the link and transcript.</p>
+                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. {savedVideo ? 'Saving updates this video in place.' : 'Add Source saves the link and transcript.'}</p>
                 </>}
               </div>}
               <div className={expanded ? "flex items-center justify-between gap-2 [@media(max-height:360px)]:pr-8" : "flex items-center justify-between gap-2"}>
@@ -338,7 +351,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             <Button
               type="button"
               variant="outline"
-              className="flex-1"
+              className="min-h-11 flex-1"
+              disabled={!!savedVideo && isLoading}
               onClick={() => onOpenChange(false)}
             >
               Cancel
@@ -346,10 +360,10 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit }: YouTubeUrlInputProps)
             <Button
               type="submit"
               aria-describedby={manual && (issue || (text.trim() && videoId)) ? "youtube-review" : undefined}
-              className="flex-1"
+              className="min-h-11 flex-1"
               disabled={(accountSave && !allowUpload) || reading || !!progress || (manual && (!!issue || !text.trim())) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >
-              {reading ? 'Reading…' : isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : 'Add Source'}
+              {reading ? 'Reading…' : isLoading ? (manual ? 'Saving…' : 'Extracting...') : isLimitReached ? 'Limit Reached' : !isValidYoutubeUrl && url.trim() ? 'Invalid URL' : savedVideo ? 'Save transcript' : 'Add Source'}
             </Button>
           </div>
         </form>

@@ -23,6 +23,8 @@ import RenameSourceDialog from "./RenameSourceDialog";
 import { useSources } from "@/hooks/useSources";
 import { useSourceDelete } from "@/hooks/useSourceDelete";
 import { useWebsiteProcessing } from "@/hooks/useWebsiteProcessing";
+import { useYoutubeProcessing } from "@/hooks/useYoutubeProcessing";
+import YouTubeUrlInput from "./YouTubeUrlInput";
 import { Citation } from "@/types/message";
 import { LocalSource, localStorageService } from "@/services/localStorageService";
 import { useDocumentProcessing } from "@/hooks/useDocumentProcessing";
@@ -47,6 +49,7 @@ type Source = LocalSource;
 interface SourceMetadata {
   suggestedSources?: Array<{ id?: string; title?: string; url?: string }>;
   transcriptStatus?: string;
+  videoId?: string;
   transcriptLineCount?: number;
   extractionWarning?: string;
   extractedBy?: string;
@@ -65,6 +68,29 @@ interface SourceMetadata {
 
 function parseSourceMetadata(source: Source): SourceMetadata {
   return parseSourceProcessingMetadata(source.metadata) as SourceMetadata;
+}
+
+function needsTranscript(source: Source) {
+  return source.type === "youtube" && parseSourceMetadata(source).transcriptStatus === "metadata_only";
+}
+
+type SavedVideo = { id: string; title: string; url: string; trigger: HTMLButtonElement };
+
+function TranscriptRecoveryDialog({ video, notebookId, onClose }: {
+  video: SavedVideo;
+  notebookId: string;
+  onClose: () => void;
+}) {
+  const { recoverYoutubeTranscript } = useYoutubeProcessing();
+  return (
+    <YouTubeUrlInput
+      open
+      savedVideo={video}
+      onOpenChange={open => { if (!open) onClose(); }}
+      onSubmit={(url, _language, text, localSpeech) =>
+        recoverYoutubeTranscript(video.id, notebookId, url, text ?? "", localSpeech)}
+    />
+  );
 }
 
 interface SourcesSidebarProps {
@@ -90,6 +116,7 @@ const SourcesSidebar = ({
 }: SourcesSidebarProps) => {
   const viewerHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const [showAddSourcesDialog, setShowAddSourcesDialog] = useState(false);
+  const [savedVideo, setSavedVideo] = useState<SavedVideo | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
@@ -98,6 +125,7 @@ const SourcesSidebar = ({
   const { sources, isLoading, isFetching, error: sourcesError, retrySources } = useSources(notebookId);
   const { user, session } = useAuth();
   const { isGuest, guestId } = useGuest();
+  React.useEffect(() => { setSavedVideo(null); }, [notebookId, user?.id, isGuest, guestId]);
   const localNotebook = isGuest && notebookId ? localStorageService.getNotebook(notebookId) : null;
   const interruptionScope = React.useMemo<UploadInterruptionScope | null>(() => {
     if (!notebookId) return null;
@@ -281,7 +309,7 @@ const SourcesSidebar = ({
       );
     }
 
-    if (status === "degraded") {
+    if (status === "degraded" && !needsTranscript(source)) {
       const keywordOnly = metadata.indexingStrategy === "keyword_only"
         || metadata.processingError?.code === "SOURCE_INDEXING_SKIPPED_LARGE";
       return (
@@ -299,7 +327,7 @@ const SourcesSidebar = ({
         return (
           <span
             className="text-[10px] font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
-            title={metadata.extractionWarning || "Transcript unavailable; only video metadata was imported."}
+            title={metadata.extractionWarning || "Add a transcript to use this video in Chat and Studio."}
           >
             Metadata only
           </span>
@@ -620,7 +648,8 @@ const SourcesSidebar = ({
             filteredSources.length > 0 ? (
               <div className="space-y-4">
                 {filteredSources.map((source) => (
-                  <ContextMenu key={source.id}>
+                  <div key={source.id} className="space-y-1">
+                  <ContextMenu>
                     <ContextMenuTrigger asChild>
                       <Card
                         role="button"
@@ -655,6 +684,23 @@ const SourcesSidebar = ({
                         </div>
                       </Card>
                     </ContextMenuTrigger>
+                    {notebookId && needsTranscript(source) && (source.url || parseSourceMetadata(source).videoId) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11 w-full"
+                        aria-haspopup="dialog"
+                        aria-label={"Add transcript for " + formatDisplayTitle(source.title, "Untitled source")}
+                        onClick={event => setSavedVideo({
+                          id: source.id,
+                          title: formatDisplayTitle(source.title, "Untitled source"),
+                          url: source.url || "https://www.youtube.com/watch?v=" + parseSourceMetadata(source).videoId,
+                          trigger: event.currentTarget,
+                        })}
+                      >
+                        Add transcript
+                      </Button>
+                    )}
                     <ContextMenuContent>
                       <ContextMenuItem
                         onClick={() => handleCreateEditableDocument(source)}
@@ -663,7 +709,7 @@ const SourcesSidebar = ({
                         <i aria-hidden="true" className="fi fi-rr-document-signed h-4 w-4 mr-2"></i>
                         Create editable document
                       </ContextMenuItem>
-                      {(getSourceProcessingStatus(source) === "failed" || (
+                      {!needsTranscript(source) && (getSourceProcessingStatus(source) === "failed" || (
                         getSourceProcessingStatus(source) === "degraded"
                         && parseSourceMetadata(source).processingError?.retryable !== false
                       ) || (
@@ -694,6 +740,7 @@ const SourcesSidebar = ({
                       </ContextMenuItem>
                     </ContextMenuContent>
                   </ContextMenu>
+                  </div>
                 ))}
               </div>
             ) : (
@@ -758,6 +805,10 @@ const SourcesSidebar = ({
               )}
             </div>
       </ScrollArea>
+
+      {savedVideo && notebookId && (
+        <TranscriptRecoveryDialog video={savedVideo} notebookId={notebookId} onClose={() => setSavedVideo(null)} />
+      )}
 
       {showAddSourcesDialog && (
           <AddSourcesDialog
