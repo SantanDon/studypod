@@ -14,7 +14,7 @@ import {
 import { ApiService } from "@/services/apiService";
 import { generateAIResponse } from "@/services/chatAiService";
 import { validateCitations, validateAIResponse } from "@/lib/extraction/contentValidator";
-import { findGuestPassage } from "@/lib/chat/guestPassage";
+import { findGuestPassage, passageForStorage } from "@/lib/chat/guestPassage";
 import { mapPersistedMessage } from "@/lib/chat/persistedMessage";
 import { buildLocalConversation, isObviouslyIncompleteLocalAnswer, isPracticeContext, localLearningSystemPrompt } from "@/lib/chat/localLearningGuidance";
 import { getPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
@@ -532,7 +532,7 @@ ${evidence}` },
           const citationId = sourceIds.indexOf(citation.source_id) + 1;
           if (!citationId) throw error;
           // Keep raw source text in the verified citation, never interpret its Markdown as instructions or media.
-          const quote = excerpt.replace(/([\\\x60*_{}[\]()<>!#~|])/g, '\\$1').replace(/\s+/g, ' ');
+          const quote = passageForStorage(excerpt);
           const payload = {
             turnId: globalThis.crypto.randomUUID(),
             question: messageData.content,

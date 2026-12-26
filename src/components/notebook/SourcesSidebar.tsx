@@ -513,23 +513,30 @@ const SourcesSidebar = ({
 
     // An all-sources answer can cite a different document than the open card.
     const sourceRecord = sources?.find((source) => source.id === selectedCitation.source_id);
+    const { chunk_lines_from: first = 0, chunk_lines_to: last = 0 } = selectedCitation;
+    const isVideoPassage = selectedCitation.source_type === 'youtube' && selectedCitation.citation_id !== -1
+      && first > 0 && last >= first;
+    const originBack = returnToCitationOrigin && onReturnToCitationOrigin && (
+      <Button variant="ghost" onClick={handleReturnToCitationOrigin} className={isVideoPassage ? "min-h-11 shrink-0 gap-2 px-2 text-sm" : "mt-2 min-h-11 px-2 text-sm"}>
+        {isVideoPassage && <i aria-hidden="true" className="fi fi-rr-arrow-left" />}
+        Back to {returnToCitationOrigin === 'chat' ? 'Chat' : 'Studio'}
+      </Button>
+    );
 
     return (
       <div className="w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
-        <div className="p-4 border-b border-gray-200 dark:border-border flex-shrink-0">
-          <div className="flex items-center justify-between">
+        <div className={isVideoPassage ? "shrink-0 px-4 pt-2" : "p-4 border-b border-gray-200 dark:border-border flex-shrink-0"}>
+          <div className={isVideoPassage ? "flex items-center justify-between gap-2" : "flex items-center justify-between"}>
             <h2 ref={viewerHeadingRef} tabIndex={-1} className="min-w-0 break-words text-lg font-medium text-gray-900 dark:text-foreground outline-none">
-              Source: {sourceRecord?.title || selectedCitation.source_title}
+              {!isVideoPassage && 'Source: '}{sourceRecord?.title || selectedCitation.source_title}
             </h2>
-            <Button variant="ghost" onClick={handleBackToSources} aria-label="Back to source list" className="min-h-11 min-w-11 p-2 [&_svg]:!w-6 [&_svg]:!h-6">
-              <i aria-hidden="true" className="fi fi-rr-arrow-left h-6 w-6"></i>
-            </Button>
+            {isVideoPassage && originBack ? originBack : (
+              <Button variant="ghost" onClick={handleBackToSources} aria-label="Back to source list" className="min-h-11 min-w-11 p-2 [&_svg]:!w-6 [&_svg]:!h-6">
+                <i aria-hidden="true" className="fi fi-rr-arrow-left h-6 w-6"></i>
+              </Button>
+            )}
           </div>
-          {returnToCitationOrigin && onReturnToCitationOrigin && (
-            <Button variant="ghost" onClick={handleReturnToCitationOrigin} className="mt-2 min-h-11 px-2 text-sm">
-              Back to {returnToCitationOrigin === 'chat' ? 'Chat' : 'Studio'}
-            </Button>
-          )}
+          {!isVideoPassage && originBack}
         </div>
 
         <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading source…</div>}>
@@ -542,6 +549,7 @@ const SourcesSidebar = ({
               sourceSummary={sourceRecord.summary}
               sourceUrl={sourceRecord.url}
               sourceMetadata={parseSourceMetadata(sourceRecord)}
+              isVideoPassage={isVideoPassage}
               className="flex-1 overflow-hidden"
               isOpenedFromSourceList={selectedCitation.citation_id === -1}
             />

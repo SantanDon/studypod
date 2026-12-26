@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { MessageSegment, Citation } from '@/types/message';
-import { findGuestPassage } from '@/lib/chat/guestPassage';
+import { findGuestPassage, passageForStorage } from '@/lib/chat/guestPassage';
 import LiquidCitation from './LiquidCitation';
 import { processMarkdownWithCitations } from './markdownParser';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -108,8 +108,9 @@ const MarkdownRenderer = ({ content, question, className = '', onCitationClick, 
     if (!isUserMessage && citation && typeof excerpt === 'string' && excerpt.length <= 1200) {
       const raw = content.segments.map(part => part.text).join('');
       const match = raw.match(/^Matching passage \[(\d+)\]\s+([\s\S]+)$/);
+      const quote = match?.[2].replace(/\s+/g, ' ').trim();
       if (match && String(citation.citation_id) === match[1] &&
-          match[2].replace(/\s+/g, ' ').trim() === excerpt.replace(/\s+/g, ' ').trim()) {
+          (quote === excerpt.replace(/\s+/g, ' ').trim() || quote === passageForStorage(excerpt).trim())) {
         const focus = question && findGuestPassage(question, [{
           id: citation.source_id, title: citation.source_title, type: citation.source_type, content: excerpt,
         }])?.excerpt;

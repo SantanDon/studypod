@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Citation } from '@/types/message';
 import { Button } from '@/components/ui/button';
+import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
 import { createSourceLearningQuestion, queueSourceLearningQuestion, type SourceLearningAction } from '@/lib/sources/sourceLearningQuestion';
 import {
   Accordion,
@@ -10,6 +11,13 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
+
+function safeYoutubeUrl(value?: string | null) {
+  if (!value || !extractVideoId(value)) return;
+  const url = new URL(value.trim());
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return;
+  return url;
+}
 
 interface SourceContentViewerProps {
   notebookId?: string;
@@ -29,6 +37,7 @@ interface SourceContentViewerProps {
   };
   className?: string;
   isOpenedFromSourceList?: boolean;
+  isVideoPassage?: boolean;
 }
 
 const SourceContentViewer = ({ 
@@ -39,7 +48,8 @@ const SourceContentViewer = ({
   sourceUrl,
   sourceMetadata,
   className = '',
-  isOpenedFromSourceList = false
+  isOpenedFromSourceList = false,
+  isVideoPassage = false,
 }: SourceContentViewerProps) => {
   const [filter, setFilter] = useState('');
   const [shown, setShown] = useState(100);
@@ -152,16 +162,13 @@ const SourceContentViewer = ({
       ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
       : `${minutes}:${String(seconds).padStart(2, '0')}`;
   };
+  const videoUrl = safeYoutubeUrl(sourceUrl);
+  const seekUrl = safeYoutubeUrl(citation.seek_url)?.href;
   const youtubeMomentUrl = (offsetMs: number) => {
-    if (!sourceUrl) return undefined;
-    try {
-      const url = new URL(sourceUrl);
-      url.searchParams.set('t', `${Math.max(0, Math.floor(offsetMs / 1000))}s`);
-      return url.toString();
-    } catch {
-      const separator = sourceUrl.includes('?') ? '&' : '?';
-      return `${sourceUrl}${separator}t=${Math.max(0, Math.floor(offsetMs / 1000))}s`;
-    }
+    if (!videoUrl || !Number.isFinite(offsetMs) || offsetMs < 0) return;
+    const url = new URL(videoUrl.href);
+    url.searchParams.set('t', `${Math.floor(offsetMs / 1000)}s`);
+    return url.href;
   };
 
   // Split content into lines for highlighting
@@ -183,28 +190,68 @@ const SourceContentViewer = ({
     console.log('SourceContentViewer: No highlighting (no valid line data)');
   }
 
+  // Saved captions include the cue on the line. An untimed introduction can
+  // shift every segment index, so never derive a time from the line number.
+  const citedLine = isVideoPassage ? lines[startLine - 1] : undefined;
+  const cue = citedLine?.match(/^\s*\[(?:(\d{1,2}):)?(\d{1,4}):([0-5]\d)\]\s*/);
+  const getCitedMoment = () => {
+    if (!citedLine) return;
+    if (seekUrl) {
+      return { href: seekUrl, label: citation.timestamp_label || cue?.[0].trim().slice(1, -1) };
+    }
+    if (sourceMetadata?.providerCapabilities?.seekableCitations === false) return;
+    const seconds = cue
+      ? Number(cue[1] || 0) * 3600 + Number(cue[2]) * 60 + Number(cue[3])
+      : citation.timestamp_seconds;
+    const matching = seconds === undefined
+      ? timestampSegments.filter(segment => segment.timingSource !== 'inferred' && segment.text.trim() === citedLine.trim())
+      : [];
+    const offset = seconds !== undefined ? seconds * 1000 : matching.length === 1 ? matching[0].offset : undefined;
+    if (offset === undefined || !Number.isFinite(offset) || offset < 0) return;
+    return { href: youtubeMomentUrl(offset), label: formatMoment(offset) };
+  };
+  const moment = getCitedMoment();
+
   const renderHighlightedContent = () => {
     return lines.map((line, index) => {
       const lineNumber = index + 1;
       const isHighlighted = startLine > 0 && lineNumber >= startLine && lineNumber <= endLine;
       const isFirstHighlightedLine = isHighlighted && lineNumber === startLine;
+      const watch = isFirstHighlightedLine && moment?.href ? moment : undefined;
       
       return (
         <div
           key={index}
           ref={isFirstHighlightedLine ? highlightedContentRef : null}
           data-cited-line={isHighlighted ? lineNumber : undefined}
-          className={`py-2 px-3 rounded leading-relaxed ${
+          className={isVideoPassage ? `rounded-lg border-l-4 px-3 py-3 text-base leading-7 [overflow-wrap:anywhere] ${
+            isHighlighted
+              ? 'border-violet-600 bg-violet-100 text-slate-950 dark:border-violet-400 dark:bg-violet-950 dark:text-violet-50'
+              : 'border-transparent text-foreground'
+          }` : `py-2 px-3 rounded leading-relaxed ${
             isHighlighted 
               ? 'border-l-4' 
               : 'hover:bg-gray-50'
           }`}
-          style={isHighlighted ? { 
+          style={isHighlighted && !isVideoPassage ? {
             backgroundColor: '#eadef9', 
             borderLeftColor: '#9333ea' 
           } : {}}
         >
-          <span className={isHighlighted ? 'font-medium' : ''}>{line}</span>
+          {isVideoPassage && isFirstHighlightedLine && <span className="sr-only">Cited passage. </span>}
+          {watch && (
+            <a
+              href={watch.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mb-1 flex min-h-11 w-fit items-center gap-2 rounded-md bg-violet-700 px-3 text-sm font-semibold text-white no-underline hover:bg-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:focus-visible:outline-violet-300"
+            >
+              <i aria-hidden="true" className="fi fi-rr-play" />
+              Watch{watch.label && ` at ${watch.label}`} on YouTube
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+          <span className={isHighlighted ? 'font-medium' : ''}>{watch && cue ? line.slice(cue[0].length) : line}</span>
         </div>
       );
     });
@@ -217,15 +264,15 @@ const SourceContentViewer = ({
       aria-label={`${citation.source_title} source content`}
     >
       {/* Header */}
-      <div className="p-4 border-b border-gray-200 flex-shrink-0">
-        <div className="flex items-center space-x-2 mb-2">
+      <div className={isVideoPassage ? 'shrink-0 border-b border-border px-4 pb-3' : 'p-4 border-b border-gray-200 flex-shrink-0'}>
+        {!isVideoPassage && <div className="flex items-center space-x-2 mb-2">
           <div className="w-6 h-6 bg-white rounded border border-gray-200 flex items-center justify-center flex-shrink-0 overflow-hidden">
             {getSourceIcon(citation.source_type)}
           </div>
           <span className="font-medium text-gray-900 truncate">{citation.source_title}</span>
-          {citation.seek_url && (
+          {seekUrl && (
             <a
-              href={citation.seek_url}
+              href={seekUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="ml-auto rounded-md border border-red-200 px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50"
@@ -233,13 +280,13 @@ const SourceContentViewer = ({
               Watch at {citation.timestamp_label || 'cited moment'}
             </a>
           )}
-        </div>
+        </div>}
         {!isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain') && (
-          <div className="mt-3 space-y-2" aria-label="Learn from this passage">
-            <p className="text-xs text-slate-500">Highlighted passage · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
+          <div className={isVideoPassage ? "space-y-2" : "mt-3 space-y-2"} aria-label="Learn from this passage">
+            <p className={isVideoPassage ? "text-sm text-muted-foreground" : "text-xs text-slate-500"}>{isVideoPassage ? 'YouTube transcript' : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
             <div className="flex flex-wrap gap-2">
               {(['explain', 'practice'] as SourceLearningAction[]).map((action) => (
-                <Button key={action} variant="outline" size="sm" className="h-auto min-h-9 whitespace-normal border-blue-200 text-blue-700 hover:bg-blue-50" onClick={() => {
+                <Button key={action} variant="outline" size="sm" className={isVideoPassage ? 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm' : 'h-auto min-h-9 whitespace-normal border-blue-200 text-blue-700 hover:bg-blue-50'} onClick={() => {
                   const request = createSourceLearningQuestion(notebookId, citation, sourceContent, action);
                   if (request) queueSourceLearningQuestion(request);
                 }}>
@@ -252,7 +299,7 @@ const SourceContentViewer = ({
       </div>
 
 
-      {citation.source_type === 'youtube' && sourceMetadata?.providerCapabilities?.seekableCitations && timestampSegments.length > 0 && (
+      {!isVideoPassage && citation.source_type === 'youtube' && sourceMetadata?.providerCapabilities?.seekableCitations && timestampSegments.length > 0 && (
         <div className="border-b border-gray-200 bg-red-50/60 px-4 py-3 dark:border-border dark:bg-red-950/10" data-testid="youtube-transcript-timeline">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
@@ -341,7 +388,7 @@ const SourceContentViewer = ({
       {/* Content */}
       <ScrollArea className="flex-1 h-full" ref={scrollAreaViewportRef}>
         <div className="p-4 pb-24" role="region" aria-label="Source passage" tabIndex={0}>
-          <div className="prose prose-gray max-w-none space-y-1">
+          <div className={isVideoPassage ? "space-y-1" : "prose prose-gray max-w-none space-y-1"}>
             {renderHighlightedContent()}
           </div>
         </div>

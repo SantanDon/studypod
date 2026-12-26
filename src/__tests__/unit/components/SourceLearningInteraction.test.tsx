@@ -11,6 +11,18 @@ vi.mock('@/hooks/useSources', () => ({
     sources: [
       { id: 'maple', title: 'Maple', type: 'text', content: 'Maple\nTulips.', processing_status: 'completed' },
       { id: 'cedar', title: 'Cedar', type: 'text', content: 'Cedar\nThe class kept 83 gold boxes.', processing_status: 'completed' },
+      {
+        id: 'garden', title: 'Garden class', type: 'youtube', processing_status: 'completed',
+        url: 'https://www.youtube.com/watch?v=ZZZZZZZZZZZ&t=5s',
+        content: 'Introduction\n[0:18] The class used 17 blue trays.\n[0:27] The trays went outside.',
+        metadata: {
+          providerCapabilities: { seekableCitations: true },
+          transcriptSegments: [
+            { text: 'The class used 17 blue trays.', offset: 18000, duration: 9000 },
+            { text: 'The trays went outside.', offset: 27000, duration: 4000 },
+          ],
+        },
+      },
     ],
   }),
 }));
@@ -30,6 +42,69 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 
 describe('source learning passage and delivery', () => {
+  it('keeps one highlighted transcript with an exact keyboard-accessible video link and one return control', async () => {
+    const onReturn = vi.fn();
+    const onClose = vi.fn();
+    const video = { ...citation, source_id: 'garden', source_title: 'Garden class', source_type: 'youtube', chunk_lines_to: 2 };
+    const { container } = render(<SourcesSidebar notebookId="book" hasSource selectedCitation={video}
+      returnToCitationOrigin="chat" onReturnToCitationOrigin={onReturn} onCitationClose={onClose} />);
+    const watch = await screen.findByRole('link', { name: /Watch at 0:18 on YouTube/ });
+    expect(screen.getByRole('heading', { name: 'Garden class' })).toHaveFocus();
+    expect(screen.getAllByText('Garden class')).toHaveLength(1);
+    expect(screen.getAllByText(/17 blue trays/)).toHaveLength(1);
+    expect(screen.queryByTestId('youtube-transcript-timeline')).not.toBeInTheDocument();
+    const line = container.querySelector('[data-cited-line="2"]');
+    expect(line).toHaveTextContent('The class used 17 blue trays.');
+    expect(line).toContainElement(watch);
+    expect(watch).toHaveAttribute('href', 'https://www.youtube.com/watch?v=ZZZZZZZZZZZ&t=18s');
+    watch.focus();
+    expect(watch).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: /Back to/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Chat' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'javascript://youtube.com/watch?v=ZZZZZZZZZZZ',
+    'https://youtube.com.example.org/watch?v=ZZZZZZZZZZZ',
+    'http://www.youtube.com/watch?v=ZZZZZZZZZZZ',
+    'https://www.youtube.com/redirect?q=https://example.org/',
+    'invalid',
+  ])('never links an untrusted source or supplied seek URL (%s)', unsafe => {
+    const props = {
+      citation: { ...citation, source_type: 'youtube', chunk_lines_to: 2, seek_url: unsafe },
+      sourceContent: 'First\n[0:18] Hello',
+      sourceUrl: unsafe,
+      sourceMetadata: {
+        providerCapabilities: { seekableCitations: true },
+        transcriptSegments: [{ text: 'Hello', offset: 18000, duration: 3000 }],
+      },
+    };
+    const { rerender } = render(<SourceContentViewer {...props} isVideoPassage />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('[0:18] Hello')).toBeVisible();
+    rerender(<SourceContentViewer {...props} isOpenedFromSourceList />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    rerender(<SourceContentViewer {...props} isVideoPassage sourceUrl="https://youtu.be/ZZZZZZZZZZZ" />);
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://youtu.be/ZZZZZZZZZZZ?t=18s');
+  });
+
+  it('uses a supplied seek link and avoids guessing from repeated or inferred captions', () => {
+    const video = { ...citation, source_type: 'youtube', chunk_lines_to: 2 };
+    const url = 'https://www.youtube.com/watch?v=ZZZZZZZZZZZ';
+    const segment = { text: 'Hello', offset: 18000, duration: 3000 };
+    const props = { isVideoPassage: true, sourceContent: 'First\nHello', sourceUrl: url, citation: video };
+    const { rerender } = render(<SourceContentViewer {...props} sourceMetadata={{ transcriptSegments: [segment] }} />);
+    expect(screen.getByRole('link')).toHaveAttribute('href', url + '&t=18s');
+    rerender(<SourceContentViewer {...props} sourceMetadata={{ transcriptSegments: [segment, { ...segment, offset: 27000 }] }} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    rerender(<SourceContentViewer {...props} sourceMetadata={{ transcriptSegments: [{ ...segment, timingSource: 'inferred' }] }} />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    rerender(<SourceContentViewer {...props} citation={{ ...video, seek_url: url + '&t=75s', timestamp_label: '1:15' }} />);
+    expect(screen.getByRole('link', { name: /Watch at 1:15/ })).toHaveAttribute('href', url + '&t=75s');
+  });
+
   it('switches the open document to the cited passage and never falls back to stale content', async () => {
     const setSelectedCitation = vi.fn();
     const props = { notebookId: 'book', hasSource: true, setSelectedCitation };
@@ -100,7 +175,7 @@ it('finds late video passages and preserves the original offset', () => {
   const transcriptSegments = Array.from({ length: 321 }, (_, i) => ({
     text: i === 320 ? 'Closing remarks' : 'Line ' + i, offset: i * 5000, duration: 5000,
   }));
-  render(<SourceContentViewer citation={{ ...citation, source_type: 'youtube' }} sourceContent={content}
+  render(<SourceContentViewer isOpenedFromSourceList citation={{ ...citation, citation_id: -1, source_type: 'youtube', chunk_lines_from: undefined, chunk_lines_to: undefined }} sourceContent={content}
     sourceUrl="https://www.youtube.com/watch?v=OQ0OOzOwsJY" sourceMetadata={{ transcriptSegments, providerCapabilities: { seekableCitations: true } }} />);
   fireEvent.click(screen.getByText('Show more (221 left)'));
   expect(screen.getByText('Line 199')).toBeVisible();

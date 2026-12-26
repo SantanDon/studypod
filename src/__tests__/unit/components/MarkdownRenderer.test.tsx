@@ -5,6 +5,16 @@ import MarkdownRenderer, { normalizeAssistantMarkdown } from '@/components/chat/
 import { Citation } from '@/types/message';
 
 describe('MarkdownRenderer answer readability', () => {
+  it('shows a saved timestamp and source literally without activating embedded markup', () => {
+    const excerpt = '[0:18] The class used 17 trays. ![photo](https://example.org/test)';
+    const citation = { citation_id: 1, source_id: 'garden', source_title: 'Garden class', source_type: 'youtube', excerpt } as Citation;
+    const text = 'Matching passage [1]\n\n\\[0:18\\] The class used 17 trays. \\!\\[photo\\]\\(https://example.org/test\\)';
+    const { container } = render(<MarkdownRenderer content={{ segments: [{ text }], citations: [citation] }} />);
+    expect(screen.getByText(excerpt)).toBeVisible();
+    expect(screen.getByText('Garden class')).toBeVisible();
+    expect(container.querySelector('img, a')).toBeNull();
+  });
+
   it('shows a concise saved quote and opens the original evidence without editing it', () => {
     const excerpt = 'Intro. Cedar uses 17 blue trays. Extra notes.';
     const citation = { citation_id: 1, source_id: 'cedar', source_title: 'Study.pdf', source_type: 'pdf', excerpt } as Citation;

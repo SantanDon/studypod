@@ -1,5 +1,10 @@
 import type { Citation } from '@/types/message';
 
+// Match the saved extractive answer without decoding arbitrary Markdown.
+export function passageForStorage(excerpt: string) {
+  return excerpt.replace(/([\\\x60*_{}[\]()<>!#~|])/g, '\\$1').replace(/\s+/g, ' ');
+}
+
 export const revisionGuide = {
   title: 'Weekly revision planner',
   description: 'Ask what to do on Friday, then follow the citation.',
