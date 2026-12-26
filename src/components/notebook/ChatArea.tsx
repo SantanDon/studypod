@@ -539,16 +539,16 @@ const ChatArea = ({
         {/* Chat Header */}
           <div className="px-3 py-2 sm:px-5 sm:py-3 border-b border-border shrink-0 bg-background">
         <div className="max-w-4xl mx-auto">
-          <div className="studypod-chat-toolbar flex flex-wrap items-center justify-between gap-2">
+          <div className="studypod-chat-toolbar flex items-center justify-between gap-1 sm:flex-wrap sm:gap-2">
               <div className="contents sm:flex sm:items-center sm:gap-4">
                 <h2 className="sr-only">
                   {chatMode === 'agent' ? 'Explore your sources' : 'Study Chat'}
                 </h2>
-                <div className="flex bg-muted p-0.5 rounded-lg">
+                <div className="flex shrink-0 bg-muted p-0.5 rounded-lg">
                   <button 
                     onClick={() => setChatMode('study')}
                     aria-pressed={chatMode === 'study'}
-                    className={`min-h-10 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors ${chatMode === 'study' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-11 min-w-11 px-1.5 py-1 min-[360px]:px-2.5 sm:min-h-10 sm:px-3 text-sm rounded-md transition-colors ${chatMode === 'study' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     Study
                   </button>
@@ -556,15 +556,15 @@ const ChatArea = ({
                     title="Explore ideas, compare sources or try a writing prompt"
                     onClick={() => setChatMode('agent')}
                     aria-pressed={chatMode === 'agent'}
-                    className={`min-h-10 px-2.5 py-1 sm:px-3 text-sm rounded-md transition-colors flex items-center space-x-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`min-h-11 min-w-11 px-1.5 py-1 min-[360px]:px-2.5 sm:min-h-10 sm:px-3 text-sm rounded-md transition-colors flex items-center gap-1 ${chatMode === 'agent' ? 'bg-primary/10 text-primary shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground'}`}
                   >
-                    <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Explore ideas</span>
+                    <Bot className="hidden h-3.5 w-3.5 min-[360px]:block" aria-hidden="true" />
+                    <span>Explore<span className="sr-only sm:not-sr-only"> ideas</span></span>
                   </button>
                 </div>
               </div>
               
-            <div className="studypod-chat-scope min-w-0">
+            <div className="studypod-chat-scope min-w-0 max-sm:!order-none">
               <ChatEvidenceScope
                 value={chatScope}
                 onChange={(scope) => { setChatScope(scope); setHasExplicitAllScope(scope === 'all'); }}
@@ -574,7 +574,7 @@ const ChatArea = ({
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label="More chat actions" title="Response style and chat actions" className="h-11 w-11 rounded-xl">
+                <Button type="button" variant="ghost" size="icon" aria-label="More chat actions" title="Response style and chat actions" className="h-11 w-11 shrink-0 rounded-xl">
                   <Ellipsis className="h-5 w-5" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>

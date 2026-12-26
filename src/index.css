@@ -252,10 +252,34 @@
   background: var(--audio-paper);
 }
 
+.studypod-audio-studio .podcast-validation-ok {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  margin-block: 0.5rem;
+  font-size: 0.8125rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.studypod-audio-studio .podcast-validation-ok .validation-icon {
+  color: var(--audio-accent);
+  font-weight: 700;
+}
+
 .studypod-audio-studio .studypod-create {
   border-top: 1px solid var(--audio-line);
   padding-top: 16px;
   background: var(--audio-paper);
+}
+
+.studypod-listen[aria-labelledby="studypod-listen-heading"]:has(> .studypod-listen-history:empty) {
+  display: none;
+}
+
+.studypod-listen[aria-labelledby="studypod-listen-heading"]:has(> .studypod-listen-history:empty) + .studypod-create {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .studypod-audio-studio .studypod-audio-section-heading {

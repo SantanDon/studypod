@@ -152,7 +152,13 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const customizeAudioRef = useRef<HTMLButtonElement>(null);
   const customizeHeadingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (showAudioLab) requestAnimationFrame(() => customizeHeadingRef.current?.focus());
+    if (!showAudioLab) return;
+    const frame = requestAnimationFrame(() => {
+      const heading = customizeHeadingRef.current;
+      heading?.focus({ preventScroll: true });
+      heading?.closest("#studypod-audio-customize")?.scrollIntoView?.({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [showAudioLab]);
   const preparationStatus = usePodcastGenerationStore(state => state.preparation);
   const isStarting = preparationStatus?.notebookId === safeNotebookId;
@@ -1018,7 +1024,9 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                 maxLength={500}
               />
               <p id="episode-focus-hint" className="lab-hint">
-                Optional. Add a chapter, topic or question to guide AI selection.
+                {sourceReading
+                  ? "Leave blank to read in order. Choosing a focus requires a connected AI model."
+                  : "Optional. Give the hosts a topic or question to discuss."}
               </p>
             </div>
 

@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PodcastHistory } from "@/components/notebook/PodcastHistory";
 
-const mocked = vi.hoisted(() => ({ loadAudio: vi.fn(), podcasts: [] as unknown[] }))
+const mocked = vi.hoisted(() => ({
+  loadAudio: vi.fn(), podcasts: [] as unknown[], loadError: null as Error | null, retryHistory: vi.fn(),
+}))
 vi.mock("@/hooks/usePodcastHistory", () => ({
   usePodcastHistory: () => ({
     podcasts: mocked.podcasts, isLoading: false,
+    loadError: mocked.loadError, retryHistory: mocked.retryHistory,
     loadAudio: mocked.loadAudio, deletePodcast: vi.fn(), isDeleting: false,
   }),
 }));
@@ -16,7 +19,21 @@ describe("saved podcast download", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     mocked.podcasts = [];
+    mocked.loadError = null;
+    mocked.retryHistory.mockReset();
     mocked.loadAudio.mockReset();
+  });
+
+  it("leaves space for creation when empty but still exposes load failures and retry", () => {
+    const history = () => <PodcastHistory notebookId="book-1" onPlay={vi.fn()} sources={[]}
+      sourcesLoading={false} sourcesFetching={false} sourcesError={null} retrySources={vi.fn()} />;
+    const { container, rerender } = render(history());
+    expect(container).toBeEmptyDOMElement();
+    mocked.loadError = new Error("History unavailable");
+    rerender(history());
+    expect(screen.getByRole("alert")).toHaveTextContent("History unavailable");
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading episodes" }));
+    expect(mocked.retryHistory).toHaveBeenCalledOnce();
   });
 
   it("keeps one player on screen with access to all saved controls", () => {

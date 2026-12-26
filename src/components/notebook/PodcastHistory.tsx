@@ -142,12 +142,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   }
 
   if (!podcasts || podcasts.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-center text-slate-600 dark:border-border dark:bg-card dark:text-muted-foreground">
-        {errorNotice}
-        {!loadError && <p className="text-sm">No saved episodes yet.</p>}
-      </div>
-    );
+    return errorNotice;
   }
 
   const playerVisible = Boolean(currentAudioUrl && currentAudioUrl !== "webspeech_fallback");
