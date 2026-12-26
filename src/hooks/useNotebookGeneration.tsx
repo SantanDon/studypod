@@ -100,12 +100,6 @@ export const useNotebookGeneration = () => {
       filePath?: string;
       sourceType: string;
     }) => {
-      console.log("🚀 Ultra-fast notebook generation:", {
-        notebookId,
-        filePath,
-        sourceType,
-      });
-
       // Guard against missing notebook ID
       if (!notebookId) {
         throw new Error("Notebook ID is required for notebook generation");
@@ -273,8 +267,6 @@ export const useNotebookGeneration = () => {
       };
     },
     onSuccess: (data) => {
-      console.log("Notebook generation successful:", data);
-
       // Invalidate relevant queries to refresh the UI
       // Use the specific notebook ID to ensure the correct notebook is refreshed
       queryClient.invalidateQueries({ queryKey: ["notebooks"] });
@@ -283,12 +275,6 @@ export const useNotebookGeneration = () => {
       });
       // Also invalidate sources to ensure UI is updated
       queryClient.invalidateQueries({ queryKey: ["sources", data.notebookId] });
-
-      toast({
-        title: "Content Generated",
-        description:
-          "Notebook title and description have been generated successfully.",
-      });
     },
     onError: (error: unknown) => {
       console.error("Notebook generation failed:", error);

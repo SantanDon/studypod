@@ -4,7 +4,7 @@ import path from "path";
 import { readdirSync, readFileSync } from "node:fs";
 import net from "net";
 import { Agent } from "node:http";
-import { recordClientBuild } from "./scripts/cloudflare-client.mjs";
+import { captureClientSource, recordClientBuild } from "./scripts/cloudflare-client.mjs";
 
 // kokoro-js ships its voices but hardcodes remote URLs in the browser build.
 // Keep the worker and main thread on the same version as the installed engine.
@@ -74,17 +74,21 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
 
   const backendTarget = `http://127.0.0.1:${backendPort}`;
   let sameOrigin = false;
+  let sourceRoot: string;
+  let started: ReturnType<typeof captureClientSource>;
 
   return {
     plugins: [react(), bundledVoices(), {
       name: "studypod-client-receipt",
       apply: "build",
       configResolved(config) {
+        sourceRoot = config.root;
+        started = captureClientSource(sourceRoot);
         sameOrigin = !config.env.VITE_API_URL && !Object.hasOwn(config.define ?? {}, "import.meta.env.VITE_API_URL");
       },
       async writeBundle(output) {
         if (!output.dir) throw new Error("Missing client output directory");
-        await recordClientBuild(path.resolve(output.dir), sameOrigin);
+        await recordClientBuild(path.resolve(output.dir), sameOrigin, sourceRoot, started);
       },
     }, {
       name: "speech-runtime",

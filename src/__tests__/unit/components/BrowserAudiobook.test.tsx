@@ -43,6 +43,8 @@ describe("browser audiobook save feedback", () => {
     expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
     expect(stream.close).toHaveBeenCalledTimes(2);
     expect(getFileHandle.mock.calls.map(([name]) => name)).toEqual(["0001 - Garden.wav", "0002 - Garden.wav"]);
+    expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).not.toBeVisible();
+    fireEvent.click(screen.getByText("Saved folder location"));
     expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).toBeVisible();
     expect(screen.queryByText(/before closing/)).toBeNull();
     expect(screen.queryByText(/93 MB/)).toBeNull();
@@ -60,7 +62,7 @@ describe("browser audiobook save feedback", () => {
     link.addEventListener("click", e => e.preventDefault(), { once: true });
     fireEvent.click(link);
     expect(screen.getByText(/Download requested.*0001 - Garden\.wav/)).toBeVisible();
-    expect(screen.queryByText(/before closing|Saved in/)).toBeNull();
+    expect(screen.queryByText(/before closing|Saved folder location/)).toBeNull();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Narrate section" }));
     expect(await screen.findByText(/Download this WAV before closing/)).toBeVisible();
@@ -74,6 +76,7 @@ describe("browser audiobook save feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save whole book to folder" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Disk full");
     expect(screen.queryByText(/Saved 2 sections/)).toBeNull();
+    fireEvent.click(screen.getByText("Saved folder location"));
     expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Download WAV" })).toHaveAttribute("download", "0001 - Garden.wav");
     expect(screen.queryByText(/before closing/)).toBeNull();

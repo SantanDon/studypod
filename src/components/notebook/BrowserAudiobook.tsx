@@ -201,7 +201,10 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       <audio className="w-full min-w-0" aria-label={audio.title} key={audio.url} controls src={audio.url} />
       <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name} onClick={() => setDownloadRequested(true)}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
       <div className="space-y-1 text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-        {audio.savedIn && <p>Saved in <span className="font-medium text-foreground">{audio.savedIn}</span></p>}
+        {audio.savedIn && <details key={audio.savedIn}>
+          <summary className="min-h-11 cursor-pointer rounded-lg py-3 font-medium text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Saved folder location</summary>
+          <p className="select-all rounded-lg bg-muted p-2 text-foreground">{audio.savedIn}</p>
+        </details>}
         <p aria-live="polite" className="empty:hidden">
           {downloadRequested ? "Download requested. Check your browser’s downloads for " + audio.name + "."
             : !audio.savedIn && "Download this WAV before closing the panel or making another recording."}

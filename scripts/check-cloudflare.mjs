@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import worker, { PREVIEW_API, PREVIEW_WORKER, forward, routes } from '../cloudflare/worker.mjs';
 import { build, pack, limit, temporaryLimit } from './prepare-cloudflare.mjs';
-import { clientReceipt, recordClientBuild } from './cloudflare-client.mjs';
+import { captureClientSource, clientReceipt, recordClientBuild, verifyClientBuild } from './cloudflare-client.mjs';
 
 const site = 'https://preview.example';
 const req = (path, headers = {}, method = 'GET') => new Request(site + path, { method, headers });
@@ -163,8 +163,19 @@ test('production requires a complete canonical, non-preview hostname pair before
   assert.deepEqual(await readdir(dir), []);
 });
 
+// A disposable detached HEAD and untracked source exercise the real candidate
+// inventory without creating commits or touching the caller's repository.
+async function sourceFixture(root) {
+  await mkdir(join(root, '.git/refs'), { recursive: true });
+  await mkdir(join(root, '.git/objects'));
+  await writeFile(join(root, '.git/HEAD'), 'a'.repeat(40) + '\n');
+  await mkdir(join(root, 'src'));
+  await writeFile(join(root, 'src/entry.js'), 'document.title = import.meta.env.VITE_API_URL || "/api"');
+}
+
 async function webFixture(t) {
   const [dir] = await setup(t);
+  await sourceFixture(dir);
   await mkdir(join(dir, 'dist'));
   await writeFile(join(dir, 'dist/index.html'), '<title>StudyPodLM</title><body><main>Fixture</main></body>');
   await writeFile(join(dir, 'dist/test_view.html'), 'omitted');
@@ -179,8 +190,8 @@ test('the Vite receipt reflects the resolved environment of the actual build', a
   const plugin = config.plugins.find(p => p.name === 'studypod-client-receipt');
   assert.ok(plugin);
   const root = await realpath((await setup(t))[0]);
-  await writeFile(join(root, 'index.html'), '<body><script type="module" src="/entry.js"></script></body>');
-  await writeFile(join(root, 'entry.js'), 'document.title = import.meta.env.VITE_API_URL || "/api"');
+  await sourceFixture(root);
+  await writeFile(join(root, 'index.html'), '<body><script type="module" src="/src/entry.js"></script></body>');
   // Restore the caller's override even if packaging fails.
   const options = { root, plugins: [plugin], configFile: false, publicDir: false, logLevel: 'error' };
   const original = process.env.VITE_API_URL;
@@ -188,6 +199,9 @@ test('the Vite receipt reflects the resolved environment of the actual build', a
     delete process.env.VITE_API_URL;
     await bundle(options);
     await build(productionArgs, root);
+    // The unchanged dist and its original matching receipt belong to source A.
+    await writeFile(join(root, 'src/entry.js'), 'document.title = import.meta.env.VITE_API_URL || "/api/b"');
+    for (const args of [[], productionArgs]) await assert.rejects(build(args, root), /source or revision/);
     process.env.VITE_API_URL = 'https://other.example/api';
     await bundle(options);
     await assert.rejects(build(productionArgs, root), /Unset VITE_API_URL/);
@@ -196,6 +210,60 @@ test('the Vite receipt reflects the resolved environment of the actual build', a
     if (original === undefined) delete process.env.VITE_API_URL;
     else process.env.VITE_API_URL = original;
   }
+});
+
+test('receipt requires a stable build source and matching Git revision', async t => {
+  const root = await webFixture(t);
+  const dir = join(root, 'dist');
+  const original = captureClientSource(root);
+  await writeFile(join(root, '.git/HEAD'), 'b'.repeat(40) + '\n');
+  assert.equal(captureClientSource(root).sourceFingerprint, original.sourceFingerprint);
+  await assert.rejects(build([], root), /source or revision/);
+  await assert.rejects(recordClientBuild(dir, true, root, original), /changed during build/);
+  await rm(join(root, '.git'), { recursive: true });
+  await recordClientBuild(dir, true);
+  await assert.rejects(build(productionArgs, root), /source or revision/);
+});
+
+test('client manifest rejects missing CSS, replaced binaries and added assets', async t => {
+  const root = await webFixture(t);
+  const dir = join(root, 'dist');
+  await mkdir(join(dir, 'assets'));
+  const css = join(dir, 'assets/main.css');
+  const binary = join(dir, 'assets/voice.bin');
+  await writeFile(css, 'body{}');
+  await writeFile(binary, Buffer.from([1, 2]));
+  await recordClientBuild(dir, true);
+  await build(productionArgs, root);
+  await rm(css);
+  await assert.rejects(build(productionArgs, root), /Client changed after build/);
+  await writeFile(css, 'body{}');
+  await writeFile(binary, Buffer.from([2, 1]));
+  await assert.rejects(build([], root), /Client changed after build/);
+  await writeFile(binary, Buffer.from([1, 2]));
+  await writeFile(join(dir, 'extra.ico'), 'extra');
+  await assert.rejects(build([], root), /Client changed after build/);
+});
+
+test('client manifest verifies shared split WASM bytes, order, lengths and completeness', async t => {
+  const root = await webFixture(t);
+  const dir = join(root, 'dist');
+  const output = join(root, 'staged');
+  const bytes = Buffer.alloc(temporaryLimit + 1, 42);
+  for (const name of ['audio.wasm', 'copy.wasm']) await writeFile(join(dir, name), bytes);
+  await recordClientBuild(dir, true);
+  const modules = await pack(dir, output, true);
+  const parts = modules['/audio.wasm'];
+  await verifyClientBuild(dir, output, modules);
+  await assert.rejects(verifyClientBuild(dir, output, { ...modules, '/audio.wasm': [...parts].reverse() }), /split WASM/);
+  await assert.rejects(verifyClientBuild(dir, output, { '/copy.wasm': parts }), /Client changed after build/);
+  const tail = join(output, parts[1].path);
+  await writeFile(tail, Buffer.from([43]));
+  await assert.rejects(verifyClientBuild(dir, output, modules), /split WASM/);
+  await truncate(tail, 0);
+  await assert.rejects(verifyClientBuild(dir, output, modules), /split WASM/);
+  await rm(tail);
+  await assert.rejects(verifyClientBuild(dir, output, modules), /split WASM/);
 });
 
 test('both modes reject an unverified client, an API override and replaced scripts', async t => {

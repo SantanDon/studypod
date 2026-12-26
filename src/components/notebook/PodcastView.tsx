@@ -113,7 +113,9 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     ? "A connected AI model writes and checks the discussion."
     : podcastFocus.trim()
       ? "A connected AI model selects excerpts to read aloud."
-      : "Hear excerpts in source order with one or two voices.";
+      : podcastFormat === "dialogue"
+        ? "Two voices take turns reading excerpts in source order."
+        : "One voice reads excerpts in source order.";
   const sourceScopeMessage = sourcesLoading
     ? "Checking which sources are ready for audio."
     : sourcesError
@@ -956,7 +958,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
         <section className="studypod-create" aria-labelledby="studypod-create-heading">
           <div className="studypod-audio-section-heading">
-            <h3 id="studypod-create-heading">Create a podcast</h3>
+            <h3 id="studypod-create-heading">{sourceReading ? "Create a source reading" : "Create a discussion"}</h3>
             <p id="studypod-audio-source-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
           </div>
         {showAudioLab ? (
