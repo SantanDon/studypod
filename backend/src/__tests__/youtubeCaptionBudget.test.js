@@ -86,13 +86,15 @@ describe('free YouTube caption deadline', () => {
       if (url.includes('/oembed')) return json({ title: 'Lesson' });
       if (url.includes('/timedtext')) return {
         ok: true, status: 200,
-        text: async () => '<text start="3" dur="2">Seventeen blue trays.</text>',
+        text: async () => '<transcript><text start="3" dur="2">Seventeen blue trays.</text></transcript>',
       };
       return player();
     }));
     const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
-    await lookup({ query: { url: 'https://youtu.be/OQ0OOzOwsJY' } }, res, vi.fn());
+    const request = lookup({ query: { url: 'https://youtu.be/OQ0OOzOwsJY' } }, res, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
     expect(res.status).toHaveBeenCalledWith(200);
+    await request;
     expect(res.json.mock.calls[0][0].transcript[0].text).toBe('Seventeen blue trays.');
     expect(YoutubeTranscript.fetchTranscript).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
