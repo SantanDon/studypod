@@ -100,6 +100,27 @@ describe('TTS worker operation settlement', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('keeps downloading while the model makes progress', async () => {
+    const pending = manager.initialize();
+    await vi.advanceTimersByTimeAsync(110000);
+    current().emit({ type: 'progress', message: '50 MB', percentage: 60 });
+    await vi.advanceTimersByTimeAsync(30000);
+    current().emit({ type: 'ready' });
+    await pending;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('limits total initialization time even with repeated progress events', async () => {
+    const rejection = expect(manager.initialize()).rejects.toThrow('initialization timeout');
+    for (let i = 1; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(100000);
+      current().emit({ type: 'progress', message: 'Loading', percentage: i * 10 });
+    }
+    await vi.advanceTimersByTimeAsync(100000);
+    await rejection;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('times out initialization and ignores queued ready/audio callbacks from the old worker', async () => {
     const pending = manager.initialize();
     const old = current();

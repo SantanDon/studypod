@@ -10,13 +10,7 @@ import { usePodcastGenerationStore } from '@/stores/podcastGenerationStore';
 import { getStreamingTTSGenerator } from '@/lib/tts/streamingTTSGenerator';
 import './PodcastGenerationIndicator.css';
 
-interface PodcastGenerationIndicatorProps {
-  onNavigateToPodcast?: () => void;
-}
-
-const PodcastGenerationIndicator: React.FC<PodcastGenerationIndicatorProps> = ({
-  onNavigateToPodcast,
-}) => {
+const PodcastGenerationIndicator: React.FC = () => {
   // Use direct store access for the indicator (it's global, not notebook-specific)
   const isGenerating = usePodcastGenerationStore((state) => state.isGenerating);
   const progress = usePodcastGenerationStore((state) => state.progress);
@@ -62,10 +56,14 @@ const PodcastGenerationIndicator: React.FC<PodcastGenerationIndicatorProps> = ({
           <div className="indicator-pulse"></div>
         </div>
         
-        <div className="indicator-info" onClick={onNavigateToPodcast}>
-          <span className="indicator-title">Generating Podcast</span>
+        <div className="indicator-info">
+          <span className="indicator-title">{progress?.message?.startsWith('Downloading voices') ? 'Preparing voices' : 'Creating audio'}</span>
           <span className="indicator-progress">
-            {progress?.currentSegment || 0}/{progress?.totalSegments || 0} · {progress?.percentage || 0}%
+            {progress?.message?.startsWith('Downloading voices')
+              ? progress.message.replace('Downloading voices · ', '')
+              : progress?.currentSegment
+                ? `Part ${progress.currentSegment} of ${progress.totalSegments} · ${Math.round(progress.percentage)}%`
+                : `${Math.round(progress?.percentage || 0)}% complete`}
           </span>
         </div>
 

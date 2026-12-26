@@ -2,7 +2,7 @@ import StudioAudioCommandCard from './StudioAudioCommandCard';
 import { parseStudioAudioIntent, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Bot, List, Ellipsis, MessageSquare, RefreshCw, Search, Share2 } from 'lucide-react';
+import { Bot, List, Ellipsis, MessageSquare, Trash2, Search, Share2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useChatMessages, type ChatMessageRequest } from '@/hooks/useChatMessages';
@@ -519,7 +519,7 @@ const ChatArea = ({
     if (chatScope === 'active' && activeSource) {
       return `Ask only ${activeSource.title}...`;
     }
-    return chatMode === 'agent' ? "Ask your agent to analyze this notebook..." : "Start typing...";
+    return chatMode === 'agent' ? "Ask your agent to analyze this notebook..." : "Start typing a question about your sources…";
   };
   return <div className="flex-1 flex flex-col h-full overflow-hidden">
       {!hasSource && sourceCount === 0 && sourcesLoading ? (
@@ -536,9 +536,9 @@ const ChatArea = ({
         {/* Chat Header */}
           <div className="px-3 py-2 sm:px-5 sm:py-3 border-b border-border shrink-0 bg-background">
             <div className="max-w-4xl mx-auto">
-              <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-x-2 sm:gap-y-2">
               <div className="contents sm:flex sm:items-center sm:gap-4">
-                <h2 className="sr-only sm:not-sr-only sm:text-base sm:font-semibold text-foreground">
+                <h2 className="sr-only">
                   {chatMode === 'agent' ? 'Agent Collaboration' : 'Study Chat'}
                 </h2>
                 <div className="flex bg-muted p-0.5 rounded-lg">
@@ -561,22 +561,21 @@ const ChatArea = ({
               </div>
               
               <div className="hidden min-w-0 flex-wrap items-center gap-2 sm:flex">
-                {shouldShowRefreshButton && <Button variant="ghost" size="sm" onClick={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled} className="hidden sm:flex items-center space-x-2">
-                    <RefreshCw className={`h-4 w-4 ${isDeletingChatHistory ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    <span>{isDeletingChatHistory ? 'Clearing...' : 'Clear Chat'}</span>
+                {shouldShowRefreshButton && <Button variant="ghost" size="sm" aria-label={isDeletingChatHistory ? 'Clearing…' : 'Clear Chat'} title="Clear chat" onClick={handleRefreshChat} disabled={isDeletingChatHistory || isChatDisabled} className="hidden sm:flex items-center space-x-2">
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </Button>}
                 {(notebook?.joinCode || notebook?.join_code) && (
-                  <Button variant="outline" size="sm" onClick={handleShareNotebook} className="hidden sm:flex items-center space-x-2 border-gray-300 hover:bg-muted text-foreground">
+                  <Button variant="outline" size="sm" onClick={handleShareNotebook} className="hidden sm:flex items-center gap-1.5">
                     <Share2 className="h-4 w-4" aria-hidden="true" />
                     <span>Share</span>
                   </Button>
                 )}
-               <Button variant="outline" size="sm" onClick={() => setShowResearchDialog(true)} className="hidden sm:flex items-center space-x-2">
+               <Button variant="outline" size="sm" onClick={() => setShowResearchDialog(true)} aria-label="Research further" className="hidden sm:flex items-center gap-1.5">
                   <Search className="h-4 w-4" aria-hidden="true" />
-                  <span>Research Further</span>
+                  <span>Research</span>
                 </Button>
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:w-full">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:w-full sm:justify-between">
                <div className="hidden md:block">
                   <ChatEvidenceScope
                     value={chatScope}
@@ -759,7 +758,7 @@ const ChatArea = ({
       
       {/* Footer */}
       <div className="p-4 border-t border-border flex-shrink-0 bg-background dark:bg-background">
-        <p className="pr-16 text-center text-xs text-[#53676A] dark:text-[#B8CBC9] sm:pr-0 sm:text-sm">StudyPod can be inaccurate; please double-check its responses.</p>
+        <p className="pr-16 text-center text-xs text-muted-foreground sm:pr-0">Check the cited passage to verify an answer.</p>
       </div>
       
       {/* Add Sources Dialog */}

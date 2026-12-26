@@ -47,7 +47,7 @@ type StudioIcon = React.ComponentType<{ className?: string }>;
 
 interface StudioSectionHeadingProps {
   title: string;
-  description: string;
+  description?: string;
 }
 
 const StudioSectionHeading = ({ title, description }: StudioSectionHeadingProps) => (
@@ -55,7 +55,7 @@ const StudioSectionHeading = ({ title, description }: StudioSectionHeadingProps)
     <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground/75">
       {title}
     </h3>
-    <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{description}</p>
+    {description && <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>}
   </div>
 );
 
@@ -197,7 +197,7 @@ const StudioSidebar = ({
     };
     return {
       label,
-      detail: `Audio Overview uses selected passages from ready sources in this notebook.${usableSourceCount < sourceCount ? " Sources that aren't ready are skipped." : ''}`,
+      detail: usableSourceCount < sourceCount ? "Sources that aren’t ready are skipped." : "",
     };
   })();
   const hasOnlyTweets = sources && sources.length > 0 && sources.every(s => s.type === 'tweet');
@@ -307,9 +307,7 @@ const StudioSidebar = ({
           <p className="mt-1 text-xs font-medium leading-5 text-foreground">
             {sourceReadiness.label}
           </p>
-          <p className="text-xs leading-5 text-muted-foreground">
-            {sourceReadiness.detail}
-          </p>
+          {sourceReadiness.detail && <p className="text-xs leading-5 text-muted-foreground">{sourceReadiness.detail}</p>}
         </div>
         {hasOnlyTweets && (
           <span className="shrink-0 rounded-full border border-border bg-muted/45 px-2 py-1 text-xs font-medium text-muted-foreground">
@@ -330,10 +328,7 @@ const StudioSidebar = ({
         <div className="studypod-studio-sections space-y-8 p-4">
           {notebookId && (
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
-              <StudioSectionHeading
-                title="Audio Overview"
-                description="Listen to saved overviews or create a new overview from your sources."
-              />
+              <StudioSectionHeading title="Audio Overview" />
               <div data-testid="audio-overview-studio-card">
                 <PodcastView notebookId={notebookId} onOpenSource={onCitationClick} />
               </div>
@@ -343,7 +338,7 @@ const StudioSidebar = ({
           <section className="space-y-3" aria-label="Create from sources">
             <StudioSectionHeading
               title="Create from sources"
-              description="Turn notebook sources into study materials and documents."
+              description="Write a document or narrate a book."
             />
 
             <StudioActionCard

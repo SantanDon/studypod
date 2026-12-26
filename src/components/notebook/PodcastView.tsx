@@ -890,9 +890,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         )}
         <section className="studypod-listen" aria-labelledby="studypod-listen-heading">
           <div className="studypod-audio-section-heading">
-            <span className="studypod-audio-eyebrow">Listen</span>
             <h3 id="studypod-listen-heading">Saved audio overviews</h3>
-            <p>Pick up an episode you created for this notebook.</p>
           </div>
           <div className="studypod-listen-history">
             <PodcastHistory
@@ -925,9 +923,8 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
         <section className="studypod-create" aria-labelledby="studypod-create-heading">
           <div className="studypod-audio-section-heading">
-            <span className="studypod-audio-eyebrow">Create</span>
             <h3 id="studypod-create-heading">New audio overview</h3>
-            <p>{podcastType === "deep-dive" ? "Deep Dive needs a connected AI model to write and check the discussion." : podcastFocus.trim() ? "A connected AI model will select passages for your focus." : "Read passages in order with one or two voices. No chat model needed."}</p>
+            <p>{podcastType === "deep-dive" ? "Deep Dive needs a connected AI model to write and check the discussion." : podcastFocus.trim() ? "A connected AI model will select passages for your focus." : "Listen to passages in order with one or two voices."}</p>
             <p id="studypod-audio-source-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
           </div>
         {showAudioLab ? (

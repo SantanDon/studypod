@@ -51,6 +51,7 @@ class TTSWorkerManager {
     reject: (error: Error) => void;
     timer: ReturnType<typeof setTimeout>;
     onProgress?: ProgressCallback;
+    refreshTimeout: () => void;
   } | null = null;
   private webgpuAvailable: boolean | null = null;
 
@@ -95,12 +96,18 @@ class TTSWorkerManager {
     };
 
     const promise = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const deadline = Date.now() + 10 * 60_000;
+      const expire = () => {
         if (this.worker === worker) {
           this.disposeWorker(new Error('Worker initialization timeout - model loading took too long. This may be due to slow network or large model size.'));
         }
-      }, 120000);
-      this.initialization = { resolve, reject, timer, onProgress };
+      };
+      const refreshTimeout = () => {
+        if (!this.initialization || this.worker !== worker) return;
+        clearTimeout(this.initialization.timer);
+        this.initialization.timer = setTimeout(expire, Math.min(120_000, Math.max(0, deadline - Date.now())));
+      };
+      this.initialization = { resolve, reject, timer: setTimeout(expire, 120_000), onProgress, refreshTimeout };
     });
     this.initPromise = promise;
     try {
@@ -191,7 +198,10 @@ class TTSWorkerManager {
         break;
       case 'progress':
         if (id) this.progressCallbacks.get(id)?.(message || '', percentage || 0);
-        else this.initialization?.onProgress?.(message || '', percentage || 0);
+        else {
+          this.initialization?.refreshTimeout();
+          this.initialization?.onProgress?.(message || '', percentage || 0);
+        }
         break;
       case 'webgpu-status':
         this.webgpuAvailable = webgpuAvailable || false;

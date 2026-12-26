@@ -255,7 +255,7 @@ class StreamingTTSGenerator {
             phase: "loading",
             currentSegment: 0,
             totalSegments: script.segments.length,
-            percentage: Math.min(20, 5 + pct * 0.15),
+            percentage: Math.min(20, Math.round(5 + pct * 0.15)),
             message: msg,
             canPlay: false,
             usingKokoro: true,

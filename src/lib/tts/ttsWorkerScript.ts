@@ -56,38 +56,29 @@ async function initializeKokoro(): Promise<void> {
   isInitializing = true;
   
   try {
-    postResponse({
-      type: 'progress',
-      message: 'Loading Kokoro TTS model...',
-      percentage: 10,
-    });
-
-    // Dynamic import of Kokoro
+    postResponse({ type: 'progress', message: 'Preparing the voices on this device…', percentage: 10 });
     const { KokoroTTS } = await import('kokoro-js');
-    
-    postResponse({
-      type: 'progress',
-      message: 'Initializing model (this may take a moment)...',
-      percentage: 30,
+
+    // The compact ONNX model keeps the first download and peak memory low on mobile.
+    let reported = -1;
+    kokoroInstance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+      device: 'wasm',
+      dtype: 'q8',
+      progress_callback(event) {
+        if (event.status !== 'progress' || !event.file.endsWith('.onnx')) return;
+        const mb = Math.floor(event.loaded / 1_000_000);
+        if (mb <= reported) return;
+        reported = mb;
+        const total = event.total > 0 ? Math.ceil(event.total / 1_000_000) : 0;
+        const progress = total ? Math.min(1, mb / total) : 0;
+        postResponse({
+          type: 'progress',
+          message: `Downloading voices · ${mb}${total ? ' of ' + total : ''} MB`,
+          percentage: 20 + Math.round(70 * progress),
+        });
+      },
     });
 
-    // For stability and to prevent silent/garbled audio issues in WebGPU workers, we use WASM fp32 by default.
-    const device = 'wasm';
-    const dtype = 'fp32';
-
-    postResponse({
-      type: 'progress',
-      message: `Loading Kokoro TTS model (WASM fp32)...`,
-      percentage: 40,
-    });
-
-    const options: { dtype: 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16'; device: 'wasm' | 'webgpu' | 'cpu' } = {
-      dtype,
-      device,
-    };
-
-    kokoroInstance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', options);
-    
     // List available voices for debugging
     try {
       const voices = kokoroInstance.list_voices?.() || [];

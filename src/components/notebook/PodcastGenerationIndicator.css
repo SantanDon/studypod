@@ -74,14 +74,9 @@
 
 .indicator-info {
   flex: 1;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.indicator-info:hover .indicator-title {
-  color: hsl(var(--primary-foreground));
 }
 
 .indicator-title {
@@ -93,8 +88,8 @@
 }
 
 .indicator-progress {
-  font-size: 11px;
-  color: #64748b;
+  font-size: 12px;
+  color: #cbd5e1;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
