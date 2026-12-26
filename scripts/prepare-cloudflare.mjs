@@ -3,6 +3,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, writeF
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PREVIEW_API, PREVIEW_WORKER, productionRoute, routes } from '../cloudflare/worker.mjs';
+import { clientReceipt, verifyClientBuild } from './cloudflare-client.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 export const limit = 25 * 1024 * 1024;
@@ -18,7 +19,7 @@ export async function pack(input, output, temporary = false) {
     const rel = file.slice(input.length + 1).replaceAll('\\', '/');
     if (entry.isSymbolicLink()) throw new Error('Unexpected symlink in web build');
     if (!entry.isFile() || rel.endsWith('.map') ||
-        ['test_view.html', 'API_HEADLESS.md', 'sitemap.xml'].includes(rel)) continue;
+        [clientReceipt, 'test_view.html', 'API_HEADLESS.md', 'sitemap.xml'].includes(rel)) continue;
     if (rel.split('/').some(x => x.startsWith('.')) ||
         /\.(?:pem|key|env|log|sqlite|db|bak|toml)$/i.test(rel) || /^_(headers|worker|redirects)/.test(rel)) {
       throw new Error('Unexpected private or reserved file in web build: ' + rel);
@@ -78,10 +79,11 @@ export async function build(args = [], root = projectRoot) {
   const page = join(assets, 'index.html');
   const html = await readFile(page, 'utf8');
   if (!html.includes('<body>')) throw new Error('Missing document body');
+  if (production && (html.includes('Test accounts and sample files only.') || html.includes('StudyPod · Preview'))) {
+    throw new Error('Refusing to package a preview document for production');
+  }
+  await verifyClientBuild(input, assets);
   if (production) {
-    if (html.includes('Test accounts and sample files only.') || html.includes('StudyPod · Preview')) {
-      throw new Error('Refusing to package a preview document for production');
-    }
     await copyFile(join(projectRoot, 'cloudflare/worker.mjs'), join(bundle, 'worker.mjs'));
     await writeFile(join(bundle, 'entry.mjs'),
       "import { createProductionWorker } from './worker.mjs';\n" +

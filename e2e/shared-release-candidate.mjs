@@ -2,16 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { candidateInputPaths } from './candidate-inputs.mjs';
+import { candidateInputPaths, isSafeCandidatePath } from './candidate-inputs.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 export function sharedCandidatePaths(paths) {
-  const excluded = /(?:^|\/)(?:node_modules|uploads|\.ai-bridge|\.cache|\.git|dist|coverage|test-results|playwright-report|blob-report|\.env[^/]*|credentials?(?:\.[^/]*)?|secrets?(?:\.[^/]*)?)(?:\/|$)|\.private\./i;
-  const selected = candidateInputPaths(paths).filter(path => !excluded.test(path));
+  const selected = candidateInputPaths(paths);
   for (const path of paths) {
-    if (typeof path !== 'string' || path.includes('\\') || path.split('/').some(part => !part || part === '.' || part === '..') || excluded.test(path)) continue;
-    if (/^(?:api\/.*\.[cm]?[jt]sx?|backend\/python\/.*\.(?:py|txt)|e2e\/(?:fixtures|shared-account-fixtures)\/.*\.(?:pdf|epub|docx?|pptx?|xlsx?|txt|csv|md|wav|mp3|mp4|webm))$/i.test(path)) selected.push(path);
+    if (!isSafeCandidatePath(path)) continue;
+    if (/^(?:backend\/python\/.*\.txt|e2e\/(?:fixtures|shared-account-fixtures)\/.*\.(?:pdf|epub|docx?|pptx?|xlsx?|txt|csv|md|wav|mp3|mp4|webm))$/i.test(path)) selected.push(path);
   }
   return [...new Set(selected)].sort();
 }

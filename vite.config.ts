@@ -1,9 +1,10 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { readdirSync, readFileSync } from "node:fs";
 import net from "net";
 import { Agent } from "node:http";
+import { recordClientBuild } from "./scripts/cloudflare-client.mjs";
 
 // kokoro-js ships its voices but hardcodes remote URLs in the browser build.
 // Keep the worker and main thread on the same version as the installed engine.
@@ -20,7 +21,7 @@ const bundledVoices = () => ({
 });
 
 // https://vitejs.dev/config/
-export default defineConfig(async ({ mode }) => {
+export default defineConfig(async ({ mode }): Promise<UserConfig> => {
   const env = loadEnv(mode, process.cwd(), "");
   const configuredApiPort = process.env.VITE_API_PORT || env.VITE_API_PORT;
   const explicit =
@@ -72,9 +73,20 @@ export default defineConfig(async ({ mode }) => {
   }
 
   const backendTarget = `http://127.0.0.1:${backendPort}`;
+  let sameOrigin = false;
 
   return {
     plugins: [react(), bundledVoices(), {
+      name: "studypod-client-receipt",
+      apply: "build",
+      configResolved(config) {
+        sameOrigin = !config.env.VITE_API_URL && !Object.hasOwn(config.define ?? {}, "import.meta.env.VITE_API_URL");
+      },
+      async writeBundle(output) {
+        if (!output.dir) throw new Error("Missing client output directory");
+        await recordClientBuild(path.resolve(output.dir), sameOrigin);
+      },
+    }, {
       name: "speech-runtime",
       apply: "build",
       generateBundle() {
@@ -113,7 +125,7 @@ export default defineConfig(async ({ mode }) => {
           configure: (proxy) => {
             proxy.on("error", (error) => {
               console.error(
-                `\n[vite proxy] /api → ${backendTarget} failed: ${error.code}\n` +
+                `\n[vite proxy] /api → ${backendTarget} failed: ${"code" in error ? error.code : error.message}\n` +
                   `  Is the backend running? Check the backend log for ` +
                   `"StudyPod Phoenix running on http://127.0.0.1:PORT".\n`,
               );

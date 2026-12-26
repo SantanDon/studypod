@@ -9,6 +9,9 @@ const additional = [
   'backend/package.json', 'backend/package-lock.json', 'index.html', 'scripts/install-backend.js', 'scripts/validate-production-env.mjs', 'vitest.config.ts', 'eslint.config.js',
   'cloudflare/_headers', 'cloudflare/entry.mjs', 'cloudflare/worker.mjs', 'cloudflare/lib/router.ts', 'render.yaml',
   'vercel.json', '.vercelignore', 'Dockerfile', '.dockerignore',
+  'vendor/domutils-compat/index.js', 'vendor/domutils-compat/package.json', 'public/favicon.ico', 'public/robots.txt',
+  'postcss.config.js', 'tailwind.config.ts', '.github/workflows/quality.yml',
+  'api/[...route].js', 'api/youtube-edge.js', 'backend/python/chatterbox_server.py', 'backend/python/requirements-chatterbox.txt',
 ];
 const executable = ['src/main.tsx', 'public/brand.svg', 'e2e/full-flow.config.ts', 'backend/src/server.js', 'backend/scripts/migrate.mjs', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.app.json', 'playwright.config.ts'];
 const excluded = [
@@ -16,6 +19,11 @@ const excluded = [
   '.cloudflare/wrangler.json', '.cloudflare/assets/runtime.js', '.cloudflare-next/assets/main.js', 'cloudflare/.wrangler/tmp/worker.mjs',
   'cloudflare/credentials.js', 'cloudflare/.env.js', 'cloudflare/secrets/key.ts', 'cloudflare/worker.private.mjs', 'cloudflare/uploads/runtime.js',
   'cloudflare/dist/worker.js', 'cloudflare/test-results/fixture.ts', 'cloudflare/_headers.bak', 'cloudflare/../render.yaml', 'render.private.yaml', 'scripts/unrelated.yaml',
+  'vendor/other/index.js', 'vendor/domutils-compat/notes.js', 'vendor/domutils-compat/credentials.json', 'vendor/domutils-compat/.env.js',
+  'public/report.txt', 'public/nested/favicon.ico', 'public/uploads/file.js', 'public/robots.private.txt',
+  'e2e/test-results/report.json', 'e2e/playwright-report/result.json', 'e2e/blob-report/report.json',
+  '.github/workflows/unrelated.yml', '.cloudflare-production.local/bundle/worker.mjs', '.cloudflare-production-next.local/bundle/entry.mjs',
+  'api/.env.js', 'api/uploads/session.js', 'backend/python/secret.py', 'backend/python/notes.txt', 'backend/python/key.private.py',
 ];
 
 test('candidate inventory includes dependency, entrypoint and gate changes without admitting secrets or artifacts', () => {

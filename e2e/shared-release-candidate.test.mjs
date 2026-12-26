@@ -33,6 +33,22 @@ test('shared candidate binds deployment sources once and ignores private and gen
   assert.deepEqual(sharedCandidatePaths([...deployment, ...ignored, ...deployment]), deployment.sort());
 });
 
+test('shared releases bind the local dependency, shipped public files and build inputs without broadening file types', () => {
+  const kept = [
+    'vendor/domutils-compat/index.js', 'vendor/domutils-compat/package.json', 'public/favicon.ico', 'public/robots.txt',
+    'postcss.config.js', 'tailwind.config.ts', '.github/workflows/quality.yml',
+    'api/youtube-edge.js', 'backend/python/chatterbox_server.py', 'backend/python/requirements-chatterbox.txt',
+    'e2e/shared-account-fixtures/example.txt',
+  ];
+  const excluded = [
+    'vendor/domutils-compat/secret.js', 'vendor/domutils-compat/extra.js', 'vendor/unrelated/package.json',
+    'public/unknown.ico', 'public/other.txt', 'public/nested/robots.txt', 'public/../public/robots.txt',
+    '.github/workflows/private.yml', 'api/uploads/file.js', 'backend/python/credentials.txt', 'backend/python/.env.py',
+    'e2e/shared-account-fixtures/doc.private.txt', 'e2e/fixtures/uploads/account.pdf', '.cloudflare-production.local/bundle/entry.mjs',
+  ];
+  assert.deepEqual(sharedCandidatePaths([...kept, ...excluded, ...kept]), kept.sort());
+});
+
 test('fingerprint observes dirty content, untracked test additions, and tracked deletions', () => {
   const root = mkdtempSync(join(tmpdir(), 'studypod-candidate-'));
   const git = args => execFileSync('git', args, { cwd: root, windowsHide: true, stdio: 'pipe' });

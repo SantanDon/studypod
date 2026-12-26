@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import worker, { PREVIEW_API, PREVIEW_WORKER, forward, routes } from '../cloudflare/worker.mjs';
 import { build, pack, limit, temporaryLimit } from './prepare-cloudflare.mjs';
+import { clientReceipt, recordClientBuild } from './cloudflare-client.mjs';
 
 const site = 'https://preview.example';
 const req = (path, headers = {}, method = 'GET') => new Request(site + path, { method, headers });
@@ -166,9 +167,53 @@ async function webFixture(t) {
   const [dir] = await setup(t);
   await mkdir(join(dir, 'dist'));
   await writeFile(join(dir, 'dist/index.html'), '<title>StudyPodLM</title><body><main>Fixture</main></body>');
+  await writeFile(join(dir, 'dist/test_view.html'), 'omitted');
+  await recordClientBuild(join(dir, 'dist'), true);
   // Windows can expose the temp directory through an 8.3 alias.
   return realpath(dir);
 }
+
+test('the Vite receipt reflects the resolved environment of the actual build', async t => {
+  const { build: bundle, loadConfigFromFile } = await import('vite');
+  const { config } = await loadConfigFromFile({ command: 'build', mode: 'production' }, 'vite.config.ts');
+  const plugin = config.plugins.find(p => p.name === 'studypod-client-receipt');
+  assert.ok(plugin);
+  const root = await realpath((await setup(t))[0]);
+  await writeFile(join(root, 'index.html'), '<body><script type="module" src="/entry.js"></script></body>');
+  await writeFile(join(root, 'entry.js'), 'document.title = import.meta.env.VITE_API_URL || "/api"');
+  // Restore the caller's override even if packaging fails.
+  const options = { root, plugins: [plugin], configFile: false, publicDir: false, logLevel: 'error' };
+  const original = process.env.VITE_API_URL;
+  try {
+    delete process.env.VITE_API_URL;
+    await bundle(options);
+    await build(productionArgs, root);
+    process.env.VITE_API_URL = 'https://other.example/api';
+    await bundle(options);
+    await assert.rejects(build(productionArgs, root), /Unset VITE_API_URL/);
+    assert.doesNotMatch(await readFile(join(root, 'dist', clientReceipt), 'utf8'), /other\.example/);
+  } finally {
+    if (original === undefined) delete process.env.VITE_API_URL;
+    else process.env.VITE_API_URL = original;
+  }
+});
+
+test('both modes reject an unverified client, an API override and replaced scripts', async t => {
+  const root = await webFixture(t);
+  const dir = join(root, 'dist');
+  const script = join(dir, 'client.js');
+  for (const args of [[], productionArgs]) {
+    await writeFile(script, 'fetch("/api/user/profile")');
+    await rm(join(dir, clientReceipt));
+    await assert.rejects(build(args, root), /Missing or unreadable client receipt/);
+    await recordClientBuild(dir, false);
+    await assert.rejects(build(args, root), /Unset VITE_API_URL/);
+    await recordClientBuild(dir, true);
+    await build(args, root);
+    await writeFile(script, 'fetch("https://other.example/api")');
+    await assert.rejects(build(args, root), /Client changed after build/);
+  }
+});
 
 test('production and preview rebuild independently and keep Worker code out of public assets', async t => {
   const root = await webFixture(t);
