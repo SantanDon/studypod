@@ -46,6 +46,40 @@ beforeEach(() => {
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); vi.restoreAllMocks(); });
 
 describe('signed-in chat failure and retry', () => {
+  it('quotes the selected PDF with an exact citation and retries only the failed save', async () => {
+    const view = setup();
+    const request = { ...draft, content: 'How many blue trays does the Cedar experiment use?' };
+    const excerpt = 'The Cedar experiment uses 17 blue trays.';
+    mocks.send.mockRejectedValue(failure(503, 'PROVIDER_UNAVAILABLE', 'Model offline'));
+    mocks.localContext.mockResolvedValue({ notebookId: draft.notebookId, sources: [
+      { id: 'other', title: 'Other', type: 'pdf', content: 'The Cedar experiment uses 95 blue trays.' },
+      { id: 'owned-source', title: 'Cedar', type: 'pdf', content: excerpt }
+    ] });
+    mocks.saveLocalTurn.mockRejectedValueOnce(new Error('Interrupted')).mockResolvedValueOnce({});
+    await act(async () => {
+      await expect(view.result.current.sendMessageAsync(request)).rejects.toThrow('Interrupted');
+      await view.result.current.sendMessageAsync(request);
+    });
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.saveLocalTurn.mock.calls[1]).toEqual(mocks.saveLocalTurn.mock.calls[0]);
+    expect(mocks.saveLocalTurn).toHaveBeenCalledWith(draft.notebookId, expect.objectContaining({
+      answer: 'Matching passage [1]\n\n' + excerpt, sourceIds: draft.sourceIds,
+      citationMap: [{ citationId: 1, sourceId: 'owned-source', excerpt }]
+    }), 'test-session');
+  });
+
+  it('does not invent a passage or search outside selected sources', async () => {
+    const view = setup();
+    mocks.send.mockRejectedValue(failure(503, 'PROVIDER_UNAVAILABLE', 'Model offline'));
+    mocks.localContext.mockResolvedValue({ notebookId: draft.notebookId, sources: [
+      { id: 'other', title: 'Space', type: 'pdf', content: 'Saturn has rings.' },
+      { id: 'owned-source', title: 'Cedar', type: 'pdf', content: 'Cedar uses blue trays.' }
+    ] });
+    await act(async () => {
+      await expect(view.result.current.sendMessageAsync({ ...draft, content: 'Does Saturn have rings?' })).rejects.toThrow('Model offline');
+    });
+    expect(mocks.saveLocalTurn).not.toHaveBeenCalled();
+  });
   it('never forwards a guest-only search after sign-in', async () => {
     const view = setup();
     await act(async () => {

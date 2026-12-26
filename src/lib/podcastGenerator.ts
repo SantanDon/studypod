@@ -287,6 +287,7 @@ export async function generatePodcastScript(
   content: string,
   options?: {
     modelName?: string;
+    selection?: 'source-order' | 'model';
     userNotes?: string;
     host1Name?: string;
     host2Name?: string;
@@ -343,7 +344,25 @@ ${JSON.stringify(options.userNotes.slice(0, 2000))}`;
   let compiled: ReturnType<typeof compilePodcastEvidence>;
   let discussion: ReturnType<typeof compileDiscussionSections> | undefined;
   let consideredPassages = evidence.passages.length;
-  if (podcastType === 'deep-dive') {
+  if (options?.selection === 'source-order' && podcastType !== 'deep-dive') {
+    // This is an explicit reading mode. Never silently substitute it for a discussion.
+    const ids: string[] = [];
+    let reading: typeof compiled | undefined;
+    for (const passage of evidence.passages) {
+      options.signal?.throwIfAborted();
+      if (isLikelyNonSubstantiveFrontMatter(passage.text)) continue;
+      try {
+        reading = compilePodcastEvidence(JSON.stringify({ passageIds: [...ids, passage.id] }),
+          evidence.passages, host1Name, host2Name, format === 'solo', podcastType, ceiling);
+        ids.push(passage.id);
+      } catch (error) {
+        if (!(error instanceof Error && error.message.startsWith('The selected complete passages and framing total '))) throw error;
+        if (reading) break;
+      }
+    }
+    if (!reading) throw new PodcastGenerationError('No complete passage fits this reading. Select a shorter section or a longer format.');
+    compiled = { ...reading, title: 'Guided source reading' };
+  } else if (podcastType === 'deep-dive') {
     const deadlineAt = Math.min(options?.deadlineAt ?? Infinity, Date.now() + 90 * 60_000);
     const model = options?.modelName || getModelForTask('chat');
     const checkCancellation = () => {

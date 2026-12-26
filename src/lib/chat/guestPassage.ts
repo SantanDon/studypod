@@ -1,4 +1,3 @@
-import type { LocalSource } from '@/services/localStorageService';
 import type { Citation } from '@/types/message';
 
 export const revisionGuide = {
@@ -18,7 +17,7 @@ const ignored = new Set('a an and are at be can could did do does find for from 
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => tokens(text).filter(word => !ignored.has(word));
 
-export function findGuestPassage(question: string, sources: LocalSource[]): Citation | undefined {
+export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: string; title: string; type: string; content?: string | null }>): Citation | undefined {
   // Keep topic words together even when a question introduces a speaker.
   const topic = question.match(/\b(?:say|says|said|write|writes|wrote) about (.+)/iu)?.[1];
   const phrase = terms(topic || question);

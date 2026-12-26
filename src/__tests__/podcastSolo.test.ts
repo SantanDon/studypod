@@ -20,3 +20,11 @@ it("rejects invented model-written solo dialogue",async()=>{
   vi.mocked(chatCompletion).mockResolvedValue('{"title":"Results","segments":[{"speaker":"Alex","text":"The planned trial succeeded."}]}');
   await expect(generatePodcastScript('The trial is only planned.',{format:'solo'})).rejects.toThrow(/model-written narration/);
 });
+it("reads actual passages with two speakers without calling an AI provider", async () => {
+  const source = "The Cedar experiment uses 17 blue trays. Testing has not yet begun.";
+  const script = await generatePodcastScript(source, { selection: 'source-order', format: 'dialogue' });
+  expect(chatCompletion).not.toHaveBeenCalled();
+  expect(script.segments.some(s => s.text === source)).toBe(true);
+  expect(new Set(script.segments.map(s => s.speaker))).toEqual(new Set(['Alex', 'Sarah']));
+  expect(script.metadata.narrationMode).toBe('guided-source');
+});

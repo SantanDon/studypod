@@ -204,20 +204,17 @@ const TTSProviderSettings: React.FC<TTSProviderSettingsProps> = ({
               <SelectContent>
                 <SelectItem value="kokoro">
                   <div className="flex items-center gap-2">
-                    <span>🎙️ Kokoro TTS</span>
-                    <span className="text-xs text-green-600">(Recommended - High Quality)</span>
+                    <span>Kokoro · On this device</span>
                   </div>
                 </SelectItem>
                 <SelectItem value="ultimate-tts">
                   <div className="flex items-center gap-2">
-                    <span>🔧 Ultimate TTS Studio</span>
-                    <span className="text-xs text-gray-500">(Local Server)</span>
+                    <span>Ultimate TTS Studio · Local server</span>
                   </div>
                 </SelectItem>
                 <SelectItem value="web-speech">
                   <div className="flex items-center gap-2">
-                    <span>🔊 Web Speech API</span>
-                    <span className="text-xs text-gray-500">(Browser Fallback)</span>
+                    <span>Browser voice · Playback only</span>
                   </div>
                 </SelectItem>
               </SelectContent>
@@ -226,17 +223,10 @@ const TTSProviderSettings: React.FC<TTSProviderSettingsProps> = ({
 
           {/* Kokoro TTS Info */}
           {ttsConfig.provider === 'kokoro' && (
-            <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-              <div className="flex items-center gap-2 text-green-700 font-medium mb-2">
-                <i className="fi fi-rr-check-circle"></i>
-                Ready to Use - No Setup Required!
-              </div>
-              <p className="text-sm text-green-600">
-                Kokoro TTS runs directly in your browser using AI. The first generation 
-                may take a moment to load the model (~80MB), then it's fast!
-              </p>
-              <p className="text-xs text-green-500 mt-2">
-                ✨ High-quality voices • 🔒 100% private • 💰 Completely free
+            <div className="rounded-xl border border-border bg-muted/50 p-4 text-foreground">
+              <p className="text-sm font-medium">Voices run on your device</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                Your first recording downloads the voice model. Keep this tab open until the audio is ready to play or download.
               </p>
             </div>
           )}

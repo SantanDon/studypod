@@ -646,8 +646,8 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       });
     };
     toast({
-      title: "Starting Generation",
-      description: "Preparing podcast script...",
+      title: "Preparing your audio",
+      description: "Selecting passages from your sources…",
     });
 
     try {
@@ -694,6 +694,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       }
 
       const generatedScript = await generatePodcastScript(combinedContent, {
+        selection: podcastType === "deep-dive" || generationFocus.trim() ? "model" : "source-order",
         userNotes: combinedNotes,
         host1Name: host1,
         host2Name: host2,
@@ -926,21 +927,9 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           <div className="studypod-audio-section-heading">
             <span className="studypod-audio-eyebrow">Create</span>
             <h3 id="studypod-create-heading">New audio overview</h3>
-            <p>Listen to source readings or explore ideas with a Deep Dive discussion.</p>
+            <p>{podcastType === "deep-dive" ? "Deep Dive needs a connected AI model to write and check the discussion." : podcastFocus.trim() ? "A connected AI model will select passages for your focus." : "Read passages in order with one or two voices. No chat model needed."}</p>
             <p id="studypod-audio-source-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
           </div>
-        <div className="podcast-header">
-          <div className="podcast-icon">
-            <FontAwesomeIcon icon={faMicrophone} />
-          </div>
-          <div className="podcast-title-section">
-            <h3 className="podcast-title">Audio Overview</h3>
-            <p className="podcast-subtitle">
-              Choose a source reading or a discussion grounded in your material.
-            </p>
-          </div>
-        </div>
-
         {showAudioLab ? (
           <div id="studypod-audio-customize" className="audio-lab-overlay glassmorphism">
             <div className="audio-lab-header">
@@ -1005,7 +994,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
             <div className="lab-length-selector">
               <Label>
-                <FontAwesomeIcon icon={faHourglassHalf} /> How much of your sources to cover
+                <FontAwesomeIcon icon={faHourglassHalf} /> Reading length or discussion
               </Label>
               <Tabs
                 value={podcastType}
@@ -1022,11 +1011,11 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
               </Tabs>
               <p className="lab-hint">
                 {podcastType === "brief" &&
-                  "Fewer complete passages from your sources."}
+                  "A short reading of selected passages."}
                 {podcastType === "standard" &&
-                  "A standard selection of complete passages. Length depends on your sources."}
+                  "A longer reading with pauses to reflect."}
                 {podcastType === "deep-dive" &&
-                  "Explores the main ideas, reasoning, examples and limitations across your selected text. Substantial chapters aim for about 20–30 minutes; shorter sources stay concise, without filler."}
+                  "An AI discussion of the evidence and its limits. Longer sections can take 20–30 minutes."}
               </p>
             </div>
 

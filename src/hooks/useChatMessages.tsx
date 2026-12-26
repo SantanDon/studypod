@@ -314,18 +314,18 @@ export const useChatMessages = (
       }
 
       if (session?.access_token) {
+        const turnKey = localTurnKey(messageData);
+        const pending = pendingLocalTurn.current;
+        if (!messageData.saveAsNote && pending?.key === turnKey) {
+          await ApiService.saveLocalChatTurn(messageData.notebookId, pending.payload, session.access_token);
+          pendingLocalTurn.current = null;
+          return { response: pending.payload.answer, notebookId: messageData.notebookId };
+        }
         if (isOllamaEnabled() || isCompatibleLocalModelSelected()) {
           if (messageData.saveAsNote) {
             const error = new Error("Save as note is not supported for local chat yet. No message was sent.") as Error & { code: string };
             error.code = "LOCAL_CHAT_UNSUPPORTED_ACTION";
             throw error;
-          }
-          const turnKey = localTurnKey(messageData);
-          const pending = pendingLocalTurn.current;
-          if (pending?.key === turnKey) {
-            await ApiService.saveLocalChatTurn(messageData.notebookId, pending.payload, session.access_token);
-            pendingLocalTurn.current = null;
-            return { response: pending.payload.answer, notebookId: messageData.notebookId };
           }
           const selectedModel = getLocalModelSettings().model || "default";
           const completedStageMs: Partial<Record<LocalChatStage, number>> = {};
@@ -503,18 +503,48 @@ ${evidence}` },
             : null;
           return { response: answer, notebookId: messageData.notebookId };
         }
-        // Cloud account - send via backend generic API
-        const result = await ApiService.sendChatMessage(
-          messageData.notebookId, 
-          { 
-            message: messageData.content, 
-            saveAsNote: messageData.saveAsNote,
-            responseStyle: messageData.responseStyle,
-            sourceIds: messageData.sourceIds,
-          }, 
-          session.access_token
-        );
-        return { response: result.answer, notebookId: messageData.notebookId };
+        try {
+          const result = await ApiService.sendChatMessage(
+            messageData.notebookId,
+            {
+              message: messageData.content,
+              saveAsNote: messageData.saveAsNote,
+              responseStyle: messageData.responseStyle,
+              sourceIds: messageData.sourceIds,
+            },
+            session.access_token
+          );
+          return { response: result.answer, notebookId: messageData.notebookId };
+        } catch (error) {
+          // A missing hosted model must not make a signed-in reader lose passage search.
+          const failure = error as { status?: number; code?: string };
+          if (failure?.status !== 503 || failure.code !== 'PROVIDER_UNAVAILABLE' ||
+              messageData.saveAsNote || getPersonalProviderConnection()) throw error;
+          const context = await ApiService.getLocalChatContext(
+            messageData.notebookId, messageData.sourceIds, session.access_token, messageData.content
+          );
+          if (!context || context.notebookId !== messageData.notebookId || context.sectionScope?.matched === false) throw error;
+          const sources = context.sources.filter(source => !messageData.sourceIds || messageData.sourceIds.includes(source.id));
+          const citation = findGuestPassage(messageData.content, sources);
+          const excerpt = citation?.excerpt;
+          if (!citation || !excerpt || excerpt.length > 1200 || /\[\d+\]|\bsource:\s*\w+/i.test(excerpt)) throw error;
+          const sourceIds = sources.map(source => source.id);
+          const citationId = sourceIds.indexOf(citation.source_id) + 1;
+          if (!citationId) throw error;
+          // Keep raw source text in the verified citation, never interpret its Markdown as instructions or media.
+          const quote = excerpt.replace(/([\\\x60*_{}[\]()<>!#~|])/g, '\\$1').replace(/\s+/g, ' ');
+          const payload = {
+            turnId: globalThis.crypto.randomUUID(),
+            question: messageData.content,
+            answer: 'Matching passage [' + citationId + ']\n\n' + quote,
+            sourceIds,
+            citationMap: [{ citationId, sourceId: citation.source_id, excerpt }],
+          };
+          pendingLocalTurn.current = { key: turnKey, payload };
+          await ApiService.saveLocalChatTurn(messageData.notebookId, payload, session.access_token);
+          pendingLocalTurn.current = null;
+          return { response: payload.answer, notebookId: messageData.notebookId };
+        }
       }
 
       // Guest account - local processing
