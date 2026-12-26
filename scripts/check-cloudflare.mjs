@@ -102,11 +102,19 @@ test('MCP accepts non-browser bearer clients and YouTube uses the protected tran
     return new Response('ok');
   });
   assert.equal((await forward(req('/api/youtube-edge?videoId=x'), PREVIEW_API, deny)).status, 400);
-  await forward(req('/api/youtube-edge?videoId=I8t4ZL7ZL64&language=en'), PREVIEW_API, url => {
+  const recovered = await forward(req('/api/youtube-edge?videoId=I8t4ZL7ZL64&language=en'), PREVIEW_API, url => {
     assert.equal(new URL(url).pathname, '/api/youtube/youtube-transcript');
     assert.equal(new URL(url).searchParams.get('url'), 'https://www.youtube.com/watch?v=I8t4ZL7ZL64');
     return new Response('ok');
   });
+  assert.equal(recovered.headers.get('x-studypod-transcript-route'), 'shared');
+  const partial = await forward(req('/api/youtube/youtube-transcript', {
+    'x-studypod-transcript-route': 'separate',
+  }), PREVIEW_API, (_url, init) => {
+    assert.equal(init.headers.has('x-studypod-transcript-route'), false);
+    return new Response('{}', { status: 206 });
+  });
+  assert.equal(partial.headers.get('x-studypod-transcript-route'), 'shared');
 });
 
 test('reserved prefixes never fall through to SPA and missing audio fails closed', async () => {

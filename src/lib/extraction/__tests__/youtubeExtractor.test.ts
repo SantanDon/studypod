@@ -8,6 +8,7 @@ vi.mock('@/services/apiService', () => ({
 }));
 
 import { extractVideoId, extractYoutubeTranscript } from '../youtubeExtractor';
+import { ApiService } from '@/services/apiService';
 
 const jsonResponse = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), {
   status,
@@ -56,6 +57,7 @@ describe('extractVideoId', () => {
 describe('extractYoutubeTranscript', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -124,6 +126,60 @@ describe('extractYoutubeTranscript', () => {
     expect(result.metadata.providerCapabilities?.seekableCitations).toBe(true);
   });
 
+  it('never calls the same server a third time via its Cloudflare alias', async () => {
+    const first = jsonResponse(unavailablePayload, 206);
+    first.headers.set('x-studypod-transcript-route', 'shared');
+    const fetchMock = vi.fn().mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(jsonResponse(unavailablePayload, 206));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await extractYoutubeTranscript('https://youtu.be/I8t4ZL7ZL64');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.metadata.transcriptStatus).toBe('metadata_only');
+    expect(ApiService.recordYouTubeExtractionSuccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps server evidence and counts once when the alias recovers a network failure', async () => {
+    const response = jsonResponse({
+      transcript: [{ text: 'Chapter one', offset: 0, duration: 1500 }],
+      metadata: { title: 'Recovered title', extractedBy: 'server_api' },
+      structuredContent: '# Chapter one',
+    });
+    response.headers.set('x-studypod-transcript-route', 'shared');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response));
+    const result = await extractYoutubeTranscript('https://youtu.be/I8t4ZL7ZL64');
+    expect(ApiService.recordYouTubeExtractionSuccess).not.toHaveBeenCalled();
+    expect(result.title).toBe('Recovered title');
+    expect(result.content).toBe('# Chapter one');
+    expect(result.metadata.extractionWarning).toBe('');
+  });
+
+  it.each([401, 403, 429])('stops on a %i retry response', async status => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(unavailablePayload, 206))
+      .mockResolvedValueOnce(jsonResponse({}, status));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(extractYoutubeTranscript('https://youtu.be/I8t4ZL7ZL64')).rejects.toThrow(String(status));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('honors verification requested on the second attempt', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(unavailablePayload, 206))
+      .mockResolvedValueOnce(jsonResponse({
+        ...unavailablePayload,
+        metadata: { extractionDiagnostics: [{ status: 'LOGIN_REQUIRED', reason: 'confirm you are not a bot' }] },
+      }, 206));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await extractYoutubeTranscript('https://youtu.be/I8t4ZL7ZL64');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.metadata.availabilityReason).toContain('human verification');
+  });
+
+  it('reports the import limit when a fallback returns 429', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(jsonResponse({}, 429)));
+    await expect(extractYoutubeTranscript('https://youtu.be/I8t4ZL7ZL64')).rejects.toThrow('429');
+    expect(ApiService.recordYouTubeExtractionSuccess).not.toHaveBeenCalled();
+  });
+
   it('offers manual recovery without repeating a human verification challenge', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
       ...unavailablePayload,
@@ -152,6 +208,7 @@ describe('extractYoutubeTranscript', () => {
     const result = await extractYoutubeTranscript('https://youtu.be/xmGY276gEFY', undefined, 'fr');
 
     expect(fetchMock.mock.calls[2][0]).toContain('&language=fr');
+    expect(ApiService.recordYouTubeExtractionSuccess).toHaveBeenCalledTimes(1);
     expect(result.content).toContain('A hypothesis should be tested against evidence.');
     expect(result.content).not.toContain('Metadata only');
     expect(result.metadata.transcriptStatus).toBe('full');

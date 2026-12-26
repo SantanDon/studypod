@@ -86,6 +86,11 @@ export async function forward(request, origin, send = fetch) {
   }
   out.set('cache-control', 'private, no-store');
   out.set('x-content-type-options', 'nosniff');
+  // The preview has a single authenticated transcript handler. Both paths
+  // enforce quota and record successful imports at the server.
+  if (target.pathname === '/api/youtube/youtube-transcript') {
+    out.set('x-studypod-transcript-route', 'shared');
+  }
   if (out.has('location')) {
     const dest = new URL(out.get('location'), target);
     if (dest.origin === target.origin) {

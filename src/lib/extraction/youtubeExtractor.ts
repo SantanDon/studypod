@@ -173,6 +173,21 @@ function shouldTryEdgeFallback(status: number) {
   return [500, 502, 503, 504].includes(status);
 }
 
+function usesSharedRoute(response?: Response) {
+  return response?.headers?.get('x-studypod-transcript-route') === 'shared';
+}
+
+class TranscriptAccessError extends Error {}
+
+function checkTranscriptAccess(response: Response) {
+  if ([401, 403, 429].includes(response.status)) {
+    const action = response.status === 429
+      ? 'The YouTube import limit has been reached. Try again later.'
+      : 'Check your sign-in and access to this notebook.';
+    throw new TranscriptAccessError(`${action} (HTTP ${response.status})`);
+  }
+}
+
 export async function extractYoutubeTranscript(url: string, token?: string, language = 'en'): Promise<YoutubeTranscriptResult> {
   console.log('🎬 Starting YouTube transcript extraction for:', url);
 
@@ -232,9 +247,11 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
     let transcriptData = normalizeTranscript(payload.transcript || payload);
 
     // Repeating the same request cannot resolve an explicit verification challenge.
-    const needsVerification = Array.isArray(payload.metadata?.extractionDiagnostics) &&
-      payload.metadata.extractionDiagnostics.some((attempt: { status?: string; reason?: string }) =>
+    const verificationRequired = (attempts: unknown) => Array.isArray(attempts) &&
+      attempts.some((attempt: { status?: string; reason?: string }) =>
         attempt?.status === 'LOGIN_REQUIRED' && /confirm.*bot/i.test(attempt.reason || ''));
+    let needsVerification = verificationRequired(payload.metadata?.extractionDiagnostics);
+    let sharedRoute = usesSharedRoute(transcriptResponse);
 
     // Native YouTube clients can occasionally return metadata-only on a cold
     // request even when captions are available. Retry the same authenticated
@@ -247,8 +264,11 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
       await new Promise((resolve) => setTimeout(resolve, 350));
       try {
         const retryResponse = await fetch(apiUrl, { headers, credentials: 'include' });
+        checkTranscriptAccess(retryResponse);
+        sharedRoute ||= usesSharedRoute(retryResponse);
         if (retryResponse.ok) {
           const retryPayload = await retryResponse.json();
+          needsVerification = verificationRequired(retryPayload.metadata?.extractionDiagnostics);
           const retryTranscript = normalizeTranscript(retryPayload.transcript || retryPayload);
           if (retryTranscript.length > 0) {
             transcriptResponse = retryResponse;
@@ -261,6 +281,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
           }
         }
       } catch (retryError) {
+        if (retryError instanceof TranscriptAccessError) throw retryError;
         console.warn('Server retry failed; continuing with transcript fallback:', retryError);
       }
     }
@@ -273,7 +294,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
 
     // ── Edge Function Fallback ─────────────────────────────────────────────────
     // A separate extraction path may recover captions unavailable to the server.
-    if ((!transcriptData || transcriptData.length === 0) && videoId && !needsVerification) {
+    if ((!transcriptData || transcriptData.length === 0) && videoId && !needsVerification && !sharedRoute) {
       console.log('⚡ Server returned no transcript — trying Edge Function (Cloudflare network)...');
       try {
         const edgeHeaders: Record<string, string> = {};
@@ -285,10 +306,19 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
           headers: edgeHeaders,
           credentials: 'include'
         });
+        checkTranscriptAccess(edgeRes);
         if (edgeRes.ok) {
           const edgeData = await edgeRes.json();
           const edgeTranscript = normalizeTranscript(edgeData.transcript);
-          if (edgeTranscript.length > 0) {
+          if (edgeTranscript.length > 0 && usesSharedRoute(edgeRes)) {
+            // An offline first request can leave us unaware that this is the
+            // original handler. Keep its structured result and single debit.
+            payload = edgeData;
+            transcriptData = edgeTranscript;
+            metadata = edgeData.metadata || {};
+            extractionWarning = edgeData.extractionWarning || metadata.extractionWarning || '';
+            countedEdgeFallback = true;
+          } else if (edgeTranscript.length > 0) {
             console.log(`✅ Edge Function extracted ${edgeData.transcript.length} transcript lines`);
             transcriptData = edgeTranscript.map((item: TranscriptItem) => ({
               ...item,
@@ -332,6 +362,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
           console.warn('⚠️ Edge Function HTTP error:', edgeRes.status);
         }
       } catch (edgeErr) {
+        if (edgeErr instanceof TranscriptAccessError) throw edgeErr;
         console.warn('⚠️ Edge Function call failed:', edgeErr);
       }
     }
