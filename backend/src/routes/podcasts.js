@@ -32,6 +32,24 @@ const discardRejectedUpload = req => new Promise(resolve => {
   req.resume();
 });
 
+// Ignore malformed, unsupported and multipart ranges. Only a valid range that
+// cannot select any bytes warrants a 416. Bound decimals before converting to Number.
+function singleByteRange(value, length) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(value);
+  if (!match || (!match[1] && !match[2])) return null;
+  const size = BigInt(length);
+  if (!match[1]) {
+    const suffix = BigInt(match[2]);
+    if (!suffix || !size) return { unsatisfied: true };
+    return { start: suffix >= size ? 0 : length - Number(suffix), end: length - 1 };
+  }
+  const start = BigInt(match[1]);
+  const end = match[2] ? BigInt(match[2]) : size - 1n;
+  if (match[2] && end < start) return null;
+  if (start >= size) return { unsatisfied: true };
+  return { start: Number(start), end: end >= size ? length - 1 : Number(end) };
+}
+
 export function createPodcastRouter(repository = podcastRepository, transfers = createPodcastChunkRepository({ repository })) {
   const router = express.Router();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PODCAST_BYTES, files: 1, fields: 1, fieldSize: 600 * 1024, parts: 2 } }).single('audio');
@@ -76,7 +94,28 @@ export function createPodcastRouter(repository = podcastRepository, transfers = 
     res.status(201).json({ podcast: await repository.create(...args(req), metadata, req.file.buffer) });
   }));
   router.get('/:id/studio/podcasts/:podcastId', run(async (req, res) => res.json({ podcast: await repository.get(...args(req), req.params.podcastId) })));
-  router.get('/:id/studio/podcasts/:podcastId/audio', run(async (req, res) => { const audio = await transfers.audio(...args(req), req.params.podcastId); res.set({ 'Content-Type': 'audio/wav', 'Content-Length': String(audio.bytes.length), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'ETag': `"${audio.hash}"` }); res.send(audio.bytes); }));
+  router.get('/:id/studio/podcasts/:podcastId/audio', run(async (req, res) => {
+    // Verify the entire recording before returning any bytes or disclosing its length.
+    const { bytes, hash } = await transfers.audio(...args(req), req.params.podcastId);
+    const etag = `"${hash}"`;
+    const size = bytes.length;
+    res.set({
+      'Content-Type': 'audio/wav', 'Content-Length': String(size), 'Accept-Ranges': 'bytes',
+      'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ETag: etag,
+    });
+    const validator = req.headers['if-range'];
+    const range = req.method === 'GET' && req.headers.range && !req.fresh &&
+      (validator === undefined || validator === etag) ? singleByteRange(req.headers.range, size) : null;
+    if (!range) return res.send(bytes);
+    if (range.unsatisfied) {
+      res.removeHeader('Content-Type');
+      return res.status(416).set({ 'Content-Range': `bytes */${size}`, 'Content-Length': '0' }).end();
+    }
+    const slice = bytes.subarray(range.start, range.end + 1);
+    return res.status(206).set({
+      'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(slice.length),
+    }).send(slice);
+  }));
   router.delete('/:id/studio/podcasts/:podcastId', run(async (req, res) => res.json(await transfers.delete(...args(req), req.params.podcastId))));
   return router;
 }
