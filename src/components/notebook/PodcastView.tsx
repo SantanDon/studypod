@@ -42,13 +42,7 @@ import {
 } from "@/lib/tts/podcastAudioGenerator";
 import { KOKORO_VOICES } from "@/lib/tts/kokoroTTSProvider";
 import { getStreamingPodcastProviderConfig } from "@/lib/tts/ttsService";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import PodcastVoiceSelect from "./PodcastVoiceSelect";
 import {
   getStreamingTTSGenerator,
   StreamingProgress,
@@ -1130,41 +1124,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                         ? "Narrator Voice"
                         : "Host 1 Voice"}
                     </Label>
-                    <Select value={host1Voice} onValueChange={setHost1Voice}>
-                      <SelectTrigger id="host1Voice" className="lab-input audio-voice-select flex items-center justify-between text-left text-slate-100">
-                        <SelectValue placeholder="Select voice" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-slate-900 border-slate-800 text-slate-100 max-h-[250px] overflow-y-auto z-[100]">
-                        <div className="px-2 py-1.5 text-xs font-semibold text-slate-400">
-                          Male Voices
-                        </div>
-                        {Object.entries(KOKORO_VOICES)
-                          .filter(([_, v]) => v.gender === "male")
-                          .map(([id, voice]) => (
-                            <SelectItem
-                              key={id}
-                              value={id}
-                              className="cursor-pointer hover:bg-slate-800 focus:bg-slate-800 text-slate-200"
-                            >
-                              {voice.name}
-                            </SelectItem>
-                          ))}
-                        <div className="px-2 py-1.5 text-xs font-semibold text-slate-400 mt-2">
-                          Female Voices
-                        </div>
-                        {Object.entries(KOKORO_VOICES)
-                          .filter(([_, v]) => v.gender === "female")
-                          .map(([id, voice]) => (
-                            <SelectItem
-                              key={id}
-                              value={id}
-                              className="cursor-pointer hover:bg-slate-800 focus:bg-slate-800 text-slate-200"
-                            >
-                              {voice.name}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
+                    <PodcastVoiceSelect id="host1Voice" value={host1Voice} onValueChange={setHost1Voice} preferredGender="male" />
                   </div>
                 </div>
 
@@ -1186,41 +1146,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                       <Label htmlFor="host2Voice">
                         <FontAwesomeIcon icon={faMicrophone} /> Host 2 Voice
                       </Label>
-                      <Select value={host2Voice} onValueChange={setHost2Voice}>
-                        <SelectTrigger id="host2Voice" className="lab-input audio-voice-select flex items-center justify-between text-left text-slate-100">
-                          <SelectValue placeholder="Select voice" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-slate-900 border-slate-800 text-slate-100 max-h-[250px] overflow-y-auto z-[100]">
-                          <div className="px-2 py-1.5 text-xs font-semibold text-slate-400">
-                            Female Voices
-                          </div>
-                          {Object.entries(KOKORO_VOICES)
-                            .filter(([_, v]) => v.gender === "female")
-                            .map(([id, voice]) => (
-                              <SelectItem
-                                key={id}
-                                value={id}
-                                className="cursor-pointer hover:bg-slate-800 focus:bg-slate-800 text-slate-200"
-                              >
-                                {voice.name}
-                              </SelectItem>
-                            ))}
-                          <div className="px-2 py-1.5 text-xs font-semibold text-slate-400 mt-2">
-                            Male Voices
-                          </div>
-                          {Object.entries(KOKORO_VOICES)
-                            .filter(([_, v]) => v.gender === "male")
-                            .map(([id, voice]) => (
-                              <SelectItem
-                                key={id}
-                                value={id}
-                                className="cursor-pointer hover:bg-slate-800 focus:bg-slate-800 text-slate-200"
-                              >
-                                {voice.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                      <PodcastVoiceSelect id="host2Voice" value={host2Voice} onValueChange={setHost2Voice} preferredGender="female" />
                     </div>
                   </div>
                 )}

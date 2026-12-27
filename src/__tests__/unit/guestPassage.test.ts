@@ -15,6 +15,93 @@ it('links a singular short noun and present verb to the plural and irregular pas
   expect(search('Who builds the hut?', answer)).toMatchObject({ excerpt: answer });
 });
 
+it('looks for a quantity attached to the requested item, not a date or a different count', () => {
+  const question = 'How many seats are in the first aid van?';
+  const mention = '[2:30] The first aid van has seats and 12 blankets.';
+  expect(searchTranscript(question, mention)).toBeUndefined();
+  const answer = '[2:44] The first aid van has six seats.';
+  expect(searchTranscript(question, answer)).toMatchObject({ excerpt: answer });
+  const pumps = 'Two pumps supplied the reserve tank.';
+  expect(search('How many pumps supplied the reserve tank?', pumps)).toMatchObject({ excerpt: pumps });
+  expect(search('How many pumps supplied the reserve tank?', 'Pumps supplied the reserve tank for 8 hours.')).toBeUndefined();
+});
+
+it('requires both the requested property and its object before returning matching context', () => {
+  const question = 'What grade of steel did the builders use for the footbridge?';
+  const mention = 'The builders used steel for the footbridge.';
+  expect(search(question, mention)).toBeUndefined();
+  const answer = 'The builders used grade 304 steel for the footbridge.';
+  expect(search(question, mention + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
+it('keeps a nearby explanation of a past event without a connecting phrase', () => {
+  const question = 'Why did the crew cancel the crossing?';
+  const first = 'The crew cancelled the crossing.';
+  const reason = 'A tree had fallen across the path.';
+  const transcript = '[1:02] ' + first + '\r\n[1:07] ' + reason;
+  expect(searchTranscript(question, transcript)).toMatchObject({ excerpt: transcript, chunk_lines_to: 2 });
+  expect(search(question, first + '\n' + reason)).toMatchObject({ excerpt: first + '\n' + reason });
+  expect(search(question, first + '\n\n' + reason)).toMatchObject({ excerpt: first });
+  expect(search(question, first + '\nNext we visited the other site.')).toMatchObject({ excerpt: first });
+  expect(search(question, first + '\nPlease read the next page.')).toMatchObject({ excerpt: first });
+});
+
+it('includes the answer after a short request for clarification in dialogue', () => {
+  const text = 'What did the tenants request?\r\n\r\nWhat did they ask?\r\n\r\nThey wanted better lighting.';
+  expect(search('What lighting did the tenants request?', text)).toMatchObject({
+    excerpt: text, chunk_lines_from: 1, chunk_lines_to: 5,
+  });
+});
+
+it('links complementary evidence in a question and its reply without requiring the narrator to repeat a name', () => {
+  const introduction = 'Jules has authority at the firm.\r\n\r\n';
+  const answer = 'What is a federation?\r\n\r\nIts members have authority.';
+  for (const question of ['Who has authority in a federation according to Jules?', 'According to Jules, who has authority in a federation?']) {
+    expect(search(question, introduction + answer)).toMatchObject({
+      excerpt: answer, chunk_lines_from: 3, chunk_lines_to: 5,
+    });
+  }
+  expect(search('Who has authority in a federation?', answer.replace('?', '.'))).toBeUndefined();
+  expect(search('Who has authority in a federation?', answer.replace('Its members have authority.', 'Who has authority?'))).toBeUndefined();
+});
+
+it('includes an immediate consequence of ignoring an instruction, without following unrelated steps', () => {
+  const question = 'Why should I rinse the filter gently?';
+  const first = '[0:40] Rinse the filter gently.';
+  for (const reason of ['Too much force could damage the filter.', 'Otherwise it might crack.']) {
+    const excerpt = first + '\r\n[0:44] ' + reason;
+    expect(searchTranscript(question, excerpt + '\r\n[0:55] Dry it.')).toMatchObject({
+      excerpt, chunk_lines_from: 1, chunk_lines_to: 2,
+    });
+  }
+  for (const unrelated of ['Next we can assemble the filter.', 'You can hang the filter up.', 'The lid may need a wash.']) {
+    expect(searchTranscript(question, first + '\n[0:44] ' + unrelated)).toMatchObject({ excerpt: first });
+  }
+  expect(searchTranscript(question, first + '\n[3:30] It could crack.')).toMatchObject({ excerpt: first });
+});
+
+it('requires an identification for a role, including when a different person or place is mentioned nearby', () => {
+  const question = 'Who was the captain on the voyage?';
+  for (const mention of ['Mina waved to the captain on the voyage.', 'The captain was absent on the voyage.',
+    'Who was the captain on the voyage?', 'We saw the captain.\nSal booked the voyage.']) {
+    expect(search(question, mention)).toBeUndefined();
+  }
+  for (const excerpt of ['Mina was the captain on the voyage.', 'The captain on the voyage was Mina.',
+    'Mina, the captain, led the voyage.', 'The captain, Mina, led the voyage.']) {
+    expect(search(question, excerpt)).toMatchObject({ excerpt });
+  }
+  expect(search('Who was the lead violinist?', 'Lead violinist: Zara')).toMatchObject({ excerpt: 'Lead violinist: Zara' });
+});
+
+it('favours the question after a lead-in and a named destination over future tense', () => {
+  const definition = 'The relief valve controls the pressure.';
+  expect(search('In the workshop manual, what does the relief valve control?',
+    'The workshop manual covers the controls.\n\n' + definition)).toMatchObject({ excerpt: definition });
+  const travel = 'The crew went to Arles after the parade.';
+  expect(search('Where did the crew go after the parade?',
+    'The crew were going to explain the parade.\n\n' + travel)).toMatchObject({ excerpt: travel });
+});
+
 it('keeps a requested measurement distinct from a different measurement at the same site', () => {
   const question = 'What was the indoor temperature reading at the western greenhouse on Sunday?';
   const site = '[0:12] On Sunday we visited the western greenhouse.';
@@ -346,6 +433,52 @@ it('requires an amount and the requested pay period, without borrowing from a di
   for (const answer of ['Apprentices are paid twenty dollars daily.', 'Apprentices earn $55 a day.', 'Apprentices earn 25 per day.']) {
     expect(search(question, detail + '\n\n' + answer)).toMatchObject({ chunk_lines_from: 3, excerpt: answer });
   }
+});
+
+it('distinguishes a compensation rule from an exact amount and checks both parties', () => {
+  const rule = 'Trainees are paid by the guild. Trainees receive pay sufficient to cover travel costs from the guild.';
+  const question = 'How much are trainees paid by the guild?';
+  expect(search(question, rule)).toMatchObject({ excerpt: rule.split('. ')[1] });
+  expect(search('How much exactly are trainees paid by the guild?', rule)).toBeUndefined();
+  expect(search(question, 'Tutors are paid $35 by the guild.')).toBeUndefined();
+  expect(search(question, 'They are paid $35 by the guild.')).toBeUndefined();
+  expect(search(question, 'Trainees are paid $35 by the council.')).toBeUndefined();
+  const answer = 'Trainees are paid $35 by the guild.';
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+});
+
+it('requires both the requested action and an identified actor in the passage', () => {
+  const question = 'Who repaired the copper valve?';
+  for (const missing of [
+    'The copper valve is in the shed.', 'The copper valve was repaired in May.',
+    'The copper valve was repaired by an unknown contractor.', 'Nobody repaired the copper valve.',
+    'The copper valve was recently repaired.', 'The copper valve was repaired by someone.',
+    'Sana repaired the engine. The copper valve is in storage.', question,
+  ]) expect(search(question, missing)).toBeUndefined();
+  for (const answer of ['Sana repaired the copper valve.', 'The copper valve was repaired by Sana.']) {
+    expect(searchTranscript(question, '[0:05] An engine is in the shed.\n[0:15] ' + answer)).toMatchObject({
+      chunk_lines_from: 2, chunk_lines_to: 2, excerpt: '[0:15] ' + answer,
+    });
+  }
+});
+
+it('checks a condition in the same instruction and ignores other contingencies', () => {
+  const question = 'Where should we board the shuttle if the east gate closes?';
+  const opening = 'Board the shuttle at the park. If the west gate closes, board the shuttle at the bank.';
+  const answer = 'If the east gate closes, board the shuttle at the factory.';
+  expect(search(question, opening)).toBeUndefined();
+  expect(search(question, 'If the east gate closes, show your ID.')).toBeUndefined();
+  expect(search(question, opening + '\n' + answer)).toMatchObject({ excerpt: answer, chunk_lines_from: 2 });
+  expect(search('Where do we store the seedlings if it snows?', 'Store the seedlings outside.')).toBeUndefined();
+  const alternative = 'In snowy conditions, store the seedlings inside the greenhouse.';
+  expect(search('Where do we store the seedlings if it snows?', 'Store the seedlings outside. ' + alternative))
+    .toMatchObject({ excerpt: alternative });
+});
+
+it('distinguishes adjacency from a transition to the next topic in captions', () => {
+  const answer = '[2:07] Keep the wrench beside the spare tyre.';
+  expect(searchTranscript('What do we keep next to the spare tyre?', '[1:55] Next we check the tyre pressure.\n' + answer))
+    .toMatchObject({ excerpt: answer, chunk_lines_from: 2, chunk_lines_to: 2 });
 });
 
 it('includes a repeated term’s definition without crossing paragraphs or appending an unrelated sentence', () => {
