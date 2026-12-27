@@ -253,12 +253,12 @@ export function useAddSourcesHandlers(
         setPendingFileNames([]);
         onOpenChange(false);
 
-        toast({
-          title: creationFailures.length > 0 ? "Some files queued" : "Files queued",
+        const notice = toast({
+          title: creationFailures.length > 0 ? "Some files could not be added" : "Adding files",
           description:
             creationFailures.length > 0
               ? `${createdSources.length} added. Could not add: ${creationFailures.join(", ")}. Retry these files when the connection is restored.`
-              : `${createdSources.length} file${createdSources.length > 1 ? "s" : ""} added. Chat unlocks as soon as text extraction finishes; indexing can continue in the background.`,
+              : "Track progress in Sources. You can chat as soon as the text is ready.",
           variant: creationFailures.length > 0 ? "destructive" : "default",
         });
 
@@ -287,6 +287,9 @@ export function useAddSourcesHandlers(
               }
             }
           }
+          // The upload is over even if optional notebook enrichment takes longer.
+          // Keep partial failures visible so the user can identify files to retry.
+          if (creationFailures.length === 0) notice?.dismiss();
           if (shouldGenerateNotebook && enrichmentSource) {
             try {
               await generateNotebookContentAsync({

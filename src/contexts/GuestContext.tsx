@@ -37,7 +37,7 @@ function readAllowance(raw = localStorage.getItem(STORAGE_KEY)) {
 // A tab may exit after saving a record but before IndexedDB commits.
 // Source limits measure occupied slots. A saved deletion frees one even
 // when the tab exits before updating the ledger. Preserve historical usage.
-function reconcileRecords(saved: ReturnType<typeof readAllowance>, owner: string) {
+function reconcileRecords(saved: ReturnType<typeof readAllowance>, owner: string, recoverMessages = false) {
   const books = JSON.parse(safeGetItem('notebooks') ?? '[]');
   const ids = new Set<string>();
   for (const book of books) {
@@ -46,6 +46,26 @@ function reconcileRecords(saved: ReturnType<typeof readAllowance>, owner: string
   }
   if (!ids.size) return;
   saved.usage.notebooks = Math.max(saved.usage.notebooks, ids.size);
+  // A portable backup has history but no device ledger. Count each saved
+  // question once on hydration. A shorter history never refunds prior usage.
+  if (recoverMessages) {
+    const chats = JSON.parse(safeGetItem('chat_messages') ?? '[]');
+    if (!Array.isArray(chats)) throw new Error('Invalid chat storage');
+    const questions = new Map<string, number>();
+    for (const row of chats) {
+      const id = row?.notebook_id;
+      if (!ids.has(id) || (row.user_id !== undefined && row.user_id !== owner)) continue;
+      const prompt = typeof row.message === 'string' ? row.message
+        : row.message?.type === 'human' ? row.message.content : undefined;
+      if (typeof prompt === 'string' && prompt.trim()) questions.set(id, (questions.get(id) ?? 0) + 1);
+    }
+    for (const [id, count] of questions) {
+      const entry = Object.prototype.hasOwnProperty.call(saved.notebookUsage, id) ? saved.notebookUsage[id] : { messages: 0, sources: 0 };
+      saved.notebookUsage[id] = { ...entry, messages: Math.max(entry.messages, count) };
+    }
+    const assigned = Object.values(saved.notebookUsage).reduce((sum, entry) => sum + entry.messages, 0);
+    saved.usage.messages = Math.max(saved.usage.messages, assigned);
+  }
   const raw = safeGetItem('sources');
   if (raw === null) return;
   const sources = JSON.parse(raw);
@@ -102,12 +122,12 @@ export const GuestProvider = ({ children }: { children: ReactNode }) => {
         }
         if (current === 1) {
           const before = JSON.stringify(saved);
-          reconcileRecords(saved, id);
+          reconcileRecords(saved, id, true);
           if (before !== JSON.stringify(saved)) {
             if (typeof indexedDB !== 'undefined') {
               await update<string>(ledgerKey(id), previous => {
                 saved = readAllowance(previous);
-                reconcileRecords(saved, id);
+                reconcileRecords(saved, id, true);
                 return JSON.stringify(saved);
               });
               if (current !== revision) return;

@@ -81,6 +81,11 @@ const episodeTypes = [
   { value: "deep-dive", label: "Deep Dive", mode: "Discussion", hint: "Explore the evidence and its limits. Longer episodes can run 20–30 minutes." },
 ] as const;
 
+const podcastReady = {
+  title: "Podcast ready",
+  description: "Saved to this notebook. Play or download it now.",
+};
+
 interface PodcastViewProps {
   notebookId?: string;
   onOpenSource?: (citation: Citation) => void;
@@ -262,6 +267,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       if (!pendingSave.isCurrent()) return;
       setFinalAudio(pendingSave.url, safeNotebookId, saved.title, saved.id);
       setPendingSave(null);
+      toast(podcastReady);
     } catch (error) {
       setPendingSave(current => current === pendingSave ? { ...current, error: error instanceof Error ? error.message : 'Could not save this episode.' } : current);
     } finally {
@@ -397,14 +403,8 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     (prog: StreamingProgress) => {
       updateProgress(prog);
 
-      if (prog.phase === "complete") {
-        toast({
-          title: prog.usingKokoro ? "Finishing podcast" : "Preparing browser playback",
-          description: prog.usingKokoro
-            ? "Speech segments are ready. Preparing playback and download..."
-            : "Speech segments are ready. Browser speech can play this episode, but cannot create a downloadable audio file.",
-        });
-      } else if (prog.phase === "error") {
+      // Completed segments still need validation and saving before playback.
+      if (prog.phase === "error") {
         toast({
           title: "Generation Failed",
           description: prog.message,
@@ -521,6 +521,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                     savedPodcast.id,
                   );
                   setPendingSave(null);
+                  toast(podcastReady);
                 } else {
                   throw new Error('The generated episode is missing valid audio or source information.');
                 }

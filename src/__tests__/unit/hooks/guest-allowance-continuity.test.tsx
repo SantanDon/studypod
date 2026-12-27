@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestProvider } from '@/contexts/GuestContext';
+import { restoreGuestNotebooks } from '@/lib/storage/guestNotebookBackup';
 import { useGuest, useNotebookLimits } from '@/hooks/useGuest';
 import { getInitialUsage } from '@/lib/utils/contextUtils';
 
@@ -244,6 +245,51 @@ describe('guest allowance continuity', () => {
       await hook.result.current.guest.createGuestSource('a', () => expect(counts().sources).toBe(0));
       expect(counts()).toMatchObject({ notebooks: 1, sources: 1 });
     });
+  });
+
+  it('restores question usage on a fresh device and charges the next message only once', async () => {
+    localStorage.setItem('guest_id', 'guest_fresh_browser');
+    const chat = { id: 'q1', notebook_id: 'a', message: 'How many trays?', response: '17 trays.' };
+    expect(restoreGuestNotebooks(JSON.stringify({
+      format: 'studypod-guest-v1', notebooks: [{ id: 'a', user_id: 'guest', title: 'Cedar' }],
+      sources: [], notes: [], chat_messages: [chat],
+    }), () => true)).toBe(true);
+    const restored = mount();
+    expect(restored.result.current.a.messagesRemaining).toBe(19);
+    expect(restored.result.current.guest.usage.messages).toBe(1);
+    await act(async () => {
+      await restored.result.current.guest.sendGuestMessage('a', async () => {
+        localStorage.setItem('chat_messages', JSON.stringify([chat, { ...chat, id: 'q2' }]));
+      });
+    });
+    restored.unmount();
+    const reopened = mount();
+    expect(reopened.result.current.a.messagesRemaining).toBe(18);
+    expect(reopened.result.current.guest.usage.messages).toBe(2);
+  });
+
+  it('counts only owned questions on sign-out and keeps higher historical use', () => {
+    const saved = JSON.stringify({ usage: { messages: 7 }, notebookUsage: { a: { messages: 7 } } });
+    localStorage.setItem('guest_mode_data', saved);
+    localStorage.setItem('guest_id', 'owner');
+    localStorage.setItem('notebooks', JSON.stringify([
+      { id: 'a', user_id: 'owner' }, { id: 'b', user_id: 'owner' }, { id: 'c', user_id: 'other' },
+    ]));
+    localStorage.setItem('chat_messages', JSON.stringify([
+      { notebook_id: 'a', message: 'Only surviving question' },
+      { notebook_id: 'b', message: { type: 'human', content: 'Question' } },
+      { notebook_id: 'b', message: { type: 'ai', content: 'Reply' } },
+      { notebook_id: 'b', message: 'Foreign question', user_id: 'other' },
+      { notebook_id: 'c', message: 'Another guest' },
+    ]));
+    auth.isAuthenticated = true;
+    const hook = mount();
+    expect(localStorage.getItem('guest_mode_data')).toBe(saved);
+    auth.isAuthenticated = false;
+    hook.rerender();
+    expect(hook.result.current.a.messagesUsed).toBe(7);
+    expect(hook.result.current.b.messagesUsed).toBe(1);
+    expect(hook.result.current.guest.usage.messages).toBe(8);
   });
 
   it('restores deleted slots exactly once even if the release arrives after recovery', async () => {

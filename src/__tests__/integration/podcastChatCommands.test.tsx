@@ -152,11 +152,13 @@ describe('completed audio publication gate (mocked providers, real view and stor
         render(<PodcastView notebookId="notebook-a"/>);
         act(() => { command('Make a podcast'); });
         await waitFor(() => expect(mock.start).toHaveBeenCalledTimes(1));
+        act(() => { mock.start.mock.calls[0][2]({ phase: 'complete', percentage: 100, currentSegment: 2, totalSegments: 2, usingKokoro: true, canPlay: true }); });
+        expect(mock.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Finishing podcast' }));
         act(() => { mock.start.mock.calls[0][3]({ audioUrls: ['blob:segment'], segmentsReady: 2, totalDuration: 12 }); });
         await waitFor(() => expect(AudioValidator.validateBlob).toHaveBeenCalledTimes(1));
     };
     beforeEach(() => {
-        Object.assign(mock.generator as object, { combineAudios: vi.fn().mockResolvedValue('blob:combined') });
+        Object.assign(mock.generator as object, { getGeneratedSegments: () => [], combineAudios: vi.fn().mockResolvedValue('blob:combined') });
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob([new Uint8Array(2048)], { type: 'audio/wav' }) }));
         vi.stubGlobal('URL', class extends URL { static revokeObjectURL = vi.fn(); });
         mock.save.mockResolvedValue({ id: 'saved-episode' });
@@ -167,11 +169,25 @@ describe('completed audio publication gate (mocked providers, real view and stor
         vi.mocked(AudioValidator.validateBlob).mockReturnValue(new Promise((done) => { resolve = done; }));
         await complete();
         expect(mock.save).not.toHaveBeenCalled();
+        expect(mock.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Podcast ready' }));
         expect(usePodcastGenerationStore.getState().audioUrl).toBeNull();
         expect(usePodcastGenerationStore.getState().isGenerating).toBe(true);
         await act(async () => { resolve(passed); });
         await waitFor(() => expect(mock.save).toHaveBeenCalledTimes(1));
         expect(usePodcastGenerationStore.getState().audioUrl).toBe('blob:combined');
+        expect(usePodcastGenerationStore.getState().podcastId).toBe('saved-episode');
+        expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Podcast ready', description: expect.stringContaining('Play or download') }));
+    });
+    it('announces a saved episode only after a successful retry', async () => {
+        vi.mocked(AudioValidator.validateBlob).mockResolvedValue(passed);
+        mock.save.mockRejectedValueOnce(new Error('Storage full'));
+        await complete();
+        const retry = await screen.findByRole('button', { name: 'Retry saving podcast' });
+        expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Episode needs saving' }));
+        expect(mock.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Podcast ready' }));
+        await userEvent.click(retry);
+        await waitFor(() => expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Podcast ready' })));
+        expect(mock.toast.mock.calls.filter(([message]) => message.title === 'Podcast ready')).toHaveLength(1);
         expect(usePodcastGenerationStore.getState().podcastId).toBe('saved-episode');
     });
     it.each([

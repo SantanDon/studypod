@@ -113,6 +113,8 @@ describe('authenticated source save interruption', () => {
     mocks.add.mockImplementation(async () => ({ id: `guest-queued-${++nextSource}` }));
     let releaseUploads!: (value: unknown) => void;
     mocks.upload.mockReturnValue(new Promise(resolve => { releaseUploads = resolve; }));
+    const dismiss = vi.fn();
+    mocks.toast.mockReturnValueOnce({ dismiss });
     const { result } = renderHook(() => useAddSourcesHandlers('notebook', vi.fn(), false));
     await act(async () => { await result.current.handleFileUpload(Array.from({ length: 5 }, (_, index) =>
       new File(['synthetic'], `guest-${index}.txt`, { type: 'text/plain' }))); });
@@ -122,9 +124,11 @@ describe('authenticated source save interruption', () => {
     expect(mocks.add).toHaveBeenCalledTimes(5);
     expect(mocks.increment).not.toHaveBeenCalled(); // useSources owns the reservation
     expect(readRecoverableUploadInterruptions(guestScope)).toEqual([]);
+    expect(dismiss).not.toHaveBeenCalled();
     releaseUploads({ success: false, error: 'Synthetic extraction rejection' });
     await waitFor(() => expect(mocks.update.mock.calls.filter(([call]) => call.updates.processing_status === 'failed')).toHaveLength(5));
     await waitFor(() => expect(readUploadInterruptions(guestScope)).toEqual([]));
+    await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1));
   });
   it('does not create guest receipts for a notebook owned by another guest', async () => {
     mocks.guest = true; mocks.notebookOwner = 'guest-b';
@@ -140,7 +144,7 @@ describe('authenticated source save interruption', () => {
     ]); });
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     expect(mocks.upload.mock.calls[0][0].name).toBe('valid-create.txt');
-    expect(mocks.toast.mock.calls.find(([call]) => call.title === 'Some files queued')![0].description).toContain('failed-create.txt');
+    expect(mocks.toast.mock.calls.find(([call]) => call.title === 'Some files could not be added')![0].description).toContain('failed-create.txt');
     expect(readUploadInterruptions(scope).some(entry => entry.fileName === 'failed-create.txt')).toBe(false);
     await waitFor(() => expect(readUploadInterruptions(scope)).toEqual([]));
   });
