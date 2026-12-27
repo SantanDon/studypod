@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useYoutubeProcessing } from "@/hooks/useYoutubeProcessing";
 import { Button } from "@/components/ui/button";
 import YouTubeUrlInput from "./YouTubeUrlInput";
@@ -30,6 +30,10 @@ export function VideoChatRecovery({ videos, notebookId, compact }: {
   const [selectedId, setSelectedId] = useState("");
   const [selection, setSelection] = useState<SavedVideo | null>(null);
   const video = videos.find(item => item.id === selectedId) ?? videos[0];
+  const selectionExists = !!selection && videos.some(item => item.id === selection.id && item.url === selection.url);
+  useEffect(() => {
+    if (selection && !selectionExists) setSelection(null);
+  }, [selection, selectionExists]);
   if (!video) return null;
 
   const controls = (
@@ -52,7 +56,7 @@ export function VideoChatRecovery({ videos, notebookId, compact }: {
         onClick={event => setSelection({ ...video, trigger: event.currentTarget })}>
         Add transcript to chat
       </Button>
-      {selection && <TranscriptRecoveryDialog notebookId={notebookId} video={selection} onClose={() => setSelection(null)} />}
+      {selection && selectionExists && <TranscriptRecoveryDialog notebookId={notebookId} video={selection} onClose={() => setSelection(null)} />}
     </>
   );
 

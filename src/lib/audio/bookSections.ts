@@ -9,7 +9,7 @@ function heading(line: string) {
 
 // Each WAV can be produced independently. Never discard a preface or a long paragraph.
 export function bookSections(input: string, limit: number) {
-  const sections: { label: string; text: string }[] = [];
+  const sections: { label: string; text: string; heading?: string }[] = [];
   if (!Number.isInteger(limit) || limit < 2) throw new RangeError("Invalid section size.");
   const lines = input.replace(/\r\n?/gu, "\n").split("\n");
   const titles = lines.map(line => heading(line.trim()));
@@ -42,7 +42,7 @@ export function bookSections(input: string, limit: number) {
       const text = rest.slice(0, end).trim();
       rest = rest.slice(end).trimStart();
       const label = title ? title + (part || rest ? " · " + (++part) : "") : text.slice(0, 58).replace(/\s+/gu, " ") + (text.length > 58 ? "…" : "");
-      sections.push({ label, text });
+      sections.push({ label, text, heading: title ? label : undefined });
     }
   }
   return sections;

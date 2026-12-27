@@ -5,6 +5,7 @@ import type { Source } from "@/hooks/useSources";
 import { isSourceUsableForGroundedWork } from "@/lib/sources/sourceProcessing";
 import { bookSections } from "@/lib/audio/bookSections";
 import { MAX_CHAPTER_CHARS, generateBrowserChapter } from "@/lib/tts/browserChapter";
+import { SavedAudiobook } from "./SavedAudiobook";
 
 const maxChars = 2_000_000;
 const selectStyle = "block min-h-11 w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-background px-3 text-base font-normal text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
@@ -76,6 +77,8 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   const [downloadRequested, setDownloadRequested] = useState(false);
   const playbackHint = useId();
   const input = useRef<HTMLInputElement>(null);
+  const recording = useRef<HTMLAudioElement>(null);
+  const playlist = useRef<HTMLAudioElement>(null);
   const active = useRef<AbortController>();
   const choices = local ? [local, ...items] : items;
   const book = choices.find(item => item.id === selected) || choices[0];
@@ -148,7 +151,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   function generate(all: boolean) {
     return run(async signal => {
       const title = book.title.replace(/\.(txt|pdf|md)$/iu, "");
-      const stem = title.replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 60) || "Book";
+      const stem = Array.from(title.replace(/[^\p{L}\p{N} -]/gu, "").trim()).slice(0, 36).join("").trim() || "Book";
       let folder = all ? resume?.folder : undefined;
       let locations = resume?.locations || [];
       let newPath: string | undefined;
@@ -164,8 +167,10 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       const end = all ? sections.length : position + 1;
       for (let i = position; i < end; i++) {
         signal.throwIfAborted();
-        const label = "Section " + (i + 1) + " of " + sections.length;
-        const name = String(i + 1).padStart(4, "0") + " - " + stem + ".wav";
+        const heading = sections[i].heading;
+        const label = (heading ? heading + " · " : "") + "Section " + (i + 1) + " of " + sections.length;
+        const suffix = Array.from((heading || "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/gu, " ")).slice(0, 22).join("").trim();
+        const name = String(i + 1).padStart(4, "0") + " - " + stem + (suffix ? " - " + suffix : "") + ".wav";
         let announced = -1;
         const blob = await generateBrowserChapter(sections[i].text, {
           signal,
@@ -265,7 +270,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       <p className="text-sm font-medium [overflow-wrap:anywhere]">{audio.title}
         {audio.savedIn && <span id={playbackHint} className="block font-normal text-muted-foreground">The player and download are for this section only.</span>}
       </p>
-      <audio className="w-full min-w-0" aria-label={audio.title} aria-describedby={audio.savedIn ? playbackHint : undefined} key={audio.url} controls src={audio.url} />
+      <audio ref={recording} onPlay={() => playlist.current?.pause()} className="w-full min-w-0" aria-label={audio.title} aria-describedby={audio.savedIn ? playbackHint : undefined} key={audio.url} controls src={audio.url} />
       <Button asChild variant="outline" className="min-h-11 w-full gap-2 rounded-xl"><a href={audio.url} download={audio.name} aria-describedby={audio.savedIn ? playbackHint : undefined} onClick={() => setDownloadRequested(true)}><Download aria-hidden className="size-4" /> Download WAV</a></Button>
       <div className="space-y-1 text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]">
         {audio.savedIn && <details key={audio.savedIn.length} open={audio.savedIn.length > 1}>
@@ -283,5 +288,6 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         </p>
       </div>
     </div>}
+    <SavedAudiobook key={book?.id} player={playlist} onPlay={() => recording.current?.pause()} />
   </section>;
 }

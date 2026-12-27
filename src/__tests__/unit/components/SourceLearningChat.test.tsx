@@ -28,6 +28,9 @@ vi.mock('@/components/notebook/ChatEvidenceScope', () => ({ default: () => null 
 vi.mock('@/components/notebook/AddSourcesDialog', () => ({ default: () => null }));
 vi.mock('@/lib/audio/studioAudioCommands', () => ({ parseStudioAudioIntent: () => null, useStudioAudioCommands: { getState: () => ({ draft: vi.fn() }) } }));
 
+vi.mock('@/hooks/useYoutubeProcessing', () => ({ useYoutubeProcessing: () => ({ recoverYoutubeTranscript: vi.fn() }) }));
+vi.mock('@/components/notebook/YouTubeUrlInput', () => ({ default: ({ savedVideo }: { savedVideo: { id: string } }) => <textarea aria-label={'Transcript for ' + savedVideo.id} defaultValue="" /> }));
+
 const readySource = { id: 'source-a', title: 'Cells', type: 'text', content: 'Cells use energy.', processing_status: 'completed' };
 const makeRequest = (book: string) => createSourceLearningQuestion(book, { citation_id: 1, source_id: 'source-a', source_title: 'Cells', source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }, readySource.content, 'practice', listener)!;
 const view = (book: string, hasSource = true) => <ChatArea notebookId={book} hasSource={hasSource} notebook={{ id: book, title: 'Learning test' }} />;
@@ -67,6 +70,29 @@ describe('source learning chat delivery', () => {
     expect(screen.getByRole("button", { name: "Add transcript to chat" })).toBeVisible();
     expect(state.send).not.toHaveBeenCalled();
   });
+  it('preserves transcript drafts through unrelated list edits and resets on selected deletion, notebook and identity changes', () => {
+    const video = { id: 'video-1', title: 'Recording', type: 'youtube', content: '', processing_status: 'completed', url: 'https://youtube.com/watch?v=OQ0OOzOwsJY', metadata: { transcriptStatus: 'metadata_only' } };
+    const other = { ...video, id: 'video-2', title: 'Other recording' };
+    state.sources = [video, other];
+    const { rerender } = render(view('one'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add transcript to chat' }));
+    fireEvent.change(screen.getByLabelText('Transcript for video-1'), { target: { value: 'My unfinished transcript' } });
+    for (const sources of [[other, video], [other, video, { ...video, id: 'video-3' }], [video]]) {
+      state.sources = sources;
+      rerender(view('one'));
+      expect(screen.getByLabelText('Transcript for video-1')).toHaveValue('My unfinished transcript');
+    }
+    state.sources = [other]; rerender(view('one'));
+    expect(screen.queryByLabelText('Transcript for video-1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add transcript to chat' }));
+    expect(screen.getByLabelText('Transcript for video-2')).toHaveValue('');
+    rerender(view('two'));
+    expect(screen.queryByLabelText('Transcript for video-2')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add transcript to chat' }));
+    state.reader = 'other-reader'; rerender(view('two'));
+    expect(screen.queryByLabelText('Transcript for video-2')).toBeNull();
+  });
+
   it('keeps a queued audio question, its draft and its event bound to the intended listener', async () => {
     const book = 'book-shared';
     const legacyKey = 'studypod:chat-draft:' + book;

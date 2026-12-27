@@ -62,6 +62,86 @@ async function interruptAfter(saved = 1) {
   await screen.findByText("Stopped.");
 }
 
+describe("saved sections on this device", () => {
+  const wav = (name: string) => new File(["audio"], name, { type: "audio/wav" });
+  function choose(files: File[]) {
+    fireEvent.change(screen.getByLabelText("Choose saved WAV sections"), { target: { files } });
+  }
+  beforeEach(() => {
+    vi.spyOn(URL, "createObjectURL").mockImplementation(file => "blob:" + (file as File).name);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("plays numeric order, advances, skips and stops at the end without uploading", () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    render(<BrowserAudiobook sources={[]} />);
+    expect(screen.getByRole("button", { name: "Play saved sections" })).toHaveAccessibleDescription(/stay on this device/);
+    choose([wav("10 - BOOK X.WAV"), wav("02 - BOOK I.wav"), wav("1 - BOOK I.wav")]);
+    const audio = screen.getByLabelText("Saved section 1 - BOOK I.wav");
+    expect(audio).toHaveAttribute("src", "blob:1 - BOOK I.wav");
+    expect(screen.getByRole("button", {name: "Previous section"})).toBeDisabled();
+    fireEvent.ended(audio);
+    expect(screen.getByText("Track 2 of 3 · 02 - BOOK I.wav")).toBeVisible();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:1 - BOOK I.wav");
+    fireEvent.click(screen.getByRole("button", {name: "Previous section"}));
+    expect(audio).toHaveAttribute("src", "blob:1 - BOOK I.wav");
+    fireEvent.click(screen.getByRole("button", {name: "Next section"}));
+    expect(audio).toHaveAttribute("src", "blob:02 - BOOK I.wav");
+    fireEvent.change(screen.getByLabelText("Jump to saved section"), {target: {value: "2"}});
+    expect(screen.getByRole("button", {name: "Next section"})).toBeDisabled();
+    fireEvent.ended(audio);
+    expect(screen.getByText("Playlist finished · 10 - BOOK X.WAV")).toBeVisible();
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(5);
+    fireEvent.click(screen.getByRole("button", {name: "Close playlist"}));
+    expect(screen.getByRole("button", {name: "Play saved sections"})).toHaveFocus();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(5);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps only one URL for 214 virtual large files and releases it on book change and unmount", () => {
+    const files = Array.from({ length: 214 }, (_, i) =>
+      Object.defineProperty(wav((i + 1) + ".wav"), "size", { value: 16 * 1024 * 1024 }));
+    const {unmount} = render(<BrowserAudiobook sources={[book, {...book, id: "other"}]} />);
+    choose(files);
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).toHaveBeenCalledWith(files[0]);
+    fireEvent.change(screen.getByLabelText("Jump to saved section"), {target: {value: "213"}});
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+    expect(URL.createObjectURL).toHaveBeenLastCalledWith(files[213]);
+    expect(vi.mocked(URL.revokeObjectURL).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(URL.createObjectURL).mock.invocationCallOrder[1]);
+    fireEvent.change(screen.getByRole("combobox", {name: "Book or source"}), {target: {value: "other"}});
+    expect(screen.queryByLabelText("Jump to saved section")).toBeNull();
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(2);
+    expect(URL.revokeObjectURL).toHaveBeenLastCalledWith("blob:214.wav");
+    choose([wav("again.wav")]);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenLastCalledWith("blob:again.wav");
+  });
+
+  it("keeps the current playlist when given invalid files and lets listeners recover if autoplay is blocked", async () => {
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException("blocked", "NotAllowedError"));
+    const {unmount} = render(<BrowserAudiobook sources={[]} />);
+    choose([wav("start.wav")]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Press Play");
+    const audio = screen.getByLabelText("Saved section start.wav");
+    fireEvent.play(audio);
+    expect(screen.queryByRole("alert")).toBeNull();
+    choose([wav("other.txt")]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose WAV files only");
+    expect(audio).toHaveAttribute("src", "blob:start.wav");
+    fireEvent.error(audio);
+    expect(screen.getByRole("alert")).toHaveTextContent("Check the WAV file");
+    choose([wav("replacement.wav")]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:start.wav");
+    expect(audio).toHaveAttribute("src", "blob:replacement.wav");
+    unmount();
+  });
+});
+
 describe("browser audiobook save feedback", () => {
   beforeEach(() => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
@@ -79,10 +159,10 @@ describe("browser audiobook save feedback", () => {
     expect(screen.getByText(/about 93 MB/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Save whole book to folder" }));
     expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
-    expect(screen.getByLabelText("Garden · Section 2 of 2")).toHaveAccessibleDescription("The player and download are for this section only.");
+    expect(screen.getByLabelText("Garden · Chapter Two · Section 2 of 2")).toHaveAccessibleDescription("The player and download are for this section only.");
     expect(screen.getByRole("link", {name: "Download WAV"})).toHaveAccessibleDescription(/this section only/);
     expect(stream.close).toHaveBeenCalledTimes(2);
-    expect([...folders[0].keys()]).toEqual(["0001 - Garden.wav", "0002 - Garden.wav"]);
+    expect([...folders[0].keys()]).toEqual(["0001 - Garden - Chapter One.wav", "0002 - Garden - Chapter Two.wav"]);
     expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).not.toBeVisible();
     fireEvent.click(screen.getByText("Saved folder location"));
     expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).toBeVisible();
@@ -116,18 +196,18 @@ describe("browser audiobook save feedback", () => {
     expect(screen.getAllByRole("button")[0]).toBe(resume);
     expect(screen.getByRole("button", {name: "Narrate section"})).not.toHaveClass("bg-primary");
     expect(screen.queryByRole("button", {name: "Save from here to end"})).toBeNull();
-    expect(screen.getByLabelText("Garden · Section 1 of 3")).toHaveAccessibleDescription(/this section only/);
-    const first = folders[0].get("0001 - Garden.wav");
+    expect(screen.getByLabelText("Garden · Chapter One · Section 1 of 3")).toHaveAccessibleDescription(/this section only/);
+    const first = folders[0].get("0001 - Garden - Chapter One.wav");
     expect(first).toBeDefined();
     expect(folders[0].size).toBe(1);
     fireEvent.click(resume);
     expect(await screen.findByText("Saved 3 sections as WAV files.")).toBeVisible();
     expect(screen.queryByRole("button", {name: /Resume saving/})).toBeNull();
-    expect(screen.getByLabelText("Garden · Section 3 of 3")).toHaveAccessibleDescription(/this section only/);
+    expect(screen.getByLabelText("Garden · Chapter Three · Section 3 of 3")).toHaveAccessibleDescription(/this section only/);
     expect(picker).toHaveBeenCalledTimes(1);
     expect(folders).toHaveLength(1);
-    expect([...folders[0].keys()]).toEqual(["0001 - Garden.wav", "0002 - Garden.wav", "0003 - Garden.wav"]);
-    expect(folders[0].get("0001 - Garden.wav")).toBe(first);
+    expect([...folders[0].keys()]).toEqual(["0001 - Garden - Chapter One.wav", "0002 - Garden - Chapter Two.wav", "0003 - Garden - Chapter Three.wav"]);
+    expect(folders[0].get("0001 - Garden - Chapter One.wav")).toBe(first);
     expect(stream.close).toHaveBeenCalledTimes(3);
   });
 
@@ -136,15 +216,15 @@ describe("browser audiobook save feedback", () => {
     render(<BrowserAudiobook sources={[three]} />);
     await interruptAfter();
     const userFile = new Blob(["existing"]);
-    folders[0].set("0002 - Garden.wav", userFile);
+    folders[0].set("0002 - Garden - Chapter Two.wav", userFile);
     fireEvent.click(screen.getByRole("button", {name: "Resume saving from section 2"}));
     expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
     expect(stream.write).toHaveBeenCalledTimes(1);
     expect(picker).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", {name: "Choose a new folder"}));
     expect(await screen.findByText("Saved 3 sections as WAV files across 2 folders.")).toBeVisible();
-    expect(folders[0].get("0002 - Garden.wav")).toBe(userFile);
-    expect([...folders[1].keys()]).toEqual(["0002 - Garden.wav", "0003 - Garden.wav"]);
+    expect(folders[0].get("0002 - Garden - Chapter Two.wav")).toBe(userFile);
+    expect([...folders[1].keys()]).toEqual(["0002 - Garden - Chapter Two.wav", "0003 - Garden - Chapter Three.wav"]);
     expect(screen.getByText("1 section")).toBeVisible();
     expect(screen.getByText("2 sections")).toBeVisible();
     const paths = screen.getAllByText(/^Books \/ StudyPod Garden /);
@@ -173,7 +253,7 @@ describe("browser audiobook save feedback", () => {
     finish();
     await screen.findByText("Stopped.");
     expect(screen.getByRole("status")).toHaveTextContent("Saved 1 section.");
-    expect(folders[0].get("0001 - Garden.wav")?.size).toBeGreaterThan(0);
+    expect(folders[0].get("0001 - Garden - Chapter One.wav")?.size).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", {name: "Resume saving from section 2"}));
     expect(await screen.findByText("Saved 2 sections as WAV files.")).toBeVisible();
     expect(stream.close).toHaveBeenCalledTimes(2);
@@ -197,10 +277,10 @@ describe("browser audiobook save feedback", () => {
     render(<BrowserAudiobook sources={[book]} />);
     fireEvent.click(screen.getByRole("button", { name: "Narrate section" }));
     const link = await screen.findByRole("link", { name: "Download WAV" });
-    expect(link).toHaveAttribute("download", "0001 - Garden.wav");
+    expect(link).toHaveAttribute("download", "0001 - Garden - Chapter One.wav");
     link.addEventListener("click", e => e.preventDefault(), { once: true });
     fireEvent.click(link);
-    expect(screen.getByText(/Download requested.*0001 - Garden\.wav/)).toBeVisible();
+    expect(screen.getByText(/Download requested.*0001 - Garden - Chapter One\.wav/)).toBeVisible();
     expect(screen.queryByText(/before closing|Saved folder location/)).toBeNull();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Narrate section" }));
@@ -217,7 +297,7 @@ describe("browser audiobook save feedback", () => {
     expect(screen.queryByText(/Saved 2 sections/)).toBeNull();
     fireEvent.click(screen.getByText("Saved folder location"));
     expect(screen.getByText(/^Books \/ StudyPod Garden .+/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Download WAV" })).toHaveAttribute("download", "0001 - Garden.wav");
+    expect(screen.getByRole("link", { name: "Download WAV" })).toHaveAttribute("download", "0001 - Garden - Chapter One.wav");
     expect(screen.queryByText(/before closing/)).toBeNull();
   });
 });

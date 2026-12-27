@@ -201,7 +201,7 @@ const ListenerChat = ({
 
   const recovery = notebookId && missingVideos.length > 0 && (
     <VideoChatRecovery
-      key={JSON.stringify(missingVideos.map(video => [video.id, video.url]))}
+      key={JSON.stringify([listener, notebookId])}
       notebookId={notebookId}
       videos={missingVideos}
       compact={!isChatDisabled}

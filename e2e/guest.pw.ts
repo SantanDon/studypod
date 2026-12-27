@@ -74,7 +74,7 @@ test('guest notebook persists and exposes sources, chat, studio, and honest audi
   await expect(page.getByTestId('audiobook-workspace')).toBeVisible();
   await expect(page.getByTestId('audiobook-local-beta')).toBeVisible();
     const reader = page.getByTestId('audiobook-local-beta');
-    await reader.locator('input[type=file]').setInputFiles({
+    await reader.getByLabel('Choose a book file').setInputFiles({
       name: 'Garden.txt',
       mimeType: 'text/plain',
       buffer: Buffer.from('Chapter One\nThe first tray is blue.\nChapter Two\nThe second tray is green.'),

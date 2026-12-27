@@ -150,6 +150,20 @@ If you have a recording, choose **Transcribe a recording on this device**. Use t
 
 ---
 
+### Listen to a whole book offline on Windows
+
+In **Studio → Audiobook**, choose a text file or PDF and narrate a section. In a supported browser you can save the entire book to a folder. Download the voice model once before going offline. Keep the tab open until saving finishes.
+
+For a faster alternative on Windows, use an installed desktop voice. With Node 22.17+ and a UTF-8 text file, run this from the repository root. Allow several GB for a long book.
+
+```powershell
+node --experimental-strip-types scripts/narrate-windows.mjs "C:\Books\Book.txt" "D:\Audiobooks"
+```
+
+The command uses the default Windows desktop voice. To pick another, append its installed name in quotes, such as `"Microsoft Zira Desktop"`. Each run creates a new folder. Completed WAVs remain playable after interruption. When the whole book is ready, the folder also contains a chapter index (`book.json`) and a playlist (`book.m3u8`).
+
+In **Studio → Audiobook → Play saved sections**, select the numbered WAVs from one book. Jump between sections or let them play in order. The files stay on your device. To listen again after closing Studio, select them again.
+
 ## 📖 Essential Documentation
 
 | Document | Purpose |
