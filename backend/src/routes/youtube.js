@@ -34,19 +34,24 @@ function isPlaceholderKey(key) {
 
 function createCaptionBudget() {
   const deadline = Date.now() + YT_CAPTION_BUDGET;
-  const remaining = () => Math.max(0, deadline - Date.now());
+  let blocked = false;
+  const remaining = () => blocked ? 0 : Math.max(0, deadline - Date.now());
   return {
     remaining,
+    get blocked() { return blocked; },
     async pause(ms) {
       const delay = Math.min(ms, remaining());
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
     },
     fetch(url, options, format = 'json', timeoutMs = YT_FETCH_TIMEOUT) {
+      if (!remaining()) return Promise.resolve({ ok: false, status: 0 });
       // Keep the abort signal active until the entire body has been read.
       return fetchWithTransportTimeout(url, options, Math.min(timeoutMs, remaining()), transportRecorder,
         async (input, init) => {
           const response = await fetch(input, init);
           if (!response.ok) {
+            // Respect access and rate limits across all subsequent caption attempts.
+            if ([401, 403, 429, 451].includes(response.status)) blocked = true;
             void response.body?.cancel().catch(() => {});
             return response;
           }
@@ -162,11 +167,7 @@ function parseXmlCaptions(xmlText) {
   return result;
 }
 
-// ─── Caption URL Builder ────────────────────────────────────────────────────
-// YouTube's caption baseUrls contain ip=0.0.0.0&ipbits=0 tokens that are
-// IP-session-bound. On Vercel (AWS datacenter), any IP-specific fmt like srv3
-// silently returns an empty response. fmt=json3 bypasses this restriction —
-// it works regardless of which server makes the request after the token is issued.
+// Read the caption formats offered by the player within the same deadline.
 async function recoverCaptionTracks(tracks, preferredLanguage, headers, budget) {
   return recoverYouTubeCaptions(tracks, {
     preferredLanguage,
@@ -249,13 +250,14 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
     }
   };
   const diagnostics = [];
+  // A playback restriction is final. Keep any public metadata and offer local recovery.
+  const restricted = status => ['LOGIN_REQUIRED', 'AGE_CHECK_REQUIRED', 'CONTENT_CHECK_REQUIRED', 'UNPLAYABLE'].includes(status);
+  const stop = () => ({ transcript: null, metadata: fallbackMetadata, identity: null, diagnostics, captionBlocked: true });
   const mobileUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
   const desktopUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
   const url = `https://www.youtube.com/watch?v=${videoId}`;
 
-  // Strategy 1: Direct InnerTube WEB client (most datacenter-resilient)
-  // WEB client + desktop UA bypasses the hollow-response bot detection that
-  // YouTube applies to MWEB requests from AWS/Vercel datacenter IPs.
+  // First check the public web player.
   try {
     logger.info(`[YouTube] Direct InnerTube WEB player API fetch for video ${videoId}`);
     const webPlayerUrl = YOUTUBE_INNERTUBE_API_KEY
@@ -304,6 +306,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
         availableLanguages: [...new Set(captionTracks.map(track => track.languageCode).filter(Boolean))],
       });
 
+      if (restricted(playabilityStatus.status)) return stop();
       if (!videoDetails?.title) {
         throw new Error(`WEB player unavailable: ${playabilityStatus.reason || playabilityStatus.status || 'missing video details'}`);
       }
@@ -394,6 +397,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
         captionTrackCount: captionTracks.length,
         availableLanguages: [...new Set(captionTracks.map(track => track.languageCode).filter(Boolean))],
       });
+      if (restricted(playabilityStatus.status)) return stop();
       if (!videoDetails?.title || playabilityStatus.status !== 'OK') {
         const unavailableError = new Error(`ANDROID player unavailable: ${playabilityStatus.reason || playabilityStatus.status || 'missing video details'}`);
         unavailableError.definitive = !videoDetails?.title && /unavailable|private|removed/i.test(playabilityStatus.reason || '');
@@ -550,6 +554,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
         availableLanguages: [...new Set(captionTracks.map(track => track.languageCode).filter(Boolean))],
       });
 
+      if (restricted(playabilityStatus.status)) return stop();
       if (!videoDetails?.title || playabilityStatus.status !== 'OK') {
         throw new Error(`MWEB player unavailable: ${playabilityStatus.reason || playabilityStatus.status || 'missing video details'}`);
       }
@@ -672,6 +677,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     }
   }
 
+  let captionBlocked = false;
   const budget = createCaptionBudget();
   const metadataRequest = fetchOEmbedMetadata(videoId, budget);
   if (!transcript?.length) {
@@ -680,10 +686,11 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     metadata = nativeResult.metadata;
     identity = nativeResult.identity;
     error = nativeResult.error;
+    captionBlocked = nativeResult.captionBlocked === true || budget.blocked;
     diagnostics = [...diagnostics, ...(nativeResult.diagnostics || [])];
   }
 
-  if (!transcript?.length && budget.remaining()) {
+  if (!captionBlocked && !transcript?.length && budget.remaining()) {
     logger.info('[YouTube] Native extractors unavailable; trying transcript library fallback.');
     const libItems = await fetchTranscriptLibrary(videoId, budget);
     if (libItems?.length) {
@@ -697,7 +704,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
   }
 
   let ytdlpResult = null;
-  if (!transcript?.length && isYtDlpFallbackEnabled()) {
+  if (!captionBlocked && !transcript?.length && isYtDlpFallbackEnabled()) {
     logger.info('[YouTube] Native extractors unavailable; trying optional yt-dlp transcript fallback.');
     ytdlpResult = await fetchYtDlpTranscript(normalizedVideoUrl, { language: preferredLanguage });
     if (ytdlpResult?.transcript?.length) {
@@ -734,7 +741,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
     }
   }
 
-  if (!transcript?.length && !preferSupadata && isSupadataConfigured()) {
+  if (!captionBlocked && !transcript?.length && !preferSupadata && isSupadataConfigured()) {
     try {
       logger.info('[YouTube] Native extractors unavailable; trying Supadata timestamped fallback.');
       supadataResult = await fetchSupadataTranscript(normalizedVideoUrl, { lang: preferredLanguage });
@@ -828,6 +835,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
       languageSelection: true,
     },
     extractionWarning,
+    captionRetryable: !captionBlocked && budget.remaining() > 0,
     extractionDiagnostics: diagnostics,
     sovereign_signal: {
       identity: identity?.name || 'metadata',

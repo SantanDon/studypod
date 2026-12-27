@@ -28,6 +28,16 @@ it('keeps both cues when the match spans them and stops before a third cue', () 
   });
 });
 
+it('never substitutes a cue timestamp for a quantity in the question', () => {
+  const cue = '[0:18] The class used 17 blue trays.';
+  const question = 'Did the class use 18 blue trays?';
+  expect(searchTranscript(question, cue)).toBeUndefined();
+  expect(searchTranscript(question, cue + ' Later the class used 18 blue trays.')).toMatchObject({
+    chunk_lines_from: 1, excerpt: 'Later the class used 18 blue trays.',
+  });
+  expect(searchTranscript('What happened at 0:18?', cue)).toMatchObject({ excerpt: cue });
+});
+
 it('stops before a separate timestamp heading', () => {
   const answer = 'A discounted cash flow analysis';
   const text = '## [7:58]\n' + answer + '\n## [8:22]\nAmbition.';

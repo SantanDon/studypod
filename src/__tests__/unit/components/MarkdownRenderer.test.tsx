@@ -5,6 +5,23 @@ import MarkdownRenderer, { normalizeAssistantMarkdown } from '@/components/chat/
 import { Citation } from '@/types/message';
 
 describe('MarkdownRenderer answer readability', () => {
+  it.each([
+    ['7:58', 'like use a discounted cash flow analysis', 'What type of cash flow analysis is mentioned?', '.'],
+    ['0:10', 'sending out obviously AI generated prose, huge red flag.', 'What kind of prose is a huge red flag?', ''],
+    ['0:22', 'strategies, review effective sales tactics, and even cold call live on air.', 'What do they do live on air?', ''],
+    ['1:02:03', 'never use a discounted cash flow analysis', 'What type of cash flow analysis is mentioned?', '.'],
+  ])('attributes a partial quote at %s and keeps the exact cue in the citation', (time, words, question, stop) => {
+    const excerpt = '[' + time + '] ' + words;
+    const citation = { citation_id: 1, source_id: 'video', source_title: 'Class', source_type: 'youtube', excerpt } as Citation;
+    const content = { segments: [{ text: 'Matching passage [1]\n\n' + excerpt }], citations: [citation] };
+    const onCitationClick = vi.fn();
+    const { container } = render(<MarkdownRenderer content={content} question={question} onCitationClick={onCitationClick} />);
+    expect(container.querySelector('p')?.textContent).toBe('At ' + time + ', the transcript reads “' + words + '”' + stop);
+    fireEvent.click(screen.getByRole('button', { name: 'Citation 1' }));
+    expect(onCitationClick).toHaveBeenCalledWith(expect.objectContaining({ excerpt, source_id: 'video' }));
+    expect(content.segments[0].text).toContain(excerpt);
+  });
+
   it('shows a saved timestamp and source literally without activating embedded markup', () => {
     const excerpt = '[0:18] The class used 17 trays. ![photo](https://example.org/test)';
     const citation = { citation_id: 1, source_id: 'garden', source_title: 'Garden class', source_type: 'youtube', excerpt } as Citation;

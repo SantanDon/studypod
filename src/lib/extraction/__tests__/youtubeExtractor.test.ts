@@ -161,6 +161,16 @@ describe('extractYoutubeTranscript', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('does not repeat a caption lookup when the server has exhausted its deadline', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      ...unavailablePayload, metadata: { ...unavailablePayload.metadata, captionRetryable: false },
+    }, 206));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await extractYoutubeTranscript('https://youtu.be/I8t4ZL7ZL64');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.metadata.transcriptStatus).toBe('metadata_only');
+  });
+
   it('honors verification requested on the second attempt', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(unavailablePayload, 206))
       .mockResolvedValueOnce(jsonResponse({

@@ -32,7 +32,7 @@ async function checkDeadline(fetchImpl, title) {
   expect(res.status).toHaveBeenCalledWith(206);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
     transcript: [],
-    metadata: expect.objectContaining({ title, transcriptLineCount: 0 }),
+    metadata: expect.objectContaining({ title, transcriptLineCount: 0, captionRetryable: false }),
     extractionWarning: expect.stringContaining('no transcript'),
   }));
   await request;
@@ -79,6 +79,34 @@ describe('free YouTube caption deadline', () => {
       ? json({ title: 'Lesson' })
       : { ok: false, status: 503 }, 'Lesson');
     expect(YoutubeTranscript.fetchTranscript).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['LOGIN_REQUIRED', 'AGE_CHECK_REQUIRED', 'CONTENT_CHECK_REQUIRED', 'UNPLAYABLE'])('stops at %s and keeps public metadata', async status => {
+    const fetchMock = vi.fn(async url => url.includes('/oembed')
+      ? json({ title: 'Lesson' })
+      : json({ playabilityStatus: { status } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await lookup({ query: { url: 'https://youtu.be/OQ0OOzOwsJY' } }, res, vi.fn());
+    expect(res.status).toHaveBeenCalledWith(206);
+    expect(res.json.mock.calls[0][0].metadata).toMatchObject({ title: 'Lesson', captionRetryable: false });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(YoutubeTranscript.fetchTranscript).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 429, 451])('stops fetching tracks after an HTTP %i denial', async status => {
+    const fetchMock = vi.fn(async url => {
+      if (url.includes('/oembed')) return json({ title: 'Lesson' });
+      if (url.includes('/timedtext')) return { ok: false, status };
+      return player();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await lookup({ query: { url: 'https://youtu.be/OQ0OOzOwsJY' } }, res, vi.fn());
+    expect(res.status).toHaveBeenCalledWith(206);
+    expect(res.json.mock.calls[0][0].metadata.captionRetryable).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(YoutubeTranscript.fetchTranscript).not.toHaveBeenCalled();
   });
 
   it('returns available captions immediately and clears all timers', async () => {

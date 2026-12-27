@@ -101,6 +101,7 @@ export const useYoutubeProcessing = () => {
 
       if (transcript && localSpeech) {
         result.metadata.transcriptProvider = "whisper-local";
+        result.metadata.transcriptMode = "local";
         result.metadata.extractedBy = "whisper-local";
         result.description = "Machine transcript from a local recording. Check against the video.";
       }

@@ -68,6 +68,18 @@ const FragmentComponent = ({ title, children }: { title: string; children: React
   );
 };
 
+// Speech often starts halfway through a sentence. Attribute fragments instead
+// of completing the speaker's thought or removing qualifiers from the quote.
+function PassageText({ text, sourceType }: { text: string; sourceType: string }) {
+  const cue = text.match(/^(?:##\s*)?\[((?:\d+:)?\d+:[0-5]\d)\]\s+([\s\S]+)$/u);
+  const words = cue?.[2] ?? text;
+  if (!/^\p{Ll}/u.test(words)) return <>{text}</>;
+  const lead = cue ? <>At <strong>{cue[1]}</strong>, the transcript</>
+    : sourceType === 'youtube' ? 'The transcript' : 'The source';
+  const stop = /[.!?。！？]["'”’)]*$/u.test(words) ? '' : '.';
+  return <>{lead} reads “{words}”{stop}</>;
+}
+
 const MarkdownRenderer = ({ content, question, className = '', onCitationClick, isUserMessage = false }: MarkdownRendererProps) => {
   const [hoveredCitation, setHoveredCitation] = useState<number | null>(null);
 
@@ -116,7 +128,9 @@ const MarkdownRenderer = ({ content, question, className = '', onCitationClick, 
         }])?.excerpt;
         return (
           <div className="space-y-2 break-words">
-            <p className="text-base leading-7 text-foreground">{focus || excerpt}</p>
+            <p className="text-base leading-7 text-foreground [overflow-wrap:anywhere]">
+              <PassageText text={focus || excerpt} sourceType={citation.source_type} />
+            </p>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>Matching passage</span>
               <LiquidCitation index={Number(match[1])} citation={citation} onCitationClick={onCitationClick} showSource />

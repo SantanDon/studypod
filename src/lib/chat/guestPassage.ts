@@ -21,10 +21,12 @@ export const revisionGuide = {
 const ignored = new Set('a an and are at be can could did do does find for from how i in is it me my of on passage please should that the this to what when where which who with would'.split(' '));
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => tokens(text).filter(word => !ignored.has(word));
+const cueStart = /^[ \t]*(?:##[ \t]*)?\[((?:\d+:)?\d+:[0-5]\d)\](?=\s|$)/u;
+const cueMarks = new RegExp(cueStart.source, 'gmu');
 
 // Keep the quote verbatim so the same passage can be located after a reload.
 // PDF line breaks often leave part of the next sentence on the winning line.
-function quotePassage(lines: string[], start: number, end: number, matched: string[]) {
+function quotePassage(lines: string[], start: number, end: number, matched: string[], matchTerms: typeof terms) {
   const text = lines.slice(start, end + 1).join('\n').trim();
   const boundary = /[.!?。！？]["'”’)]*(?=\s|$)/gu;
   function locate(passage: string, from: number, to: number) {
@@ -45,7 +47,7 @@ function quotePassage(lines: string[], start: number, end: number, matched: stri
     for (const stop of passage.matchAll(boundary)) {
       const to = stop.index + stop[0].length;
       if (/\b(?:Mr|Mrs|Dr|Ms|Prof|St|e\.g|i\.e|[A-Z])\.$/u.test(passage.slice(Math.max(0, to - 10), to))) continue;
-      const present = new Set(terms(passage.slice(from, to)));
+      const present = new Set(matchTerms(passage.slice(from, to)));
       if (matched.every(word => present.has(word))) return locate(passage, from, to);
       for (const word of matched) if (present.has(word)) found.add(word);
       if (!context && found.size === matched.length) context = locate(passage, 0, to);
@@ -57,7 +59,6 @@ function quotePassage(lines: string[], start: number, end: number, matched: stri
   if (exact) return exact;
   // Matching cues are already in [start, end]. A later timestamp starts a
   // new cue, even if the speaker's previous line had no punctuation.
-  const cueStart = /^\s*(?:##\s*)?\[(?:\d+:)?\d+:[0-5]\d\](?=\s|$)/u;
   for (let next = end + 1; next < lines.length && next <= end + 3; next++) {
     if (!lines[next].trim() || cueStart.test(lines[next])) break;
     const full = lines.slice(start, next + 1).join('\n').trimStart();
@@ -83,6 +84,12 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
   // different year, page, or date when the learner gave a number.
   const requiredMatches = Math.min(query.length, Math.max(2, Math.ceil(query.length / 2)));
   const numbers = query.filter(term => /^\p{N}+$/u.test(term));
+  // A cue at [0:18] isn't evidence for "18 trays". Ignore cue numbers
+  // during ranking and sentence selection unless the reader asks for that time.
+  const requestedTimes = new Set(question.match(/\b(?:\d+:)?\d+:[0-5]\d\b/gu));
+  const matchTerms = numbers.length ? (text: string) => terms(
+    text.replace(cueMarks, (cue, time: string) => requestedTimes.has(time) ? cue : ''),
+  ) : terms;
   let best: Citation | undefined;
   let highest = 0;
   const identity = question.trim().match(/^who is (?:the )?([\p{L}\p{N}]+)/iu)?.[1].toLowerCase();
@@ -90,7 +97,7 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
     const lines = (source.content || '').split('\n');
     let previous: string[] = [];
     for (const [index, line] of lines.entries()) {
-      const current = terms(line);
+      const current = matchTerms(line);
       const before = previous;
       previous = current;
       if (!current.length || !query.some(term => current.includes(term))) continue;
@@ -128,7 +135,7 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
         && /\S\s+\b(?:exactly|approximately|nearly|about|around|uses?|contains?|total of)\s*$/u.test(lines[index - 1] || '');
       best = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type,
-        ...quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, query.filter(term => words.has(term))) };
+        ...quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, query.filter(term => words.has(term)), matchTerms) };
     }
   }
   return best;

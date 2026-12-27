@@ -212,6 +212,37 @@ describe('completed audio publication gate (mocked providers, real view and stor
 });
 
 describe('choosing an episode type', () => {
+    it('starts a local source Q&A without sending prior focus or notes', async () => {
+        render(<PodcastView notebookId="notebook-a" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Customize audio' }));
+        fireEvent.change(screen.getByLabelText('Episode Focus'), { target: { value: 'unused prior focus' } });
+        await userEvent.click(screen.getByRole('tab', { name: 'Source Q&A' }));
+        expect(screen.queryByLabelText('Episode Focus')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Create Q&A', description: /Each answer quotes/ }));
+        await waitFor(() => expect(mock.start).toHaveBeenCalledTimes(1));
+        expect(mock.script.mock.calls[0][1]).toMatchObject({type: 'standard', selection: 'source-qa', format: 'dialogue', userNotes: undefined});
+    });
+    it('opens the exact answer quoted in a saved Q&A from the right notebook', () => {
+        const onOpenSource = vi.fn();
+        const quote = 'Controlled fixture explains the solar system.';
+        const qa = {
+            title: 'Source Q&A',
+            segments: [{speaker: 'Alex', text: 'Which system?'}, {speaker: 'Sarah', text: quote}],
+            metadata: {narrationMode: 'source-qa', segmentEvidence: [
+                {segmentIndex: 1, kind: 'quotation', evidence: [{sourceId: 'selected', passageId: 'p1', quote}]},
+            ]},
+        };
+        mock.history.push({id: 'saved-episode', source_ids: ['selected'], script: qa} as never);
+        try {
+            usePodcastGenerationStore.setState({notebookId: 'notebook-a', audioUrl: 'blob:saved-overview', podcastId: 'saved-episode', script: script()});
+            render(<PodcastView notebookId="notebook-a" onOpenSource={onOpenSource} />);
+            fireEvent.click(screen.getByText('Questions and source passages'));
+            expect(screen.getByText('Which system?')).toBeTruthy();
+            expect(screen.getByText(quote)).toBeTruthy();
+            fireEvent.click(screen.getByRole('button', { name: 'Open passage in Selected evidence' }));
+            expect(onOpenSource).toHaveBeenCalledWith(expect.objectContaining({source_id: 'selected', excerpt: quote, citation_id: 1, chunk_lines_from: 1, chunk_lines_to: 1}));
+        } finally { mock.history.pop(); }
+    });
     it('identifies both readings and keeps a focused reading distinct from a discussion', async () => {
         render(<PodcastView notebookId="notebook-a" />);
         fireEvent.click(screen.getByRole('button', { name: 'Customize audio' }));

@@ -274,6 +274,9 @@ describe('StudioSidebar', () => {
     processingOnly = true;
     const user = userEvent.setup();
     renderStudioSidebar();
+    expect(screen.getByText('Preparing sources')).toBeVisible();
+    expect(screen.getByText('Chat is ready. New audio and study tools need indexing to finish.')).toBeVisible();
+    expect(screen.queryByText(/^0 of \d+ sources? ready$/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /^Quiz\b/i }));
     expect(screen.getByText('Add a source or wait for processing to finish before generating a quiz.')).toBeVisible();

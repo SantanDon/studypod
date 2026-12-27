@@ -28,7 +28,9 @@ test('notebook title remains readable and editable at 200% on narrow screens', a
   await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
   const title = page.getByRole('button', { name: /^Edit notebook title:/ });
   await expect(title).toBeInViewport();
+  await page.evaluate(() => document.fonts.ready);
   expect(await title.locator('span').evaluate(el => el.clientWidth)).toBeGreaterThan(120);
+  expect(await title.locator('span').evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await title.click();
   const field = page.getByRole('textbox', { name: 'Notebook title' });
   await field.fill('Oran');

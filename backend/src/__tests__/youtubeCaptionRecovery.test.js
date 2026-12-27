@@ -47,6 +47,22 @@ describe('YouTube caption recovery', () => {
     expect(result).toEqual({ transcript: [], track: null });
   });
 
+  it('reads real timestamps from WebVTT, ignoring comments and invalid cues', async () => {
+    const result = await recoverYouTubeCaptions([manual], {
+      ...parsers,
+      fetchText: async () => [
+        'WEBVTT', '', 'NOTE', '00:01.000 --> 00:02.000', 'ignore', '',
+        '1', '00:07.250 --> 00:09.500 align:start', '<c>Hi</c> &amp; bye', '',
+        '00:16.000 --> 00:13.111', 'invalid', '',
+        '01:00:01.000 --> 01:00:02.100', 'Two', 'lines',
+      ].join('\r\n'),
+    });
+    expect(result.transcript).toEqual([
+      { text: 'Hi & bye', offset: 7250, duration: 2250, timingSource: 'provider' },
+      { text: 'Two lines', offset: 3601000, duration: 1100, timingSource: 'provider' },
+    ]);
+  });
+
   it('does not request an identical JSON3 URL twice', async () => {
     const fetchText = vi.fn().mockResolvedValue('');
     await recoverYouTubeCaptions([{ baseUrl: buildYouTubeCaptionUrl(manual.baseUrl) }], { ...parsers, fetchText });

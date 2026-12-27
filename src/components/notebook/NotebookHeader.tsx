@@ -128,13 +128,13 @@ const NotebookHeader = ({ title, notebookId }: NotebookHeaderProps) => {
             <button
               ref={titleButtonRef}
               type="button"
-              className="min-w-0 text-left text-base sm:text-lg font-medium text-foreground hover:bg-accent rounded px-[4px] sm:px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              className="min-w-0 min-h-[44px] text-left text-sm min-[360px]:text-base sm:text-lg font-medium text-foreground hover:bg-accent rounded px-[4px] sm:px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
               onClick={handleTitleClick}
               disabled={!notebookId}
               aria-label={`Edit notebook title: ${displayTitle}`}
               title={displayTitle}
             >
-              <span className="line-clamp-2 [overflow-wrap:anywhere] sm:block sm:truncate">{displayTitle}</span>
+              <span className="line-clamp-3 [overflow-wrap:anywhere] sm:block sm:truncate">{displayTitle}</span>
             </button>
           )}
         </div>

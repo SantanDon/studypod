@@ -107,6 +107,16 @@ describe('source learning passage and delivery', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', 'https://youtu.be/ZZZZZZZZZZZ?t=18s');
   });
 
+  it.each([
+    ['whisper-local', 'On-device transcript (Whisper)'],
+    ['user', 'Reader-supplied transcript'],
+  ])('identifies the origin of a %s passage', (provider, label) => {
+    render(<SourceContentViewer notebookId="book" isVideoPassage
+      citation={{ ...citation, source_type: 'youtube' }} sourceContent={content}
+      sourceMetadata={{ transcriptProvider: provider }} />);
+    expect(screen.getByText(label, { exact: false })).toBeInTheDocument();
+  });
+
   it('uses a supplied seek link and avoids guessing from repeated or inferred captions', () => {
     const video = { ...citation, source_type: 'youtube', chunk_lines_to: 2 };
     const url = 'https://www.youtube.com/watch?v=ZZZZZZZZZZZ';

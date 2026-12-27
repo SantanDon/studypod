@@ -22,6 +22,7 @@ import { generatePodcastScript, type PodcastScript } from "@/lib/podcastGenerato
 import { buildPodcastEvidenceContext, DEEP_DIVE_EVIDENCE_BUDGET } from "@/lib/podcastGenerator";
 import { recoverPodcastSources } from "@/lib/audio/recoverPodcastSources";
 import { selectUniquePodcastSection } from "@/lib/audio/podcastEvidencePlan";
+import { locateSourceQuote } from "@/lib/audio/podcastSourceQa";
 import { useToast } from "@/hooks/use-toast";
 import TTSProviderSettings from "./TTSProviderSettings";
 import TTSSettingsDialog from "./TTSSettingsDialog";
@@ -76,6 +77,7 @@ let podcastPreparation: { notebookId: string; cancelled: boolean; controller: Ab
 const episodeTypes = [
   { value: "brief", label: "Brief", mode: "Reading", hint: "A few excerpts and a closing question." },
   { value: "standard", label: "Standard", mode: "Reading", hint: "A longer reading with numbered passages." },
+  { value: "source-qa", label: "Source Q&A", mode: "Local script", hint: "Up to six questions about your sources. Review the quotes alongside the recording." },
   { value: "deep-dive", label: "Deep Dive", mode: "Discussion", hint: "Explore the evidence and its limits. Longer episodes can run 20–30 minutes." },
 ] as const;
 
@@ -88,28 +90,31 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const safeNotebookId = notebookId || "";
   const audioCommand = useStudioAudioCommands((state) => state.requests[safeNotebookId]);
   const { sources, isLoading: sourcesLoading, isFetching: sourcesFetching, error: sourcesError, retrySources } = useSources(safeNotebookId);
-  const openRecordedSource = (source: Source) => {
+  const openRecordedSource = (source: Source, excerpt = "Full document view", lines?: ReturnType<typeof locateSourceQuote>) => {
     if (!onOpenSource || source.notebook_id !== safeNotebookId) return;
     onOpenSource({
-      citation_id: -1,
+      citation_id: lines ? 1 : -1,
+      ...lines,
       source_id: source.id,
       source_title: source.title,
       source_type: source.type,
       chunk_index: 0,
-      excerpt: "Full document view",
+      excerpt,
     });
   };
   const usableSources = React.useMemo(() => sources.filter(isSourceUsableForGroundedWork), [sources]);
   const skippedSourceCount = sources.length - usableSources.length;
-  const [podcastType, setPodcastType] = useState<
-    "brief" | "standard" | "deep-dive"
-  >("standard");
+  const [episodeType, setEpisodeType] = useState<(typeof episodeTypes)[number]["value"]>("standard");
+  const sourceQa = episodeType === "source-qa";
+  const podcastType = sourceQa ? "standard" : episodeType;
   const [podcastFormat, setPodcastFormat] = useState<"dialogue" | "solo">(
     "dialogue",
   );
   const [podcastFocus, setPodcastFocus] = useState("");
-  const sourceReading = podcastType !== "deep-dive";
-  const episodeDescription = !sourceReading
+  const sourceReading = !sourceQa && podcastType !== "deep-dive";
+  const episodeDescription = sourceQa
+    ? "Questions are written on this device. Each answer quotes a complete passage."
+    : !sourceReading
     ? "A connected AI model writes and checks the discussion."
     : podcastFocus.trim()
       ? "A connected AI model selects excerpts to read aloud."
@@ -123,7 +128,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       : sources.length === 0
         ? "Add a source to this notebook before creating audio."
         : usableSources.length === 0
-          ? "No sources are ready for audio yet. Wait for processing or add another source."
+          ? "Wait for source processing before creating a new recording, or add another source."
           : `${episodeDescription}${skippedSourceCount ? ` ${skippedSourceCount} ${skippedSourceCount === 1 ? "other source is" : "other sources are"} not ready and will be skipped.` : ""}`;
   const cannotCreateAudio = sourcesLoading || Boolean(sourcesError) || usableSources.length === 0;
   const { notes } = useNotes(safeNotebookId);
@@ -191,7 +196,18 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const [host2Voice, setHost2Voice] = useState("af_nova");
 
   const { savePodcast, podcasts, loadAudio, scopeKey, assertCurrent } = usePodcastHistory(safeNotebookId);
-  const episodeIds = podcasts?.find(item => item.id === currentPodcastId)?.source_ids;
+  const currentRecord = podcasts?.find(item => item.id === currentPodcastId);
+  const episodeIds = currentRecord?.source_ids;
+  const activeScript = currentRecord?.script ?? script;
+  const sourceQuestions = React.useMemo(() => {
+    if (activeScript?.metadata?.narrationMode !== "source-qa") return [];
+    return activeScript.metadata.segmentEvidence?.filter(item => item.kind === "quotation").map(({segmentIndex, evidence}) => {
+      const quote = evidence[0];
+      const source = usableSources.find(item => item.id === quote?.sourceId && item.notebook_id === safeNotebookId);
+      const lines = source?.content && quote ? locateSourceQuote(source.content, quote.quote) : undefined;
+      return {segmentIndex, quote, source, lines};
+    }) ?? [];
+  }, [activeScript, usableSources, safeNotebookId]);
   const episodeLabel = episodeIds?.length === 1
     ? sources?.find(source => source.id === episodeIds[0])?.title
     : episodeIds?.length ? `${episodeIds.length} sources` : undefined;
@@ -635,7 +651,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       toast({ title: 'Source selection changed', description: 'Choose ready sources from this notebook again.', variant: 'destructive' });
       return false;
     }
-    const generationFocus = options?.focus ?? podcastFocus;
+    const generationFocus = options?.focus ?? (sourceQa ? "" : podcastFocus);
     // A requested chapter may exist in a source that has not finished processing.
     // Do not silently turn that request into an overview of another ready source.
     const focusSources = options?.sourceIds ? sources.filter((source) => options.sourceIds?.includes(source.id)) : sources;
@@ -736,8 +752,8 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       }
 
       const generatedScript = await generatePodcastScript(combinedContent, {
-        selection: podcastType === "deep-dive" || generationFocus.trim() ? "model" : "source-order",
-        userNotes: combinedNotes,
+        selection: sourceQa ? "source-qa" : podcastType === "deep-dive" || generationFocus.trim() ? "model" : "source-order",
+        userNotes: sourceQa ? undefined : combinedNotes,
         host1Name: host1,
         host2Name: host2,
         host1Gender: getGenderOfVoice(host1Voice),
@@ -795,7 +811,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       setIsStarting(false);
       if (podcastPreparation === preparation) podcastPreparation = null;
     }
-  }, [safeNotebookId, toast, sources, usableSources, podcastFocus, host1Voice, host2Voice, notes, host1, host2, podcastType, podcastFormat, setIsStarting, startRecording]);
+  }, [safeNotebookId, toast, sources, usableSources, podcastFocus, sourceQa, host1Voice, host2Voice, notes, host1, host2, podcastType, podcastFormat, setIsStarting, startRecording]);
 
   const handleCancel = useCallback(() => {
     if (podcastPreparation?.notebookId === safeNotebookId) {
@@ -912,7 +928,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             <div role="status" aria-live="polite" aria-atomic="true">
               <p className="font-medium"><FontAwesomeIcon icon={faArrowsRotate} spin aria-hidden="true" /> {preparationStatus?.message}</p>
               <p className="text-sm text-muted-foreground mt-1">
-                {sourceReading
+                {sourceQa ? "Matching questions with source passages." : sourceReading
                   ? "Preparing excerpts for your reading."
                   : "Preparing your discussion. A long chapter can take tens of minutes on a local model."}
                 {" "}You can switch notebook tabs. Keep this page open.
@@ -958,7 +974,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
         <section className="studypod-create" aria-labelledby="studypod-create-heading">
           <div className="studypod-audio-section-heading">
-            <h3 id="studypod-create-heading">{sourceReading ? "Create a source reading" : "Create a discussion"}</h3>
+            <h3 id="studypod-create-heading">{sourceQa ? "Create a source Q&A" : sourceReading ? "Create a source reading" : "Create a discussion"}</h3>
             <p id="studypod-audio-source-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
           </div>
         {showAudioLab ? (
@@ -986,11 +1002,11 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                 <FontAwesomeIcon icon={faPodcast} aria-hidden="true" /> Episode type
               </Label>
               <Tabs
-                value={podcastType}
-                onValueChange={(val) => setPodcastType(val as typeof podcastType)}
+                value={episodeType}
+                onValueChange={(val) => setEpisodeType(val as typeof episodeType)}
                 className="w-full"
               >
-                <TabsList aria-labelledby="episode-type-label" className="grid h-auto w-full grid-cols-3 items-stretch">
+                <TabsList aria-labelledby="episode-type-label" className="grid h-auto w-full grid-cols-2 items-stretch">
                   {episodeTypes.map(({ value, label, mode }) => (
                     <TabsTrigger
                       key={value}
@@ -1012,7 +1028,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
               </Tabs>
             </div>
 
-            <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
+            {!sourceQa && <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
               <Label htmlFor="podcastFocus">
                 <FontAwesomeIcon icon={faKeyboard} aria-hidden="true" /> Episode Focus
               </Label>
@@ -1030,7 +1046,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                   ? "Leave blank to read in order. Choosing a focus requires a connected AI model."
                   : "Optional. Give the hosts a topic or question to discuss."}
               </p>
-            </div>
+            </div>}
 
             <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
               <Label id="episode-voices-label">
@@ -1191,7 +1207,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
               ) : (
                 <>
                   <FontAwesomeIcon icon={faPlay} />
-                  {sourceReading ? "Create reading" : "Create discussion"}
+                  {sourceQa ? "Create Q&A" : sourceReading ? "Create reading" : "Create discussion"}
                 </>
               )}
             </button>
@@ -1322,13 +1338,32 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
           `podcast:${safeNotebookId}:${script?.title || "current"}`
         }
         mediaKind="podcast"
-        sourceLabel={episodeLabel}
+        sourceLabel={episodeLabel === script?.title ? undefined : episodeLabel}
         onDeleted={() => {
           // Reset the store when deleted
           // We'll trust the parent or store to update locally
           usePodcastGenerationStore.getState().reset();
         }}
       />
+
+      {activeScript && sourceQuestions.length > 0 && (
+        <details className="my-3 rounded-xl border border-border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Questions and source passages</summary>
+          {sourceQuestions.map(({segmentIndex, quote, source, lines}) => {
+            return quote && (
+              <div key={segmentIndex} className="mt-3 space-y-1 break-words border-t border-border pt-3">
+                <p className="font-medium">{activeScript.segments[segmentIndex - 1]?.text}</p>
+                <blockquote className="leading-relaxed">{quote.quote}</blockquote>
+                {source && onOpenSource && (
+                  <button type="button" className="text-left underline underline-offset-4" onClick={() => openRecordedSource(source, quote.quote, lines)}>
+                    {lines ? "Open passage in" : "Open source"} {source.title}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </details>
+      )}
 
       {audioValidation && !audioValidation.hasSpeech && (
         <div className="podcast-validation-warning">
@@ -1372,12 +1407,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
 
       <section className="studypod-create studypod-create-again" aria-labelledby="studypod-create-again-heading">
         <div className="studypod-audio-section-heading">
-          <h3 id="studypod-create-again-heading">{sourceReading ? "New source reading" : "New discussion"}</h3>
+          <h3 id="studypod-create-again-heading">{sourceQa ? "New source Q&A" : sourceReading ? "New source reading" : "New discussion"}</h3>
           <p id="studypod-audio-regenerate-scope" role="status" aria-live="polite">{sourceScopeMessage}</p>
         </div>
         <div className="player-footer episode-actions">
           <button type="button" className="footer-btn" onClick={() => { void handleGenerate(); }} disabled={cannotCreateAudio || isStarting} aria-describedby="studypod-audio-regenerate-scope">
-            <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : sourceReading ? "Create another reading" : "Create another discussion"}
+            <FontAwesomeIcon icon={faArrowsRotate} /> {finalAudioUrl === "webspeech_fallback" ? "Retry downloadable audio" : sourceQa ? "Create another Q&A" : sourceReading ? "Create another reading" : "Create another discussion"}
           </button>
           <button ref={customizeAudioRef} aria-label="Customize audio" type="button" className="footer-btn" onClick={() => setShowAudioLab(true)} disabled={cannotCreateAudio || isStarting} aria-expanded={false} aria-controls="studypod-audio-customize" aria-describedby="studypod-audio-regenerate-scope">
             <FontAwesomeIcon icon={faSliders} aria-hidden="true" /> Customize

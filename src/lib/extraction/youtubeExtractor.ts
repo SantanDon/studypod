@@ -251,6 +251,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
       attempts.some((attempt: { status?: string; reason?: string }) =>
         attempt?.status === 'LOGIN_REQUIRED' && /confirm.*bot/i.test(attempt.reason || ''));
     let needsVerification = verificationRequired(payload.metadata?.extractionDiagnostics);
+    let stopRetry = payload.metadata?.captionRetryable === false;
     let sharedRoute = usesSharedRoute(transcriptResponse);
 
     // Native YouTube clients can occasionally return metadata-only on a cold
@@ -258,7 +259,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
     // server route once before falling through to the deployment-only Edge
     // function. A metadata-only response is not counted against user quota.
     if ((!transcriptData || transcriptData.length === 0)
-      && !needsVerification && transcriptResponse
+      && !stopRetry && !needsVerification && transcriptResponse
       && (transcriptResponse.status === 206 || shouldTryEdgeFallback(transcriptResponse.status))) {
       console.log('🔁 Transcript unavailable on first server attempt — retrying once...');
       await new Promise((resolve) => setTimeout(resolve, 350));
@@ -269,6 +270,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
         if (retryResponse.ok) {
           const retryPayload = await retryResponse.json();
           needsVerification = verificationRequired(retryPayload.metadata?.extractionDiagnostics);
+          stopRetry ||= retryPayload.metadata?.captionRetryable === false;
           const retryTranscript = normalizeTranscript(retryPayload.transcript || retryPayload);
           if (retryTranscript.length > 0) {
             transcriptResponse = retryResponse;
@@ -294,7 +296,7 @@ export async function extractYoutubeTranscript(url: string, token?: string, lang
 
     // ── Edge Function Fallback ─────────────────────────────────────────────────
     // A separate extraction path may recover captions unavailable to the server.
-    if ((!transcriptData || transcriptData.length === 0) && videoId && !needsVerification && !sharedRoute) {
+    if ((!transcriptData || transcriptData.length === 0) && videoId && !stopRetry && !needsVerification && !sharedRoute) {
       console.log('⚡ Server returned no transcript — trying Edge Function (Cloudflare network)...');
       try {
         const edgeHeaders: Record<string, string> = {};

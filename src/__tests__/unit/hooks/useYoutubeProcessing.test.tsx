@@ -62,7 +62,7 @@ describe('YouTube source recovery', () => {
     });
     expect(mocks.process).toHaveBeenCalledWith(expect.objectContaining({
       sourceId: source.id, notebookId: source.notebook_id, content: '[0:42] Spoken words',
-      metadata: expect.objectContaining({ transcriptProvider: 'whisper-local', extractedBy: 'whisper-local' }),
+      metadata: expect.objectContaining({ transcriptProvider: 'whisper-local', transcriptMode: 'local', extractedBy: 'whisper-local' }),
     }));
     if (mode === 'guest') {
       expect(mocks.localUpdate).toHaveBeenLastCalledWith(source.id, { processing_status: 'completed' });

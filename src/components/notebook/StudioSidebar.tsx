@@ -1,5 +1,6 @@
 import { BookWorkspace } from './NotebookBookWorkspace';
 import { useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
+import { isSourceUsableForGroundedChat } from '@/lib/sources/sourceProcessing';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -190,13 +191,16 @@ const StudioSidebar = ({
       label: 'No sources yet',
       detail: 'Add a source to create audio and study tools from its contents.',
     };
-    const label = `${usableSourceCount} of ${sourceCount} ${sourceCount === 1 ? 'source' : 'sources'} ready`;
+    if (usableSourceCount === 0 && sources?.some(isSourceUsableForGroundedChat)) return {
+      label: 'Preparing sources',
+      detail: 'Chat is ready. New audio and study tools need indexing to finish.',
+    };
     if (usableSourceCount === 0) return {
-      label,
-      detail: 'Audio needs a source with a ready excerpt.',
+      label: 'Source needed',
+      detail: 'Check Sources for missing text before creating new audio or study tools.',
     };
     return {
-      label,
+      label: `${usableSourceCount} of ${sourceCount} ${sourceCount === 1 ? 'source' : 'sources'} ready`,
       detail: usableSourceCount < sourceCount ? "Sources that aren’t ready are skipped." : "",
     };
   })();

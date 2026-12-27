@@ -64,6 +64,30 @@ export function buildYouTubeCaptionUrl(baseUrl, format = 'json3') {
 // permissive XML parser, which also matches ordinary HTML paragraphs.
 const CAPTION_XML_ROOT = /^(?:<\?xml\s[^>]*\?>\s*)?<(?:timedtext|transcript)(?:\s|>)/i;
 
+function vttMilliseconds(value) {
+  const time = /^(?:(\d{2,}):)?([0-5]\d):([0-5]\d)\.(\d{3})$/.exec(value);
+  if (!time) return NaN;
+  return (Number(time[1] || 0) * 3600 + Number(time[2]) * 60 + Number(time[3])) * 1000 + Number(time[4]);
+}
+
+// Some tracks return WebVTT directly, regardless of the requested caption format.
+function parseWebVtt(text) {
+  const segments = [];
+  for (const block of text.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/).slice(1)) {
+    const lines = block.split('\n');
+    if (/^(NOTE|STYLE|REGION)(\s|$)/.test(lines[0])) continue;
+    if (!lines[0].includes('-->')) lines.shift(); // optional cue identifier
+    const times = /^(\S+)\s+-->\s+(\S+)(?:\s+.*)?$/.exec(lines.shift() || '');
+    if (!times) continue;
+    const offset = vttMilliseconds(times[1]);
+    const end = vttMilliseconds(times[2]);
+    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(end) || end <= offset) continue;
+    const speech = decodeYouTubeCaptionEntities(lines.join(' ').replace(/<[^>]*>/g, '')).trim();
+    if (speech) segments.push({ text: speech, offset, duration: end - offset, timingSource: 'provider' });
+  }
+  return segments;
+}
+
 export async function recoverYouTubeCaptions(tracks = [], {
   preferredLanguage = 'en', fetchText, parseJson, parseXml, maxTracks = 2,
 } = {}) {
@@ -80,8 +104,9 @@ export async function recoverYouTubeCaptions(tracks = [], {
         const text = (await fetchText(url))?.trim();
         if (!text) continue;
         const isJson = text.startsWith('{');
-        if (!isJson && !CAPTION_XML_ROOT.test(text)) continue;
-        const transcript = (isJson ? parseJson(text) : parseXml(text))
+        const isVtt = /^WEBVTT(?:[ \t]|[\r\n])/.test(text);
+        if (!isJson && !isVtt && !CAPTION_XML_ROOT.test(text)) continue;
+        const transcript = (isJson ? parseJson(text) : isVtt ? parseWebVtt(text) : parseXml(text))
           .filter(segment => String(segment?.text || '').trim());
         if (transcript.length) return { transcript, track };
       } catch {

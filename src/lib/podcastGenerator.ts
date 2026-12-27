@@ -4,6 +4,7 @@ import { chatCompletion } from "@/lib/ai/ollamaService";
 import { getModelForTask } from "@/config/ollamaModels";
 import { buildPodcastSourceContext } from "@/lib/podcastSourceContext";
 import { indexPodcastEvidence, compilePodcastEvidence, isLikelyNonSubstantiveFrontMatter, readPodcastSectionHeading, selectUniquePodcastSection } from "./audio/podcastEvidencePlan";
+import { compileSourceQa } from "./audio/podcastSourceQa";
 import type { PodcastContextSource } from "./podcastSourceContext";
 import { batchDiscussionEvidence, compileDiscussionSections, DiscussionCoverageError, DiscussionKindError, DiscussionSupportError, IncompleteDiscussionVerdictError, parseDiscussionSection, verifyDiscussionSection } from './audio/podcastDiscussionPlan';
 import type { DiscussionSection, DiscussionEvidence } from './audio/podcastDiscussionPlan';
@@ -177,10 +178,10 @@ export interface PodcastScript {
     host2Name: string;
     type: PodcastType;
     format?: 'dialogue' | 'solo';
-    narrationMode?: 'guided-source' | 'grounded-discussion';
+    narrationMode?: 'guided-source' | 'grounded-discussion' | 'source-qa';
     evidencePassageIds?: string[];
     evidenceSourceIds?: string[];
-    segmentEvidence?: {segmentIndex: number; kind: 'explanation' | 'inference' | 'question'; evidence: DiscussionEvidence[]}[];
+    segmentEvidence?: {segmentIndex: number; kind: 'explanation' | 'inference' | 'question' | 'quotation'; evidence: (DiscussionEvidence & {sourceId?: string})[]}[];
     discussionSections?: string[];
     sourceCoverage?: {
       suppliedChars: number;
@@ -287,7 +288,7 @@ export async function generatePodcastScript(
   content: string,
   options?: {
     modelName?: string;
-    selection?: 'source-order' | 'model';
+    selection?: 'source-order' | 'model' | 'source-qa';
     userNotes?: string;
     host1Name?: string;
     host2Name?: string;
@@ -342,9 +343,15 @@ ${JSON.stringify(options.userNotes.slice(0, 2000))}`;
   }
 
   let compiled: ReturnType<typeof compilePodcastEvidence>;
+  let qa: ReturnType<typeof compileSourceQa> | undefined;
   let discussion: ReturnType<typeof compileDiscussionSections> | undefined;
   let consideredPassages = evidence.passages.length;
-  if (options?.selection === 'source-order' && podcastType !== 'deep-dive') {
+  if (options?.selection === 'source-qa') {
+    if (podcastType === 'deep-dive') throw new PodcastGenerationError('Choose Source Q&A or Deep Dive separately.');
+    options.signal?.throwIfAborted();
+    qa = compileSourceQa(evidence.passages, host1Name, format === 'solo' ? host1Name : host2Name, ceiling, options.signal);
+    compiled = qa;
+  } else if (options?.selection === 'source-order' && podcastType !== 'deep-dive') {
     // This is an explicit reading mode. Never silently substitute it for a discussion.
     const ids: string[] = [];
     let reading: typeof compiled | undefined;
@@ -594,7 +601,8 @@ ${JSON.stringify(options.userNotes.slice(0, 2000))}`;
     estimatedDuration,
     metadata: {
       host1Name, host2Name, type: podcastType, format,
-      narrationMode: discussion ? 'grounded-discussion' : 'guided-source', evidencePassageIds: compiled.evidencePassageIds,
+      narrationMode: qa ? 'source-qa' : discussion ? 'grounded-discussion' : 'guided-source', evidencePassageIds: compiled.evidencePassageIds,
+      ...(qa ? {segmentEvidence: qa.segmentEvidence} : {}),
       evidenceSourceIds: compiled.evidenceSourceIds,
       ...(discussion ? {segmentEvidence: discussion.segmentEvidence, discussionSections: discussion.discussionSections} : {}),
       sourceCoverage: {

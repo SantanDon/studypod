@@ -116,6 +116,12 @@ const SourceContentViewer = ({
     );
   }
 
+  const transcriptLabel = sourceMetadata?.transcriptProvider === 'whisper-local'
+    ? 'On-device transcript (Whisper)'
+    : sourceMetadata?.transcriptProvider === 'user'
+      ? 'Reader-supplied transcript'
+      : 'Video transcript';
+
   const getSourceIcon = (type: string) => {
     if (type === 'youtube' || type === 'video') {
       return (
@@ -287,7 +293,7 @@ const SourceContentViewer = ({
         </div>}
         {!isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain') && (
           <div className={isVideoPassage ? "space-y-2" : "mt-3 space-y-2"} aria-label="Learn from this passage">
-            <p className={isVideoPassage ? "text-sm text-muted-foreground" : "text-xs text-slate-500"}>{isVideoPassage ? 'YouTube transcript' : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
+            <p className={isVideoPassage ? "text-sm text-muted-foreground" : "text-xs text-slate-500"}>{isVideoPassage ? transcriptLabel : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
             <div className="flex flex-wrap gap-2">
               {(['explain', 'practice'] as SourceLearningAction[]).map((action) => (
                 <Button key={action} variant="outline" size="sm" className={isVideoPassage ? 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm' : 'h-auto min-h-9 whitespace-normal border-blue-200 text-blue-700 hover:bg-blue-50'} onClick={() => {
@@ -308,8 +314,8 @@ const SourceContentViewer = ({
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-gray-900 dark:text-foreground">Timestamped transcript</p>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                {sourceMetadata?.transcriptProvider || 'StudyPod'} - {timestampSegments.length} segments
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {transcriptLabel} · {timestampSegments.length} segments
               </p>
             </div>
           </div>
