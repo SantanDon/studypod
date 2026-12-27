@@ -118,7 +118,7 @@ for (const format of formats) test(`shared source ${format}: upload viewer persi
       await page.getByPlaceholder(/Enter URLs one per line/).fill('https://en.wikipedia.org/wiki/Photosynthesis');
       await page.getByRole('button', { name: 'Add 1 Website', exact: true }).click();
     } else if (format === 'youtube') {
-      await page.getByRole('button', { name: /YouTube Ingestion/ }).click();
+      await page.getByRole('button', { name: /^YouTube .*paste a transcript/i }).click();
       await page.getByLabel(/YouTube video URL/).fill('https://www.youtube.com/watch?v=eo5XndJaz-Y');
       await page.getByRole('button', { name: 'Find captions' }).click();
       await page.getByLabel(/Preferred transcript language/).fill('en');

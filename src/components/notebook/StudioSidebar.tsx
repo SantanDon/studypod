@@ -192,8 +192,8 @@ const StudioSidebar = ({
       detail: 'Add a source to create audio and study tools from its contents.',
     };
     if (usableSourceCount === 0 && sources?.some(isSourceUsableForGroundedChat)) return {
-      label: 'Chat ready · indexing',
-      detail: 'Audio and study tools will be ready when indexing finishes.',
+      label: 'Ready for chat',
+      detail: 'Indexing for new audio and study tools. Saved audio still plays.',
     };
     if (usableSourceCount === 0) return {
       label: 'Source needed',

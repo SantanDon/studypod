@@ -2,12 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { podcastTables } from '../db/podcastSchema.js';
+import { createPodcastChunkRepository, PODCAST_CHUNK_BYTES } from '../services/podcastChunkRepository.js';
 import { createPodcastRepository, validatePodcastWav } from '../services/podcastRepository.js';
 
 let client, repo, sourceId;
-function wav(silent = false, float = false) {
-  const samples = 1600, size = float ? 4 : 2, bytes = Buffer.alloc(44 + samples * size);
+function wav(silent = false, float = false, samples = 1600) {
+  const size = float ? 4 : 2, bytes = Buffer.alloc(44 + samples * size);
   bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8); bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(float ? 3 : 1, 20); bytes.writeUInt16LE(1, 22); bytes.writeUInt32LE(8000, 24); bytes.writeUInt32LE(8000 * size, 28); bytes.writeUInt16LE(size, 32); bytes.writeUInt16LE(size * 8, 34); bytes.write('data', 36); bytes.writeUInt32LE(samples * size, 40);
   for (let i = 0; i < samples; i++) { const value = silent ? 0 : Math.sin(i / 10) * 0.2; if (float) bytes.writeFloatLE(value, 44 + i * size); else bytes.writeInt16LE(Math.round(value * 32767), 44 + i * size); }
   return bytes;
@@ -29,8 +31,42 @@ describe('atomic account podcast persistence', () => {
     expect(saved).toMatchObject({ persistence: 'account', script: metadata.script, source_ids: [sourceId], byte_length: bytes.length, duration: 0.2 });
     expect(await fresh.get('book', 'owner', saved.id)).toEqual(saved);
     expect((await fresh.audio('book', 'owner', saved.id)).bytes).toEqual(bytes);
+    const playback = createPodcastChunkRepository({ getDatabase: async () => drizzle(client), repository: fresh });
+    const seek = await playback.audio('book', 'owner', saved.id, () => ({ start: 42, end: 50 }));
+    expect(seek.bytes).toEqual(bytes.subarray(42, 51));
+    expect(seek.size).toBe(bytes.length);
     expect(await fresh.list('book', 'owner')).toEqual([saved]);
     expect(saved).not.toHaveProperty('audio_bytes');
+  });
+  it('authenticates seeks and checks the entire file even across a chunk boundary', async () => {
+    const playback = createPodcastChunkRepository({ getDatabase: async () => drizzle(client), repository: repo });
+    const samples = PODCAST_CHUNK_BYTES + 16;
+    const bytes = wav(false, false, samples);
+    const metadata = { ...payload(), duration: samples / 8000 };
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const uploadId = randomUUID(), chunkSize = PODCAST_CHUNK_BYTES;
+    await repo.create('book', 'owner', metadata, bytes, { chunked: true });
+    await client.execute(podcastTables.studio_podcast_uploads);
+    await client.execute(podcastTables.studio_podcast_chunks);
+    await client.execute({
+      sql: 'INSERT INTO studio_podcast_uploads VALUES(?,?,?,?,?,?,?,?,?)',
+      args: [uploadId, 'book', 'owner', metadata.id, JSON.stringify(metadata), bytes.length, sha256, 0, 'complete'],
+    });
+    for (let i = 0; i * chunkSize < bytes.length; i++) {
+      const part = bytes.subarray(i * chunkSize, (i + 1) * chunkSize);
+      await client.execute({
+        sql: 'INSERT INTO studio_podcast_chunks VALUES(?,?,?,?)',
+        args: [uploadId, i, part, createHash('sha256').update(part).digest('hex')],
+      });
+    }
+    const range = { start: chunkSize - 2, end: chunkSize + 4 };
+    const seek = (user) => playback.audio('book', user, metadata.id, () => range);
+    await expect(seek('foreign')).rejects.toMatchObject({ code: 'PODCAST_NOT_FOUND' });
+    expect(await seek('owner')).toEqual({
+      bytes: bytes.subarray(range.start, range.end + 1), hash: sha256, size: bytes.length, range,
+    });
+    await client.execute('UPDATE studio_podcast_chunks SET bytes=zeroblob(length(bytes)) WHERE chunk_index=2');
+    await expect(seek('owner')).rejects.toMatchObject({ code: 'PODCAST_INVALID_PAYLOAD' });
   });
   it('uniformly denies members and foreign owners before parsing payloads', async () => {
     const saved = await repo.create('book', 'owner', payload(), wav());

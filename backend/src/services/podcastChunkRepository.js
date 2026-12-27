@@ -36,6 +36,32 @@ export function createPodcastChunkRepository({ repository = podcastRepository, g
     const tx=await client.transaction('write');
     try { const value=await fn(tx); await tx.commit(); return value; } catch(e) { await tx.rollback(); throw e; } finally { tx.close(); }
   }
+  // Resolve ownership, metadata and storage exactly once per request. Never share
+  // a reader across requests, including repeated seeks into the same episode.
+  async function openRecording(book, user, id) {
+    const client = await owned(book, user);
+    const podcast = await repository.get(book, user, id);
+    const size = podcast.byte_length;
+    if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_PODCAST_BYTES) invalid();
+    const upload = await client.execute({
+      sql: 'SELECT id FROM studio_podcast_uploads WHERE notebook_id=? AND user_id=? AND podcast_id=? AND state=?',
+      args: [book, user, id, 'complete'],
+    });
+    async function read(index) {
+      const n = indexOf(index, size);
+      const result = await client.execute(upload.rows.length ? {
+        sql: 'SELECT bytes FROM studio_podcast_chunks WHERE upload_id=? AND chunk_index=?',
+        args: [upload.rows[0].id, n],
+      } : {
+        sql: 'SELECT substr(audio_bytes,?,?) AS bytes FROM studio_podcasts WHERE notebook_id=? AND user_id=? AND id=?',
+        args: [n * PODCAST_CHUNK_BYTES + 1, PODCAST_CHUNK_BYTES, book, user, id],
+      });
+      const bytes = Buffer.from(result.rows[0]?.bytes || []);
+      if (bytes.length !== Math.min(PODCAST_CHUNK_BYTES, size - n * PODCAST_CHUNK_BYTES)) invalid();
+      return bytes;
+    }
+    return { read, size, hash: podcast.audio_sha256 };
+  }
   return {
     async start(book,user,input) {
       const client=await owned(book,user);
@@ -83,16 +109,28 @@ export function createPodcastChunkRepository({ repository = podcastRepository, g
       return result.podcast || repository.get(book,user,result.existingId);
     },
     async read(book,user,id,index) {
-      const client=await owned(book,user), podcast=await repository.get(book,user,id), n=indexOf(index,podcast.byte_length);
-      const upload=await client.execute({sql:'SELECT id FROM studio_podcast_uploads WHERE notebook_id=? AND user_id=? AND podcast_id=? AND state=?',args:[book,user,id,'complete']});
-      const result=upload.rows.length ? await client.execute({sql:'SELECT bytes FROM studio_podcast_chunks WHERE upload_id=? AND chunk_index=?',args:[upload.rows[0].id,n]}) : await client.execute({sql:'SELECT substr(audio_bytes,?,?) AS bytes FROM studio_podcasts WHERE notebook_id=? AND user_id=? AND id=?',args:[n*PODCAST_CHUNK_BYTES+1,PODCAST_CHUNK_BYTES,book,user,id]});
-      const bytes=Buffer.from(result.rows[0]?.bytes || []); if(bytes.length!==Math.min(PODCAST_CHUNK_BYTES,podcast.byte_length-n*PODCAST_CHUNK_BYTES)) invalid();
-      return {bytes,hash:podcast.audio_sha256};
+      const recording = await openRecording(book, user, id);
+      return { bytes: await recording.read(index), hash: recording.hash };
     },
-    async audio(book,user,id) {
-      const metadata=await repository.get(book,user,id), chunks=[];
-      for(let n=0;n<Math.ceil(metadata.byte_length/PODCAST_CHUNK_BYTES);n++) chunks.push((await this.read(book,user,id,n)).bytes);
-      const bytes=Buffer.concat(chunks); if(hash(bytes)!==metadata.audio_sha256) invalid(); return {bytes,hash:metadata.audio_sha256};
+    async audio(book, user, id, selectRange) {
+      const recording = await openRecording(book, user, id);
+      const { size, hash: expected } = recording;
+      const range = selectRange?.(size, expected);
+      const start = range?.start ?? 0;
+      const stop = range?.unsatisfied ? 0 : (range?.end ?? size - 1) + 1;
+      const bytes = Buffer.alloc(stop - start);
+      const digest = createHash('sha256');
+      // Verify every chunk against the original whole-file hash, but retain
+      // only bytes that belong in the response. A 416 also requires integrity.
+      for (let offset = 0; offset < size; offset += PODCAST_CHUNK_BYTES) {
+        const part = await recording.read(offset / PODCAST_CHUNK_BYTES);
+        digest.update(part);
+        const from = Math.max(start, offset);
+        const to = Math.min(stop, offset + part.length);
+        if (from < to) part.copy(bytes, from - start, from - offset, to - offset);
+      }
+      if (digest.digest('hex') !== expected) invalid();
+      return { bytes, hash: expected, size, range };
     },
     async delete(book,user,id) {
       const client=await owned(book,user); await repository.get(book,user,id);

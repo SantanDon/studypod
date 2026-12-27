@@ -32,8 +32,8 @@ interface AddSourcesDialogProps {
 
 const sourceOptions = [
   {
-    title: "YouTube Ingestion",
-    description: "Transcript, chapters, timestamps, and metadata",
+    title: "YouTube",
+    description: "Add a video link. If captions are missing, paste a transcript.",
     icon: Youtube,
     tone: "text-red-500 bg-red-500/10",
     action: "youtube",
@@ -314,7 +314,7 @@ const AddSourcesDialog = ({
                           <span className="block text-sm font-medium">
                             {option.title}
                           </span>
-                          <span className="mt-0.5 block whitespace-normal text-[11px] font-normal leading-4 text-muted-foreground">
+                          <span className="mt-0.5 block whitespace-normal text-xs font-normal leading-4 text-muted-foreground">
                             {option.description}
                           </span>
                         </span>

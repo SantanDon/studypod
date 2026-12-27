@@ -13,7 +13,11 @@ const { createPodcastRouter } = await import('../routes/podcasts.js');
 const bytes = Buffer.from('0123456789');
 const hash = createHash('sha256').update(bytes).digest('hex');
 const etag = `"${hash}"`;
-const audio = vi.fn(async () => ({ bytes, hash }));
+const audio = vi.fn(async (_book, _user, _id, selectRange) => {
+  const range = selectRange?.(bytes.length, hash);
+  const body = range?.unsatisfied ? Buffer.alloc(0) : range ? bytes.subarray(range.start, range.end + 1) : bytes;
+  return { bytes: body, hash, size: bytes.length, range };
+});
 const missing = () => Object.assign(new Error('Not found'), { code: 'PODCAST_NOT_FOUND' });
 const assertOwner = async (book, user) => {
   if (book !== 'book' || user !== 'owner') throw missing();
@@ -103,6 +107,6 @@ describe('authorized WAV audio over HTTP', () => {
     const invalid = await read('bytes=0-1');
     expect(invalid.status).toBe(404);
     expect(invalid.headers).not.toHaveProperty('content-range');
-    expect(audio).toHaveBeenCalledWith('book', 'owner', 'episode');
+    expect(audio).toHaveBeenCalledWith('book', 'owner', 'episode', expect.any(Function));
   });
 });

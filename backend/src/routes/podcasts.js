@@ -96,25 +96,26 @@ export function createPodcastRouter(repository = podcastRepository, transfers = 
   router.get('/:id/studio/podcasts/:podcastId', run(async (req, res) => res.json({ podcast: await repository.get(...args(req), req.params.podcastId) })));
   router.get('/:id/studio/podcasts/:podcastId/audio', run(async (req, res) => {
     // Verify the entire recording before returning any bytes or disclosing its length.
-    const { bytes, hash } = await transfers.audio(...args(req), req.params.podcastId);
+    const scope = [...args(req), req.params.podcastId];
+    const validator = req.headers['if-range'];
+    const requested = req.method === 'GET' && req.headers.range;
+    const { bytes, hash, size = bytes.length, range } = requested
+      ? await transfers.audio(...scope, (length, digest) =>
+        validator === undefined || validator === `"${digest}"` ? singleByteRange(requested, length) : null)
+      : await transfers.audio(...scope);
     const etag = `"${hash}"`;
-    const size = bytes.length;
     res.set({
       'Content-Type': 'audio/wav', 'Content-Length': String(size), 'Accept-Ranges': 'bytes',
       'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ETag: etag,
     });
-    const validator = req.headers['if-range'];
-    const range = req.method === 'GET' && req.headers.range && !req.fresh &&
-      (validator === undefined || validator === etag) ? singleByteRange(req.headers.range, size) : null;
-    if (!range) return res.send(bytes);
+    if (!range || req.fresh) return res.send(bytes);
     if (range.unsatisfied) {
       res.removeHeader('Content-Type');
       return res.status(416).set({ 'Content-Range': `bytes */${size}`, 'Content-Length': '0' }).end();
     }
-    const slice = bytes.subarray(range.start, range.end + 1);
     return res.status(206).set({
-      'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(slice.length),
-    }).send(slice);
+      'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(bytes.length),
+    }).send(bytes);
   }));
   router.delete('/:id/studio/podcasts/:podcastId', run(async (req, res) => res.json(await transfers.delete(...args(req), req.params.podcastId))));
   return router;
