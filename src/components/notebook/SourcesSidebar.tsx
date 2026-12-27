@@ -269,7 +269,7 @@ const SourcesSidebar = ({
         : "Source processing failed. Retry or replace this source from its menu.";
       return (
         <>
-        <span title={failureDetails} aria-label={`Failed: ${failureDetails}`} className="text-[10px] font-medium rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <span title={failureDetails} aria-label={`Failed: ${failureDetails}`} className="text-xs font-medium rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           Failed
         </span>
         <p className="w-full line-clamp-2 break-words text-xs text-red-700 dark:text-red-300" title={failureDetails} aria-label={failureDetails}>
@@ -283,7 +283,7 @@ const SourcesSidebar = ({
       const chatReady = hasUsableSourceContent(source)
         && !(source.type === "youtube" && metadata.transcriptStatus === "metadata_only");
       return (
-        <span className="text-[10px] font-medium rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
+        <span className="text-xs font-medium rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
           {chatReady ? "Ready for chat" : "Processing"}
         </span>
       );
@@ -294,7 +294,7 @@ const SourcesSidebar = ({
         || metadata.processingError?.code === "SOURCE_INDEXING_SKIPPED_LARGE";
       return (
         <span
-          className="text-[10px] font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+          className="text-xs font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
           title={metadata.processingError?.message || "Text is available, but semantic indexing is limited."}
         >
           {keywordOnly ? "Keyword only" : "Limited"}
@@ -306,7 +306,7 @@ const SourcesSidebar = ({
       if (metadata.transcriptStatus === "metadata_only") {
         return (
           <span
-            className="text-[10px] font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+            className="text-xs font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
             title={metadata.extractionWarning || "Add a transcript to use this video in Chat and Studio."}
           >
             Needs transcript
@@ -321,7 +321,7 @@ const SourcesSidebar = ({
           : `Transcript extracted with ${captionCount}${metadata.extractedBy ? ` via ${metadata.extractedBy}` : ""}.`;
         return (
           <span
-            className="text-[10px] font-medium rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-green-700 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-300"
+            className="text-xs font-medium rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-green-700 dark:border-green-900/60 dark:bg-green-950/40 dark:text-green-300"
             title={transcriptTitle}
           >
             {metadata.timestampedTranscript ? 'Timestamped' : 'Transcript'}
@@ -331,7 +331,7 @@ const SourcesSidebar = ({
     }
 
     return (
-      <span className="text-[10px] font-medium rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 text-gray-600 dark:border-gray-700 dark:bg-muted/30 dark:text-gray-300">
+      <span className="text-xs font-medium rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 text-gray-600 dark:border-gray-700 dark:bg-muted/30 dark:text-gray-300">
         Ready
       </span>
     );
@@ -484,7 +484,7 @@ const SourcesSidebar = ({
     const isVideoPassage = selectedCitation.source_type === 'youtube' && selectedCitation.citation_id !== -1
       && first > 0 && last >= first;
     const originBack = returnToCitationOrigin && onReturnToCitationOrigin && (
-      <Button variant="ghost" onClick={handleReturnToCitationOrigin} className={isVideoPassage ? "min-h-11 shrink-0 gap-2 px-2 text-sm" : "mt-2 min-h-11 px-2 text-sm"}>
+      <Button variant="ghost" onClick={handleReturnToCitationOrigin} className={isVideoPassage ? "min-h-11 shrink-0 gap-2 px-2 text-sm" : "min-h-11 px-2 text-sm"}>
         {isVideoPassage && <i aria-hidden="true" className="fi fi-rr-arrow-left" />}
         Back to {returnToCitationOrigin === 'chat' ? 'Chat' : 'Studio'}
       </Button>
@@ -492,13 +492,13 @@ const SourcesSidebar = ({
 
     return (
       <div className="notebook-source-viewer w-full bg-gray-50 dark:bg-background border-r border-gray-200 dark:border-border flex flex-col h-full overflow-hidden">
-        <div className={isVideoPassage ? "shrink-0 px-4 pt-2" : "p-4 border-b border-gray-200 dark:border-border flex-shrink-0"}>
+        <div className="shrink-0 px-4 pt-2 pb-1">
           <div className={isVideoPassage ? "notebook-video-heading flex items-center justify-between gap-2" : "flex items-center justify-between"}>
             <h2 ref={viewerHeadingRef} tabIndex={-1} className="min-w-0 break-words text-lg font-medium text-gray-900 dark:text-foreground outline-none">
               {!isVideoPassage && 'Source: '}{sourceRecord?.title || selectedCitation.source_title}
             </h2>
             {isVideoPassage && originBack ? originBack : (
-              <Button variant="ghost" onClick={handleBackToSources} aria-label="Back to source list" className="min-h-11 min-w-11 p-2 [&_svg]:!w-6 [&_svg]:!h-6">
+              <Button variant="ghost" onClick={handleBackToSources} aria-label="Back to source list" className="min-h-11 min-w-11 shrink-0 p-2 [&_svg]:!w-6 [&_svg]:!h-6">
                 <i aria-hidden="true" className="fi fi-rr-arrow-left h-6 w-6"></i>
               </Button>
             )}
@@ -517,6 +517,7 @@ const SourcesSidebar = ({
               sourceUrl={sourceRecord.url}
               sourceMetadata={parseSourceMetadata(sourceRecord)}
               isVideoPassage={isVideoPassage}
+              hasParentHeading
               className="notebook-source-content flex-1 overflow-hidden"
               isOpenedFromSourceList={selectedCitation.citation_id === -1}
             />

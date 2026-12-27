@@ -39,6 +39,7 @@ interface SourceContentViewerProps {
   className?: string;
   isOpenedFromSourceList?: boolean;
   isVideoPassage?: boolean;
+  hasParentHeading?: boolean;
 }
 
 const SourceContentViewer = ({ 
@@ -51,6 +52,7 @@ const SourceContentViewer = ({
   className = '',
   isOpenedFromSourceList = false,
   isVideoPassage = false,
+  hasParentHeading = false,
 }: SourceContentViewerProps) => {
   const { listener } = useAudiobookWorkspace();
   const [filter, setFilter] = useState('');
@@ -307,12 +309,14 @@ const SourceContentViewer = ({
       aria-label={`${citation.source_title} source content`}
     >
       {/* Header */}
-      <div className={isVideoPassage ? 'shrink-0 border-b border-border px-4 pb-3' : 'p-4 border-b border-gray-200 flex-shrink-0'}>
-        {!isVideoPassage && <div className="flex items-center space-x-2 mb-2">
-          <div className="w-6 h-6 bg-white rounded border border-gray-200 flex items-center justify-center flex-shrink-0 overflow-hidden">
-            {getSourceIcon(citation.source_type)}
-          </div>
-          <span className="font-medium text-gray-900 truncate">{citation.source_title}</span>
+      <div className={isVideoPassage || hasParentHeading ? 'shrink-0 border-b border-border px-4 pb-3 empty:hidden' : 'p-4 border-b border-gray-200 flex-shrink-0'}>
+        {!isVideoPassage && (!hasParentHeading || seekUrl) && <div className="flex items-center space-x-2 mb-2">
+          {!hasParentHeading && <>
+            <div className="w-6 h-6 bg-white rounded border border-gray-200 flex items-center justify-center flex-shrink-0 overflow-hidden">
+              {getSourceIcon(citation.source_type)}
+            </div>
+            <span className="font-medium text-gray-900 truncate">{citation.source_title}</span>
+          </>}
           {seekUrl && (
             <a
               href={seekUrl}
@@ -325,11 +329,11 @@ const SourceContentViewer = ({
           )}
         </div>}
         {!searchingPassage && !isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain', listener) && (
-          <div className={isVideoPassage ? "space-y-2" : "mt-3 space-y-2"} aria-label="Learn from this passage">
-            <p className={isVideoPassage ? "text-sm text-muted-foreground" : "text-xs text-slate-500"}>{isVideoPassage ? transcriptLabel : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
+          <div className={isVideoPassage || hasParentHeading ? "space-y-2" : "mt-3 space-y-2"} aria-label="Learn from this passage">
+            <p className="text-sm text-muted-foreground">{isVideoPassage ? transcriptLabel : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
             <div className="flex flex-wrap gap-2">
               {(['explain', 'practice'] as SourceLearningAction[]).map((action) => (
-                <Button key={action} variant="outline" size="sm" className={isVideoPassage ? 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm' : 'h-auto min-h-9 whitespace-normal border-blue-200 text-blue-700 hover:bg-blue-50'} onClick={() => {
+                <Button key={action} variant="outline" size="sm" className={isVideoPassage ? 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm' : 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm'} onClick={() => {
                   const request = createSourceLearningQuestion(notebookId, citation, sourceContent, action, listener);
                   if (request) queueSourceLearningQuestion(request);
                 }}>

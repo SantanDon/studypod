@@ -4,9 +4,8 @@ import {
   localStorageService,
   LocalSource,
 } from "@/services/localStorageService";
-import { useAuthState } from "@/hooks/useAuthState";
+import { localSourcesFor, requireLocalOwner, sourceQueryKey, useSourceOwner } from "@/hooks/useSourceOwner";
 import { useGuest } from "@/hooks/useGuest";
-import { useAuth } from "@/hooks/useAuth";
 import { ApiService } from "@/services/apiService";
 import { useEffect } from "react";
 import { getInitialSourceProcessingState, getPendingEbookRecoveryUpdates, type SourceProcessingStatus } from "@/lib/sources/sourceProcessing";
@@ -46,10 +45,9 @@ export function upsertSourceCache(
 }
 
 export const useSources = (notebookId?: string) => {
-  const { user, isSignedIn: isAuthenticated } = useAuthState();
-  const { session } = useAuth();
-  const { guestId, createGuestSource } = useGuest();
-  const effectiveUserId = user?.id || guestId;
+  const { owner, session, isCurrent } = useSourceOwner();
+  const { createGuestSource } = useGuest();
+  const key = sourceQueryKey(notebookId, owner);
   const queryClient = useQueryClient();
 
   const {
@@ -59,9 +57,9 @@ export const useSources = (notebookId?: string) => {
     error,
     refetch,
   } = useQuery({
-    queryKey: ["sources", notebookId, !!session?.access_token],
+    queryKey: key,
     queryFn: async () => {
-      if (!notebookId) return [];
+      if (!notebookId || !isCurrent()) return [];
 
       let sources: Source[];
 
@@ -77,9 +75,7 @@ export const useSources = (notebookId?: string) => {
         );
       } else {
         console.log("useSources: Fetching from local storage...");
-        sources = (await localStorageService.getSources(
-          notebookId,
-        )) as Source[];
+        sources = localSourcesFor(notebookId, owner);
       }
 
       // Sort by creation date (newest first)
@@ -88,21 +84,31 @@ export const useSources = (notebookId?: string) => {
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
     },
-    enabled: !!notebookId,
-    refetchInterval: query => notebookPollInterval(isAuthenticated, query.state.status, query.state.data),
+    enabled: !!notebookId && !!owner,
+    refetchInterval: query => notebookPollInterval(owner?.kind === "account", query.state.status, query.state.data),
   });
 
   // Refresh sources when notebook or user changes
   useEffect(() => {
-    if (!notebookId || !effectiveUserId) return;
+    if (!notebookId || !owner) return;
 
     console.log("Refreshing sources for notebook:", notebookId);
 
     // Invalidate queries to refetch sources
     queryClient.invalidateQueries({ queryKey: ["sources", notebookId] });
-  }, [notebookId, effectiveUserId, queryClient]);
+  }, [notebookId, owner, queryClient]);
+
+  function publishSource(id: string, source: Source) {
+    if (!isCurrent()) return;
+    const normalized = normalizeSourceRecord(source as unknown as Record<string, unknown>);
+    queryClient.setQueryData<Source[]>(sourceQueryKey(id, owner), (current = []) =>
+      upsertSourceCache(current, normalized),
+    );
+    void queryClient.invalidateQueries({ queryKey: ["sources", id] });
+  }
 
   const addSource = useMutation({
+    mutationKey: [...key, "add"],
     mutationFn: async (sourceData: {
       notebookId: string;
       title: string;
@@ -122,7 +128,7 @@ export const useSources = (notebookId?: string) => {
       processing_status?: SourceProcessingStatus;
       metadata?: unknown;
     }) => {
-      if (!effectiveUserId) throw new Error("User not authenticated");
+      if (!isCurrent()) throw new Error("User not authenticated");
 
       const title =
         sourceData.title &&
@@ -166,7 +172,7 @@ export const useSources = (notebookId?: string) => {
           session.access_token,
         )) as Source;
       } else {
-        // Create source in local storage
+        requireLocalOwner(sourceData.notebookId, owner);
         newSource = (await createGuestSource(sourceData.notebookId, () => localStorageService.createSource({
           notebook_id: sourceData.notebookId,
           title,
@@ -180,31 +186,13 @@ export const useSources = (notebookId?: string) => {
         }))) as Source;
       }
 
+      publishSource(sourceData.notebookId, newSource);
       return newSource;
-    },
-    onSuccess: (newSource) => {
-      const sourceQueryKey = [
-        "sources",
-        notebookId,
-        !!session?.access_token,
-      ] as const;
-      const normalizedNewSource = normalizeSourceRecord(
-        newSource as unknown as Record<string, unknown>,
-      );
-
-      // Surface newly created sources immediately, then reconcile with the server.
-      if (notebookId) {
-        queryClient.setQueryData<Source[]>(sourceQueryKey, (current = []) =>
-          upsertSourceCache(current, normalizedNewSource),
-        );
-        void queryClient.invalidateQueries({
-          queryKey: ["sources", notebookId],
-        });
-      }
     },
   });
 
   const updateSource = useMutation({
+    mutationKey: [...key, "update"],
     mutationFn: async ({
       sourceId,
       updates,
@@ -218,10 +206,10 @@ export const useSources = (notebookId?: string) => {
         metadata?: unknown;
       };
     }) => {
+      if (!isCurrent() || !notebookId) throw new Error("Notebook unavailable");
       let updatedSource: Source | null;
 
       if (session?.access_token) {
-        if (!notebookId) throw new Error("notebookId required for API updates");
         const res = await ApiService.updateSource(
           notebookId,
           sourceId,
@@ -230,7 +218,9 @@ export const useSources = (notebookId?: string) => {
         );
         updatedSource = res as Source;
       } else {
-        // Update source in local storage
+        if (!localSourcesFor(notebookId, owner).some(source => source.id === sourceId)) {
+          throw new Error("Source not found");
+        }
         updatedSource = (await localStorageService.updateSource(
           sourceId,
           updates as Partial<LocalSource>,
@@ -241,32 +231,15 @@ export const useSources = (notebookId?: string) => {
         throw new Error("Source not found");
       }
 
+      publishSource(notebookId, updatedSource);
       return updatedSource;
-    },
-    onSuccess: (updatedSource) => {
-      const sourceQueryKey = [
-        "sources",
-        notebookId,
-        !!session?.access_token,
-      ] as const;
-      const normalizedUpdatedSource = normalizeSourceRecord(
-        updatedSource as unknown as Record<string, unknown>,
-      );
-
-      // Reflect processing transitions immediately, then reconcile with the server.
-      if (notebookId) {
-        queryClient.setQueryData<Source[]>(sourceQueryKey, (current = []) =>
-          upsertSourceCache(current, normalizedUpdatedSource),
-        );
-        void queryClient.invalidateQueries({
-          queryKey: ["sources", notebookId],
-        });
-      }
     },
   });
 
   const retrySources = async () => {
+    if (!isCurrent()) throw new Error("Notebook unavailable");
     const refreshed = await refetch();
+    if (!isCurrent()) throw new Error("Notebook unavailable");
     const pendingEbooks = (refreshed.data || [])
       .map((source) => ({ source, updates: getPendingEbookRecoveryUpdates(source) }))
       .filter((entry): entry is { source: Source; updates: NonNullable<typeof entry.updates> } => Boolean(entry.updates));
@@ -279,12 +252,13 @@ export const useSources = (notebookId?: string) => {
     const failedRecovery = recoveryResults.find((result) => result.status === 'rejected');
     if (failedRecovery?.status === 'rejected') throw failedRecovery.reason;
 
+    if (!isCurrent()) throw new Error("Notebook unavailable");
     return refetch();
   };
 
   return {
     sources,
-    isLoading,
+    isLoading: isLoading || (!!notebookId && !owner),
     isFetching,
     error,
     retrySources,

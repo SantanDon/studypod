@@ -4,18 +4,18 @@ import { localStorageService, LocalSource } from "@/services/localStorageService
 import { validateDocumentContent } from "@/lib/extraction/contentValidator";
 import { useNotebookGeneration } from "@/hooks/useNotebookGeneration";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/hooks/useAuth";
+import { localSourcesFor, sourceQueryKey, useSourceOwner } from "@/hooks/useSourceOwner";
 import { ApiService } from "@/services/apiService";
 import { normalizeSourceRecord, upsertSourceCache, type Source } from "@/hooks/useSources";
 import { useGuest } from "@/hooks/useGuest";
 import { GUEST_LIMITS } from "@/lib/utils/contextUtils";
 
 export const useTextPaste = () => {
-  const [isProcessing, setIsProcessing] = useState(false);
+  const { owner, session, isCurrent } = useSourceOwner();
+  const [processingOwner, setProcessingOwner] = useState<typeof owner>(null);
   const { toast } = useToast();
   const { generateNotebookContentAsync } = useNotebookGeneration();
   const queryClient = useQueryClient();
-  const { session } = useAuth();
   const { isGuest, getNotebookUsage, createGuestSource, showAuthPrompt } = useGuest();
 
   const pasteTextAsSource = async (
@@ -25,7 +25,8 @@ export const useTextPaste = () => {
     onPersisted?: (source: LocalSource) => void,
   ): Promise<boolean> => {
     try {
-      setIsProcessing(true);
+      if (!isCurrent()) return false;
+      setProcessingOwner(owner);
 
       if (!text || text.trim().length === 0) {
         throw new Error("Pasted text is empty");
@@ -42,6 +43,7 @@ export const useTextPaste = () => {
       // Validate the pasted text content
       const validation = await validateDocumentContent(text, "pasted-text");
       
+      if (!isCurrent()) return false;
       if (!validation.isValid) {
         console.error("Text content validation failed:", validation.issues);
         toast({
@@ -65,10 +67,10 @@ export const useTextPaste = () => {
       // Determine first-source state from the already-loaded client store.
       // A remote preflight read here used to block the modal on high-latency
       // databases even though source creation itself was healthy.
-      const sourceQueryKey = ["sources", notebookId, Boolean(session?.access_token)] as const;
+      const key = sourceQueryKey(notebookId, owner);
       const existingSources = session?.access_token
-        ? ((queryClient.getQueryData<Source[]>(sourceQueryKey) || []) as LocalSource[])
-        : (localStorageService.getSources(notebookId) as LocalSource[]);
+        ? ((queryClient.getQueryData<Source[]>(key) || []) as LocalSource[])
+        : localSourcesFor(notebookId, owner);
       const isFirstSource = existingSources.length === 0;
 
       console.log(`📝 Text: isFirstSource=${isFirstSource}, existingSources=${existingSources.length}`);
@@ -99,8 +101,9 @@ export const useTextPaste = () => {
         }));
       }
       
+      if (!isCurrent()) return false;
       const normalizedSource = normalizeSourceRecord(savedSource as unknown as Record<string, unknown>);
-      queryClient.setQueryData<Source[]>(sourceQueryKey, (current = []) =>
+      queryClient.setQueryData<Source[]>(key, (current = []) =>
         upsertSourceCache(current, normalizedSource),
       );
       onPersisted?.(savedSource);
@@ -128,7 +131,7 @@ export const useTextPaste = () => {
             console.log("✅ Notebook generation completed for text source");
           } catch (genError) {
             console.error("Failed to generate notebook content:", genError);
-            if (!session?.access_token) {
+            if (isCurrent() && !session?.access_token) {
               localStorageService.updateNotebook(notebookId, {
                 generation_status: "completed",
               });
@@ -146,6 +149,7 @@ export const useTextPaste = () => {
 
       return true;
     } catch (error) {
+      if (!isCurrent()) return false;
       console.error("Error pasting text:", error);
       toast({
         title: "Paste Error",
@@ -154,12 +158,12 @@ export const useTextPaste = () => {
       });
       return false;
     } finally {
-      setIsProcessing(false);
+      if (isCurrent()) setProcessingOwner(null);
     }
   };
 
   return {
     pasteTextAsSource,
-    isProcessing,
+    isProcessing: !!owner && processingOwner === owner,
   };
 };

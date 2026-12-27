@@ -116,27 +116,23 @@ const AddSourcesDialog = ({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          className="max-h-[92vh] max-w-3xl overflow-hidden border-border bg-background/95 p-0 shadow-2xl backdrop-blur-xl"
+          className="max-h-[92dvh] max-w-3xl grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden [&>button]:right-2 [&>button]:top-2 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center border-border bg-background/95 p-0 shadow-2xl backdrop-blur-xl"
           onPointerDownOutside={(event) => {
             if (isProcessingFiles) event.preventDefault();
           }}
         >
-          <div className="max-h-[92vh] overflow-y-auto">
-            <DialogHeader className="border-b border-border px-5 py-5 text-left sm:px-6">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div>
-                  <DialogTitle className="text-xl">Add sources</DialogTitle>
-                  <DialogDescription className="mt-1 max-w-xl leading-5">
-                    Bring your material into this notebook. StudyPod will
-                    extract it, show its status, and tell you when it is ready
-                    for grounded chat.
-                  </DialogDescription>
-                </div>
+          <DialogHeader className="border-b border-border py-3 pl-5 pr-14 text-left sm:pl-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <FileText className="h-5 w-5" aria-hidden="true" />
               </div>
-            </DialogHeader>
+              <DialogTitle className="text-xl">Add sources</DialogTitle>
+            </div>
+          </DialogHeader>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <DialogDescription className="px-5 pt-4 text-sm leading-5 sm:px-6">
+              Add files, links or text to ask questions about them.
+            </DialogDescription>
 
             <div className="space-y-6 px-5 py-5 sm:px-6">
               <section aria-labelledby="upload-files-heading">
