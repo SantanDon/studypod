@@ -216,7 +216,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     <span>
                       {format(createdAt, "h:mm a")}
                       {podcast.duration
-                        ? ` • ${Math.max(1, Math.round(podcast.duration / 60))}\u00a0min`
+                        ? ` • ${formatResumeTime(podcast.duration)}`
                         : ""}
                     </span>
                   </p>

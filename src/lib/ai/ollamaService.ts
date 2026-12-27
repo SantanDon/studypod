@@ -264,14 +264,12 @@ function isReadableText(content: string): boolean {
   // Check for minimum length
   if (content.length < 10) return false;
   
-  // Check for presence of actual content (not just symbols/numbers)
-  const words = content.match(/\b\w+\b/g);
-  if (!words || words.length < 2) return false;
-  
-  // Check for reasonable character diversity
-  const uniqueChars = new Set(content).size;
-  const ratio = uniqueChars / content.length;
-  return ratio > 0.1; // At least 10% unique characters
+  // Bound the sample. Letter variety plateaus very early in a long book.
+  const sample = content.slice(0, 4000);
+  if (!/\p{L}+/u.test(sample)) return false;
+  const words = sample.match(/[\p{L}\p{N}]+/gu);
+  if (!words || (words.length < 2 && !/[\p{Script=Han}\p{Script=Thai}]/u.test(sample))) return false;
+  return new Set(sample).size > Math.min(sample.length, 150) * 0.1;
 }
 
 // Cache for available models to avoid repeated API calls
@@ -957,4 +955,3 @@ export default {
 
 // Export the helper functions for use in other modules
 export { isReadableText };
-

@@ -96,8 +96,7 @@ export async function build(args = [], root = projectRoot) {
 </style>
 <div role="region" aria-label="Preview environment" style="padding:.32rem .5rem;text-align:center;color:#f5f3ff;background:#302b51;font:500 12px/1.45 system-ui">
       <strong>Preview</strong> · Test accounts and sample files only.
-    </div>`).replace('<title>StudyPodLM</title>', '<title>StudyPod · Preview</title>')
-      .replace('type="image/png" href="/logo.png"', 'href="/favicon.ico"'));
+    </div>`).replace('<title>StudyPodLM</title>', '<title>StudyPod · Preview</title>'));
   }
   await copyFile(join(projectRoot, 'cloudflare/_headers'), join(assets, '_headers'));
   const config = {

@@ -21,6 +21,7 @@ type UploadFileResult =
       readonly fileName: string;
       readonly failureCode?: "SOURCE_SAVE_FAILED";
       readonly failureStage?: "saving";
+      readonly storageFull?: true;
     };
 
 export const useFileUpload = () => {
@@ -33,6 +34,8 @@ export const useFileUpload = () => {
     notebookId: string,
     sourceId: string,
   ): Promise<UploadFileResult> => {
+    let storageFull = false;
+    let failedUploadUrl: string | undefined;
     try {
       setIsUploading(true);
 
@@ -41,6 +44,7 @@ export const useFileUpload = () => {
 
       // Create file path using a persistent blob URL for this session
       const blobUrl = URL.createObjectURL(file);
+      failedUploadUrl = blobUrl;
       const filePath = blobUrl;
 
       console.log("📤 Uploading file to:", filePath);
@@ -258,35 +262,15 @@ export const useFileUpload = () => {
         }
       }
 
-      // Guest notebooks are local-first, so keep their extracted file payload
-      // in browser storage. Signed-in notebooks use the cloud source record as
-      // the source of truth and must not duplicate large documents in localStorage.
-      const fileData = {
-        path: filePath,
-        content: content,
-        chunks: chunks,
-        metadata: metadata,
-        type: file.type,
-        size: file.size,
-        name: file.name,
-      };
-
-      if (!session?.access_token) {
-        localStorage.setItem(`file_${filePath}`, JSON.stringify(fileData));
-      }
-
-      // Update the source with content, chunks, and validation results immediately
-      console.log(
-        `💾 Updating source ${sourceId} with content and ${chunks.length} chunks`,
-      );
-      
+      // Keep a single durable copy of the extracted text. Guest search can
+      // rebuild chunks from it. Older file_ records remain readable on retry.
       const payload = {
         content: content,
         file_path: filePath,
         processing_status: "processing" as const,
         metadata: {
           ...metadata,
-          chunks: chunks,
+          ...(session?.access_token ? { chunks } : {}),
           fileCategory: getFileCategory(file),
           validation: validation, // Store the validation results
         },
@@ -305,6 +289,8 @@ export const useFileUpload = () => {
         }
       } catch (err) {
         console.error("Failed to persist extracted source text", err);
+        storageFull = !session?.access_token && err instanceof Error &&
+          (err.name === "QuotaExceededError" || /Storage limit exceeded|Browser storage is full/i.test(err.message));
         throw new SourceSaveError();
       }
 
@@ -331,13 +317,16 @@ export const useFileUpload = () => {
         success: true
       };
     } catch (error: unknown) {
+      if (failedUploadUrl) URL.revokeObjectURL?.(failedUploadUrl);
       console.error("File upload critical failure:", {
         message: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined,
         error
       });
       
-      const errorMessage = (error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error)) || 'Unknown upload failure';
+      const errorMessage = storageFull
+        ? "This file won’t fit in browser storage. Try a smaller file or a single chapter. Your existing sources are safe."
+        : (error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error)) || 'Unknown upload failure';
       
       toast({
         title: "Upload Error",
@@ -349,6 +338,7 @@ export const useFileUpload = () => {
         success: false, 
         error: errorMessage,
         fileName: file.name,
+        ...(storageFull ? { storageFull: true } : {}),
         ...(error instanceof SourceSaveError ? { failureCode: error.code, failureStage: error.stage } : {}),
       };
     } finally {

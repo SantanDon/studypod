@@ -188,9 +188,10 @@ function checkContentQuality(content: string, _fileName: string): string[] {
     issues.push("Document contains too much repetitive content");
   }
 
-  const uniqueChars = new Set(content);
-  const charDiversity = uniqueChars.size / Math.max(1, content.length);
-  if (charDiversity < 0.001) { // Reduced from 0.1 to 0.001 for long documents
+  // The alphabet stops growing after a few pages. Bound the denominator so
+  // a long novel cannot fail solely because of its length.
+  const charDiversity = new Set(content).size / Math.max(1, Math.min(content.length, 16_000));
+  if (charDiversity < 0.001) {
     issues.push("Document has extremely low character diversity, may contain repetitive artifacts");
   }
 

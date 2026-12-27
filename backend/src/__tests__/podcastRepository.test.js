@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { createHash, randomUUID } from 'node:crypto';
@@ -32,13 +32,15 @@ describe('atomic account podcast persistence', () => {
     expect(await fresh.get('book', 'owner', saved.id)).toEqual(saved);
     expect((await fresh.audio('book', 'owner', saved.id)).bytes).toEqual(bytes);
     const playback = createPodcastChunkRepository({ getDatabase: async () => drizzle(client), repository: fresh });
+    // A legacy inline recording has no upload tables until the first chunk read.
+    expect(await playback.read('book', 'owner', saved.id, '0')).toEqual({ bytes, hash: saved.audio_sha256 });
     const seek = await playback.audio('book', 'owner', saved.id, () => ({ start: 42, end: 50 }));
     expect(seek.bytes).toEqual(bytes.subarray(42, 51));
     expect(seek.size).toBe(bytes.length);
     expect(await fresh.list('book', 'owner')).toEqual([saved]);
     expect(saved).not.toHaveProperty('audio_bytes');
   });
-  it('authenticates seeks and checks the entire file even across a chunk boundary', async () => {
+  async function completedRecording() {
     const playback = createPodcastChunkRepository({ getDatabase: async () => drizzle(client), repository: repo });
     const samples = PODCAST_CHUNK_BYTES + 16;
     const bytes = wav(false, false, samples);
@@ -59,6 +61,55 @@ describe('atomic account podcast persistence', () => {
         args: [uploadId, i, part, createHash('sha256').update(part).digest('hex')],
       });
     }
+    return { playback, metadata, bytes, chunkSize, sha256 };
+  }
+  it('reads each browser chunk in one query scoped to the current owner and recording', async () => {
+    const { playback, metadata, bytes, chunkSize, sha256 } = await completedRecording();
+    const read = (index, user = 'owner', book = 'book') => playback.read(book, user, metadata.id, index);
+    const execute = vi.spyOn(client, 'execute');
+    const tail = await read('2');
+    expect(execute).toHaveBeenCalledTimes(1);
+    execute.mockRestore();
+    expect(tail).toEqual({ bytes: bytes.subarray(2 * chunkSize), hash: sha256 });
+    expect((await read(1)).bytes.equals(bytes.subarray(chunkSize, 2 * chunkSize))).toBe(true);
+    for (const index of ['01', -1, 3, 50]) {
+      await expect(read(index)).rejects.toMatchObject({ code: 'PODCAST_INVALID_PAYLOAD' });
+    }
+    for (const user of ['member', 'foreign']) {
+      await expect(read(0, user)).rejects.toMatchObject({ code: 'PODCAST_NOT_FOUND' });
+    }
+    await expect(read(0, 'foreign', 'other')).rejects.toMatchObject({ code: 'PODCAST_NOT_FOUND' });
+    await client.execute("UPDATE notebooks SET user_id='foreign' WHERE id='book'");
+    for (const user of ['owner', 'foreign']) {
+      await expect(read(0, user)).rejects.toMatchObject({ code: 'PODCAST_NOT_FOUND' });
+    }
+  });
+  it('rejects pending, inconsistent, missing and corrupt chunks without serving stale inline bytes', async () => {
+    const { playback, metadata, bytes } = await completedRecording();
+    const read = () => playback.read('book', 'owner', metadata.id, '2');
+    for (const change of [
+      "UPDATE studio_podcast_uploads SET state='pending'",
+      "UPDATE studio_podcast_uploads SET user_id='foreign'",
+      "UPDATE studio_podcast_uploads SET audio_sha256=lower(hex(zeroblob(32)))",
+      'UPDATE studio_podcast_uploads SET byte_length=byte_length+1',
+      "UPDATE studio_podcasts SET script_json='{'",
+      "UPDATE studio_podcasts SET source_ids_json='['",
+      'UPDATE studio_podcast_chunks SET bytes=zeroblob(length(bytes)) WHERE chunk_index=2',
+      'UPDATE studio_podcast_chunks SET bytes=zeroblob(1) WHERE chunk_index=2',
+      "UPDATE studio_podcast_chunks SET chunk_sha256='' WHERE chunk_index=2",
+    ]) {
+      await client.execute('SAVEPOINT before_change');
+      await client.execute(change);
+      await expect(read(), change).rejects.toMatchObject({ code: 'PODCAST_INVALID_PAYLOAD' });
+      await client.execute('ROLLBACK TO before_change');
+      await client.execute('RELEASE before_change');
+    }
+    await client.execute({ sql: 'UPDATE studio_podcasts SET audio_bytes=?', args: [bytes] });
+    await client.execute('DELETE FROM studio_podcast_chunks WHERE chunk_index=2');
+    await expect(read()).rejects.toMatchObject({ code: 'PODCAST_INVALID_PAYLOAD' });
+  });
+  it('authenticates seeks and checks the entire file even across a chunk boundary', async () => {
+    const { playback, metadata, bytes, chunkSize, sha256 } = await completedRecording();
     const range = { start: chunkSize - 2, end: chunkSize + 4 };
     const seek = (user) => playback.audio('book', user, metadata.id, () => range);
     await expect(seek('foreign')).rejects.toMatchObject({ code: 'PODCAST_NOT_FOUND' });

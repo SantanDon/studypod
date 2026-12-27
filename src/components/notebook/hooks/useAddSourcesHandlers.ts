@@ -25,7 +25,7 @@ export function useAddSourcesHandlers(
   const [dragActive, setDragActive] = useState(false);
   const [pendingFileNames, setPendingFileNames] = useState<string[]>([]);
 
-  const { sources, addSourceAsync, updateSourceAsync } = useSources(notebookId);
+  const { sources, addSourceAsync, updateSourceAsync, discardEmptyGuestUpload } = useSources(notebookId);
   const { uploadFile, ownerId } = useFileUpload();
   const { processDocumentAsync } = useDocumentProcessing();
   const { generateNotebookContentAsync } = useNotebookGeneration();
@@ -93,6 +93,7 @@ export function useAddSourcesHandlers(
           : ownerId ? { ownerId, notebookId } : null
         : null;
 
+      let storageFailures = 0;
       const processFileAsync = async (
         file: File,
         sourceId: string,
@@ -103,6 +104,7 @@ export function useAddSourcesHandlers(
         let stage = "uploading";
         let failureCode: string | undefined;
         let documentProcessingStarted = false;
+        let storageFull = false;
         try {
           const fileType = detectFileType(file);
 
@@ -116,6 +118,7 @@ export function useAddSourcesHandlers(
           const uploadResult = await uploadFile(file, notebookId, sourceId);
 
           if (uploadResult.success === false) {
+            storageFull = !!uploadResult.storageFull;
             failureCode = uploadResult.failureCode;
             stage = uploadResult.failureStage || stage;
             const errorContext = uploadResult.error;
@@ -175,6 +178,19 @@ export function useAddSourcesHandlers(
           return { filePath, sourceType: fileType };
         } catch (error) {
           console.error("File processing failed for:", file.name, error);
+          if (isGuest && storageFull) {
+            let discarded = false;
+            try {
+              discarded = await discardEmptyGuestUpload(sourceId);
+            } catch (rollbackError) {
+              console.warn("Could not release the unused guest upload slot", rollbackError);
+            }
+            if (discarded) {
+              storageFailures++;
+              if (interruptionScope) clearUploadInterruption(interruptionScope, sourceId);
+              throw error;
+            }
+          }
           try {
             await updateSourceAsync({
               sourceId,
@@ -301,10 +317,11 @@ export function useAddSourcesHandlers(
               console.warn("Notebook enrichment failed after upload:", error);
             }
           }
-          if (failed > 0) {
+          if (failed > storageFailures) {
+            const issues = failed - storageFailures;
             toast({
               title: "Processing Issues",
-              description: `${failed} file${failed > 1 ? "s" : ""} had processing issues. Check the sources list for details.`,
+              description: `${issues} file${issues > 1 ? "s" : ""} had processing issues. Check the sources list for details.`,
               variant: "destructive",
             });
           }
@@ -329,6 +346,7 @@ export function useAddSourcesHandlers(
       toast,
       addSourceAsync,
       updateSourceAsync,
+      discardEmptyGuestUpload,
       uploadFile,
       ownerId,
       processDocumentAsync,

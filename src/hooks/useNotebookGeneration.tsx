@@ -112,12 +112,12 @@ export const useNotebookGeneration = () => {
         });
       }
 
-      // 1. Instantly tap local storage cache to bypass any Vercel DB sync delays
+      // 1. Read legacy guest caches only in guest notebooks.
       let cachedContent = "";
       let cachedTitle = "Untitled";
 
       try {
-        if (filePath && sourceType !== "website") {
+        if (!session?.access_token && filePath && sourceType !== "website") {
           const cachedFileStr = localStorage.getItem(`file_${filePath}`);
           if (cachedFileStr) {
             const cachedFile = JSON.parse(cachedFileStr);

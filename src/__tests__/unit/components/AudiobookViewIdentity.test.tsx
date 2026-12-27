@@ -47,6 +47,13 @@ describe("browser audiobook ownership", () => {
     vi.unstubAllGlobals();
   });
 
+  it("offers local narration when the voice service omits its capabilities", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    render(<AudiobookView notebookId="same" />);
+    expect(await screen.findByRole("button", { name: "Narrate section" })).toBeEnabled();
+    expect(screen.queryByText(/Checking audiobook availability/)).toBeNull();
+  });
+
   it("does not hydrate or change guest state until the session resolves", () => {
     owner.id = null;
     owner.guestId = "guest-restore";

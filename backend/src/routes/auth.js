@@ -24,8 +24,9 @@ const refreshLimiter = rateLimit({
   skip: () => process.env.NODE_ENV !== "production",
 });
 import {
-  generateToken,
-  generateRefreshToken,
+  generateSessionTokens,
+  sessionIdFor,
+  revokePresentedSession,
   verifyRefreshToken,
   authenticateToken,
   requireSessionCredential,
@@ -230,8 +231,7 @@ router.post(
       await dbHelpers.createUserPreferences(uuidv4(), userId);
       await dbHelpers.createUserStats(uuidv4(), userId);
 
-      const accessToken = generateToken(userId, dummyEmail);
-      const refreshToken = generateRefreshToken(userId, dummyEmail);
+      const { accessToken, refreshToken } = generateSessionTokens(userId, dummyEmail);
 
       const user = await dbHelpers.getUserById(userId);
 
@@ -368,8 +368,7 @@ router.post("/signup", authLimiter, async (req, res, next) => {
 
     // Since we auto-verify domains upfront, user is instantly logged in
     if (isVerified) {
-      const accessToken = generateToken(userId, finalEmail);
-      const refreshToken = generateRefreshToken(userId, finalEmail);
+      const { accessToken, refreshToken } = generateSessionTokens(userId, finalEmail);
 
       const cookieOptions = {
         httpOnly: true,
@@ -483,8 +482,7 @@ router.post("/signin", authLimiter, async (req, res, next) => {
     }
 
     // Generate tokens
-    const accessToken = generateToken(user.id, user.email);
-    const refreshToken = generateRefreshToken(user.id, user.email);
+    const { accessToken, refreshToken } = generateSessionTokens(user.id, user.email);
 
     const cookieOptions = {
       httpOnly: true,
@@ -521,13 +519,6 @@ router.post("/signin", authLimiter, async (req, res, next) => {
   }
 });
 
-/* Legacy ChatGPT session-broker route removed from execution.
-    }
-
-    const accessToken = generateToken(user.id, user.email);
-    const refreshToken = generateRefreshToken(user.id, user.email);
-
-*/
 // MFA Endpoints
 router.post(
   "/mfa/setup",
@@ -643,8 +634,7 @@ router.post("/mfa/verify", authLimiter, async (req, res, next) => {
     }
 
     // Success! Issue full tokens
-    const accessToken = generateToken(user.id, user.email);
-    const refreshToken = generateRefreshToken(user.id, user.email);
+    const { accessToken, refreshToken } = generateSessionTokens(user.id, user.email);
 
     const cookieOptions = {
       httpOnly: true,
@@ -745,17 +735,18 @@ router.post("/refresh", refreshLimiter, async (req, res, next) => {
       );
     }
 
-    // Get user
-    const user = await dbHelpers.getUserById(decoded.userId);
+    const sid = sessionIdFor(decoded);
+    const user = await dbHelpers.getUserById(decoded.userId, sid);
     if (!user) {
-      res.clearCookie("accessToken");
-      res.clearCookie("refreshToken");
       return res.status(401).json({ error: "Session is no longer valid" });
     }
 
-    // Generate new tokens
-    const accessToken = generateToken(user.id, user.email);
-    const newRefreshToken = generateRefreshToken(user.id, user.email);
+    const { accessToken, refreshToken: newRefreshToken } =
+      generateSessionTokens(user.id, user.email, sid);
+    if (!(await dbHelpers.consumeRefresh(user.id, sid, decoded.jti || sid, decoded.exp))) {
+      // A racing tab might already have replaced the cookie. Never clear its successor.
+      return res.status(401).json({ error: "Session is no longer valid" });
+    }
 
     const cookieOptions = {
       httpOnly: true,
@@ -779,7 +770,13 @@ router.post("/refresh", refreshLimiter, async (req, res, next) => {
 });
 
 // Sign Out
-router.post("/signout", (req, res) => {
+router.post("/signout", async (req, res) => {
+  try {
+    await revokePresentedSession(req);
+  } catch {
+    logger.error("Could not revoke the current session");
+    return res.status(503).json({ error: "Could not sign out. Please try again." });
+  }
   const options = { path: "/", httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" };
   res.clearCookie("accessToken", options);
   res.clearCookie("refreshToken", options);

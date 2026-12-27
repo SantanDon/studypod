@@ -1,3 +1,4 @@
+import { StudyIcon } from "@/components/StudyIcon";
 import { BookWorkspace } from './NotebookBookWorkspace';
 import { useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import { isSourceUsableForGroundedChat } from '@/lib/sources/sourceProcessing';
@@ -27,7 +28,6 @@ import {
   ChevronDown,
   FileText,
   GitCompare,
-  Headphones,
   Layers3,
   Network,
   NotebookPen,
@@ -330,7 +330,10 @@ const StudioSidebar = ({
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
               <div className="space-y-1 md:space-y-3" data-testid="audio-overview-studio-card">
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <StudioSectionHeading title="Podcast" />
+                  <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-foreground">
+                    <StudyIcon kind="podcast" decorative />
+                    Podcast
+                  </h3>
                   {!hasOnlyTweets && (
                     <Button
                       type="button"
@@ -340,7 +343,7 @@ const StudioSidebar = ({
                       data-testid="audiobook-studio-card"
                       title="Narrate a book on this device, chapter by chapter"
                     >
-                      <Headphones className="h-4 w-4" aria-hidden="true" />
+                      <StudyIcon kind="audiobook" className="size-5" decorative />
                       <span>Audiobook</span>
                       <span className="sr-only">Local beta. Narrate a book you own or a public domain book, chapter by chapter.</span>
                     </Button>

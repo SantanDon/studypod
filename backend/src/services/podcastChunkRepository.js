@@ -109,8 +109,46 @@ export function createPodcastChunkRepository({ repository = podcastRepository, g
       return result.podcast || repository.get(book,user,result.existingId);
     },
     async read(book,user,id,index) {
-      const recording = await openRecording(book, user, id);
-      return { bytes: await recording.read(index), hash: recording.hash };
+      // The browser fetches each chunk separately and verifies the assembled
+      // recording too. Check current ownership and read one chunk atomically.
+      const n = indexOf(index, MAX_PODCAST_BYTES);
+      const client = (await database()).$client;
+      const lookup = () => client.execute({
+        sql: `SELECT p.byte_length, p.audio_sha256,
+                json_valid(p.script_json) AND json_valid(p.source_ids_json) AS metadata_ok,
+                u.state, u.byte_length AS upload_length, u.audio_sha256 AS upload_hash, c.chunk_sha256,
+                CASE WHEN u.state IS NULL AND length(p.audio_bytes)=p.byte_length
+                       THEN substr(p.audio_bytes,?,?)
+                     WHEN typeof(c.bytes)='blob' AND length(c.bytes)<=? THEN c.bytes END AS bytes
+              FROM notebooks n
+              JOIN studio_podcasts p ON p.notebook_id=n.id AND p.user_id=n.user_id
+              LEFT JOIN studio_podcast_uploads u ON u.notebook_id=n.id AND u.user_id=n.user_id
+                AND u.podcast_id=p.id AND u.state='complete'
+              LEFT JOIN studio_podcast_chunks c ON c.upload_id=u.id AND c.chunk_index=?
+              WHERE n.id=? AND n.user_id=? AND p.id=?`,
+        args: [n * PODCAST_CHUNK_BYTES + 1, PODCAST_CHUNK_BYTES, PODCAST_CHUNK_BYTES, n, book, user, id],
+      });
+      let result;
+      try {
+        result = await lookup();
+      } catch (error) {
+        // Legacy inline recordings can predate the transfer tables. Bootstrap
+        // only missing tables, then retry the same owner-scoped query once.
+        if (!/no such table: (?:main\.)?studio_podcast(?:s|_uploads|_chunks)\b/i.test(error.message)) throw error;
+        await owned(book, user);
+        result = await lookup();
+      }
+      const row = result.rows[0];
+      if (!row) missing();
+      const size = row.byte_length;
+      if (!row.metadata_ok || !Number.isSafeInteger(size) || size <= 0 || size > MAX_PODCAST_BYTES ||
+          !/^[a-f0-9]{64}$/.test(row.audio_sha256)) invalid();
+      const bytes = Buffer.from(row.bytes || []);
+      if (!bytes.length || bytes.length !== Math.min(PODCAST_CHUNK_BYTES, size - n * PODCAST_CHUNK_BYTES)) invalid();
+      if (row.state === 'complete' && (row.upload_length !== size || row.upload_hash !== row.audio_sha256 ||
+          hash(bytes) !== row.chunk_sha256)) invalid();
+      if (size === bytes.length && hash(bytes) !== row.audio_sha256) invalid();
+      return { bytes, hash: row.audio_sha256 };
     },
     async audio(book, user, id, selectRange) {
       const recording = await openRecording(book, user, id);

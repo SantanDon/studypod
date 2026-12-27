@@ -146,38 +146,11 @@ class LocalStorageService {
     }
   }
 
-  private saveToStorage<T>(key: string, data: T[]): StorageSaveResult {
-    try {
-      const jsonData = JSON.stringify(data);
-      const result = storageManager.safeSetItem(key, jsonData, {
-        compress: true,
-        forceCleanup: false,
-      });
-
-      if (!result.success) {
-        console.error(`Failed to save to localStorage (${key}):`, result.error);
-        
-        // Try with cleanup if initial save failed
-        const retryResult = storageManager.safeSetItem(key, jsonData, {
-          compress: true,
-          forceCleanup: true,
-        });
-
-        if (!retryResult.success) {
-          console.error(`Failed to save even after cleanup:`, retryResult.error);
-          return { success: false, error: retryResult.error };
-        }
-
-        return { success: true, compressed: retryResult.compressed };
-      }
-
-      return { success: true, compressed: result.compressed };
-    } catch (error) {
-      console.error("Failed to save to localStorage:", error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
+  private saveToStorage<T>(key: string, data: T[], action = `save ${key}`): void {
+    // Never sync or report success after a rejected write.
+    const result = storageManager.safeSetItem(key, JSON.stringify(data), { compress: true });
+    if (!result.success) {
+      throw new Error(`Failed to ${action}: ${result.error || "Storage unavailable"}`);
     }
   }
 
@@ -364,11 +337,7 @@ class LocalStorageService {
       updated_at: new Date().toISOString(),
     };
     notebooks.push(newNotebook);
-    const result = this.saveToStorage("notebooks", notebooks);
-    
-    if (!result.success) {
-      throw new Error(`Failed to create notebook: ${result.error}`);
-    }
+    this.saveToStorage("notebooks", notebooks, "create notebook");
     
     return newNotebook;
   }
@@ -462,11 +431,7 @@ class LocalStorageService {
       updated_at: new Date().toISOString(),
     };
     sources.push(newSource);
-    const result = this.saveToStorage("sources", sources);
-    
-    if (!result.success) {
-      throw new Error(`Failed to create source: ${result.error}`);
-    }
+    this.saveToStorage("sources", sources, "create source");
     
     // Trigger sync for the notebook that contains this source
     const notebook = this.getNotebook(newSource.notebook_id);
@@ -487,10 +452,7 @@ class LocalStorageService {
       ...updates,
       updated_at: new Date().toISOString(),
     };
-    const result = this.saveToStorage("sources", sources);
-    if (!result.success) {
-      throw new Error(`Failed to update source: ${result.error || "Storage unavailable"}`);
-    }
+    this.saveToStorage("sources", sources, "update source");
     return sources[index];
   }
 
@@ -499,10 +461,7 @@ class LocalStorageService {
     const sourceToDelete = sources.find((s) => s.id === id);
     const filtered = sources.filter((s) => s.id !== id);
     if (filtered.length === sources.length) return false;
-    const result = this.saveToStorage("sources", filtered);
-    if (!result.success) {
-      throw new Error(`Failed to delete source: ${result.error || "Storage unavailable"}`);
-    }
+    this.saveToStorage("sources", filtered, "delete source");
     
     // Trigger sync for the notebook that contained this source
     if (sourceToDelete) {
@@ -538,11 +497,7 @@ class LocalStorageService {
       updated_at: new Date().toISOString(),
     };
     notes.push(newNote);
-    const result = this.saveToStorage("notes", notes);
-    
-    if (!result.success) {
-      throw new Error(`Failed to create note: ${result.error}`);
-    }
+    this.saveToStorage("notes", notes, "create note");
     
     return newNote;
   }
@@ -590,11 +545,7 @@ class LocalStorageService {
       created_at: new Date().toISOString(),
     };
     messages.push(newMessage);
-    const result = this.saveToStorage("chat_messages", messages);
-    
-    if (!result.success) {
-      throw new Error(`Failed to create chat message: ${result.error}`);
-    }
+    this.saveToStorage("chat_messages", messages, "create chat message");
     
     return newMessage;
   }

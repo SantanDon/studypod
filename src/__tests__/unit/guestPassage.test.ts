@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findGuestPassage, revisionGuide } from '@/lib/chat/guestPassage';
+import { findGuestPassage, findGuestPassages, revisionGuide } from '@/lib/chat/guestPassage';
 import type { LocalSource } from '@/services/localStorageService';
 
 function search(question: string, content: string) {
@@ -9,6 +9,136 @@ function search(question: string, content: string) {
 function searchTranscript(question: string, content: string) {
   return findGuestPassage(question, [{ id: 'video', title: 'Transcript', type: 'youtube', content }]);
 }
+
+it('links a singular short noun and present verb to the plural and irregular past', () => {
+  const answer = 'Volunteers built the huts.';
+  expect(search('Who builds the hut?', answer)).toMatchObject({ excerpt: answer });
+});
+
+it('keeps a requested measurement distinct from a different measurement at the same site', () => {
+  const question = 'What was the indoor temperature reading at the western greenhouse on Sunday?';
+  const site = '[0:12] On Sunday we visited the western greenhouse.';
+  const wrong = '[0:32] The outdoor temperature reading was 12 degrees.';
+  const answer = '[0:45] The indoor temperature reading was 22 degrees.';
+  expect(searchTranscript(question, [site, wrong].join('\n'))).toBeUndefined();
+  expect(searchTranscript(question, [site, wrong, answer].join('\n'))).toMatchObject({
+    chunk_lines_from: 3, chunk_lines_to: 3, excerpt: answer,
+  });
+});
+
+it('requires a compound field while allowing a progressive verb before a preposition', () => {
+  const question = 'What is the tracking code of the crate from the harbour depot?';
+  const mention = 'Asha was carrying the crate from the harbour depot.';
+  const answer = 'The tracking code of the crate from the harbour depot is B37.';
+  expect(search(question, mention)).toBeUndefined();
+  expect(search(question, mention + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+  expect(search('What was Asha carrying from the harbour depot?', mention)).toMatchObject({ excerpt: mention });
+});
+
+it('includes an immediate explanation in the next timed cue and keeps exact CRLF coordinates', () => {
+  const question = 'Why did the school postpone the concert?';
+  const first = '[1:00:51] The school postponed the concert.';
+  const reason = '[1:01:05] The hall flooded, so we had to leave.';
+  const quote = first + '\r\n' + reason;
+  expect(searchTranscript(question, '## Introduction\r\n' + quote + '\r\n[1:01:20] Next topic.')).toMatchObject({
+    chunk_lines_from: 2, chunk_lines_to: 3, excerpt: quote,
+  });
+  for (const other of [reason.replace('1:01:05', '1:07:05'), reason.replace('1:01:05', '0:05'), '[1:01:07] Next topic.']) {
+    expect(searchTranscript(question, first + '\n' + other)).toMatchObject({ excerpt: first, chunk_lines_to: 1 });
+  }
+  const explained = first.slice(0, -1) + ' because of flooding.';
+  expect(searchTranscript(question, explained + '\n' + reason)).toMatchObject({ excerpt: explained });
+  expect(searchTranscript('What did the school postpone?', quote)).toMatchObject({ excerpt: first });
+});
+
+it('ranks a specific name with an irregular verb over common words and preserves the original wording', () => {
+  const query = 'Which instrument did Lucinda choose for her first concert?';
+  const answer = 'Lucinda chose a clarinet.';
+  const distraction = 'An instrument was needed for the first concert.';
+  const text = (distraction + '\n\n').repeat(12) + answer;
+  expect(search(query, text)).toMatchObject({ chunk_lines_from: 25, chunk_lines_to: 25, excerpt: answer });
+});
+
+it('matches a repeated pattern with intervening words and an inflected verb', () => {
+  const query = 'What is the advantage of each station doing just one check each?';
+  const answer = 'Each team does one inspection each morning, so faults are caught early.';
+  expect(search(query, answer)).toMatchObject({ excerpt: answer });
+});
+
+it.each([
+  ["What's the name of the rescue dog?", 'The rescue dog arrived on Tuesday.', 'The rescue dog was named Willow.'],
+  ['How old is the apprentice?', 'The apprentice arrived 17 hours ago.', 'The apprentice is seventeen years old.'],
+  ['At what age did the artist retire?', 'The artist retired in 2002.', 'The artist retired at the age of 63.'],
+])('checks the requested fact before quoting an answer for %s', (query, detail, answer) => {
+  expect(search(query, detail)).toBeUndefined();
+  expect(search(query, detail + '\n\n' + answer)).toMatchObject({ chunk_lines_from: 3, excerpt: answer });
+});
+
+it('includes a reply across printed paragraph breaks without crossing to an unrelated topic or cue', () => {
+  const question = 'Can visitors enter the enclosure?';
+  const answer = question + '\r\n\r\nNo.\r\n\r\nThey must remain on the path.';
+  expect(search(question, answer + '\r\n\r\nThe gates close at dusk.')).toMatchObject({
+    chunk_lines_from: 1, chunk_lines_to: 5, excerpt: answer,
+  });
+  expect(search(question, question + '\n\nThe gates close at dusk.')).toMatchObject({ chunk_lines_to: 1 });
+  expect(searchTranscript(question, '[0:32] ' + question + '\n[0:49] No.')).toMatchObject({ chunk_lines_to: 1 });
+});
+
+it('offers bounded ranked alternatives for local reranking with the same top result', () => {
+  const sources = Array.from({ length: 25 }, (_, index) => ({
+    id: String(index), title: 'Guide', type: 'pdf', content: 'The gallery is open on weekdays.',
+  }));
+  const question = 'When is the gallery open?';
+  const ranked = findGuestPassages(question, sources);
+  expect(ranked).toHaveLength(5);
+  expect(ranked[0]).toEqual(findGuestPassage(question, sources));
+  expect(ranked.map(item => item.citation_id)).toEqual([1, 2, 3, 4, 5]);
+  expect(findGuestPassages(question, sources, 1000)).toHaveLength(20);
+  expect(findGuestPassages(question, sources, 0)).toEqual([]);
+});
+
+it.each([
+  ['What material is the cover the technician repaired?', 'The technician repaired the cover.', 'The cover material is aluminium.'],
+  ['What are the dimensions of the shelves in the archive?', 'The dimensions of the shelves in storage are listed.', 'The archive shelves have dimensions of 5 by 2 metres.'],
+  ['What two ingredients did Nora combine to decorate the cake?', 'Nora used a combination of spices.', 'Nora made a combination of sugar and cinnamon.'],
+])('requires evidence for the requested detail in %s', (question, related, answer) => {
+  expect(search(question, related)).toBeUndefined();
+  expect(search(question, related + '\n\n' + answer)).toMatchObject({
+    chunk_lines_from: 3, chunk_lines_to: 3, excerpt: answer,
+  });
+});
+
+it.each([
+  'She relieved the shops of their parcels and shipped them to Lima.',
+  'The courier sent the shops’ parcels to Lima.',
+  'The courier sent parcels from the shops to Lima.',
+])('keeps the direction of a transfer when matching %s', answer => {
+  const question = 'What did the courier do with the parcels she collected from the shops?';
+  const reverse = 'The shops collected parcels from the courier.';
+  expect(search(question, reverse)).toBeUndefined();
+  expect(search(question, reverse + '\r\n\r\n' + answer)).toMatchObject({
+    chunk_lines_from: 3, chunk_lines_to: 3, excerpt: answer,
+  });
+});
+
+it('keeps a condition in the answer with its line breaks but stops before a new paragraph', () => {
+  const rule = 'Cyclists cannot enter the tunnel.';
+  const exception = 'This, however, changes after\r\nsix on Fridays.';
+  const answer = rule + '\r\n' + exception;
+  const question = 'When can cyclists enter the tunnel?';
+  expect(search(question, 'Rules\r\n\r\n' + answer + ' Next item.')).toMatchObject({
+    chunk_lines_from: 3, chunk_lines_to: 5, excerpt: answer,
+  });
+  expect(search(question, rule + '\n\n' + exception)).toMatchObject({ chunk_lines_to: 1, excerpt: rule });
+});
+
+it('matches regular verb forms in both directions and prefers an exact mention', () => {
+  const shorter = 'Seal the wooden boxes.';
+  const longer = 'We sealed the wooden box.';
+  expect(search('sealed boxes', shorter)).toMatchObject({excerpt: shorter});
+  expect(search('seal boxes', longer)).toMatchObject({excerpt: longer});
+  expect(search('sealed box', shorter + '\n\n' + longer)).toMatchObject({excerpt: longer, chunk_lines_from: 3});
+});
 
 it.each([
   ['What type of cash flow analysis is mentioned?', "[7:34] There's this idea", '[7:58] like use a discounted cash flow analysis', '[8:22] ambition.'],

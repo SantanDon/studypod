@@ -450,7 +450,28 @@ async function runDatabaseInitialization() {
 
   await ensureStudioSchema(db);
   await ensureSuggestedGoalSchema(db);
+  // No write on sign-in or access. Keep only logged-out session IDs and
+  // single-use refresh IDs, never credentials. Fail closed if setup fails.
+  await db.run(sql`CREATE TABLE IF NOT EXISTS session_revocations (
+    user_id TEXT NOT NULL, session_id TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, session_id)
+  )`);
+  await db.run(sql`CREATE INDEX IF NOT EXISTS session_revocations_expiry
+    ON session_revocations (expires_at)`);
+  await db.run(sql`CREATE TRIGGER IF NOT EXISTS trim_session_revocations
+    AFTER INSERT ON session_revocations BEGIN
+      DELETE FROM session_revocations WHERE rowid IN (
+        SELECT rowid FROM session_revocations WHERE expires_at <= unixepoch()
+        ORDER BY expires_at LIMIT 64
+      );
+    END`);
   logger.info("Database initialization complete.");
+}
+
+export function sessionAllowed(userId, sessionId) {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM session_revocations WHERE user_id = ${userId} AND session_id = ${sessionId}
+  )`;
 }
 
 export function closeDatabase() {
@@ -481,14 +502,34 @@ export const dbHelpers = {
     return result[0];
   },
 
-  async getUserById(id) {
+  async getUserById(id, sessionId) {
     const db = await getDatabase();
     const result = await db
       .select()
       .from(schema.users)
-      .where(eq(schema.users.id, id))
+      .where(and(eq(schema.users.id, id), sessionId ? sessionAllowed(id, sessionId) : undefined))
       .limit(1);
     return result[0];
+  },
+
+  async revokeSessions(userId, sessionIds) {
+    const db = await getDatabase();
+    // Cover a full 30-day refresh lifetime plus a margin for in-flight refreshes.
+    const rows = sessionIds.map((id) => sql`(${userId}, ${id}, unixepoch() + 31 * 86400)`);
+    await db.run(sql`INSERT INTO session_revocations (user_id, session_id, expires_at)
+      VALUES ${sql.join(rows, sql`, `)}
+      ON CONFLICT(user_id, session_id) DO UPDATE SET expires_at = max(expires_at, excluded.expires_at)`);
+  },
+
+  async consumeRefresh(userId, sessionId, refreshId, expiresAt) {
+    const db = await getDatabase();
+    // One winner across processes. A concurrent logout also blocks the successor
+    // because every credential issued from here keeps the same session ID.
+    const result = await db.run(sql`INSERT INTO session_revocations (user_id, session_id, expires_at)
+      SELECT ${userId}, ${"used:" + refreshId}, ${expiresAt}
+      WHERE ${sessionAllowed(userId, sessionId)} AND ${expiresAt} > unixepoch()
+      ON CONFLICT(user_id, session_id) DO NOTHING`);
+    return result.rowsAffected === 1;
   },
 
   async getUserByVerificationToken(token) {

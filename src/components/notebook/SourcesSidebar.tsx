@@ -1,3 +1,4 @@
+import { StudyIcon } from "@/components/StudyIcon";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 // import { Plus, MoreVertical, Trash2, Edit, Loader2, CheckCircle, XCircle, Upload } from "lucide-react"; // Removed Lucide imports
@@ -197,53 +198,6 @@ const SourcesSidebar = ({
     );
   }, [sources]);
 
-  const renderSourceIcon = (type: string) => {
-    if (type === "youtube" || type === "video") {
-      return (
-        <svg className="w-full h-full text-red-500 fill-current" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M23.498 6.163c-.272-.98-1.09-1.755-2.115-2.021C19.516 3.6 12 3.6 12 3.6s-7.516 0-9.383.542C1.59 4.408.773 5.184.5 6.163.003 7.984 0 12 0 12s.003 4.015.5 5.837c.272.98 1.09 1.755 2.115 2.021C4.484 20.4 12 20.4 12 20.4s7.516 0 9.383-.542c1.025-.266 1.843-1.042 2.115-2.021.497-1.822.5-5.837.5-5.837s-.003-4.015-.5-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-        </svg>
-      );
-    }
-
-    if (type === "website") {
-      return (
-        <img
-          src="/file-types/WEB.svg"
-          alt="website icon"
-          className="w-full h-full object-contain"
-        />
-      );
-    }
-
-    const iconMap: Record<string, string> = {
-      pdf: "/file-types/PDF.svg",
-      text: "/file-types/TXT.png",
-      website: "/file-types/WEB.svg",
-      youtube: "/file-types/MP3.png",
-      audio: "/file-types/MP3.png",
-      doc: "/file-types/DOC.png",
-      "multiple-websites": "/file-types/WEB.svg",
-      "copied-text": "/file-types/TXT.png",
-    };
-
-    const iconUrl = iconMap[type] || iconMap["text"]; // fallback to TXT icon
-
-    return (
-      <img
-        src={iconUrl}
-        alt={`${type} icon`}
-        className="w-full h-full object-contain"
-        onError={(e) => {
-          // Fallback to a simple text indicator if image fails to load
-          const target = e.target as HTMLImageElement;
-          target.style.display = "none";
-          target.parentElement!.innerHTML = "📄";
-        }}
-      />
-    );
-  };
-
   const renderProcessingStatus = (status: string) => {
     switch (status) {
       case "uploading":
@@ -303,7 +257,7 @@ const SourcesSidebar = ({
           className="text-xs font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
           title={metadata.processingError?.message || "Text is available, but semantic indexing is limited."}
         >
-          {keywordOnly ? "Keyword only" : "Limited"}
+          {keywordOnly ? "Ready · Keyword search" : "Limited"}
         </span>
       );
     }
@@ -656,9 +610,7 @@ const SourcesSidebar = ({
                       >
                         <div className="flex items-start justify-between space-x-3">
                           <div className="flex items-center space-x-2 flex-1 min-w-0">
-                            <div className="w-6 h-6 bg-white dark:bg-zinc-950 rounded border border-gray-200 dark:border-border flex items-center justify-center flex-shrink-0 overflow-hidden">
-                              {renderSourceIcon(source.type)}
-                            </div>
+                            <StudyIcon kind={source.type} />
                             <div className="flex-1 min-w-0">
                               <span className="text-sm text-gray-900 dark:text-foreground truncate block font-medium">
                                 {formatDisplayTitle(source.title, 'Untitled source')}

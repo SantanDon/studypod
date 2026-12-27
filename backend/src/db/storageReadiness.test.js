@@ -4,6 +4,7 @@ import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { previewBootstrap } from "./previewBootstrap.js";
 import { checkStorageSchema } from "./storageReadiness.js";
 import { createReadinessCheck } from "../utils/readiness.js";
@@ -46,10 +47,28 @@ test("only the opted-in preview bootstrap provisions missing audio tables on res
   await client.executeMultiple(`
     INSERT INTO users(id, email, password_hash) VALUES ('owner','test@example.invalid','fixture');
     INSERT INTO notebooks(id, user_id, title) VALUES ('book','owner','Reading');
-    INSERT INTO studio_podcasts VALUES ('pod','book','owner','Audio','now',1,'sample',2,'{}','[]',x'0102');
-    DROP TABLE studio_podcast_chunks;
-    DROP TABLE studio_podcast_uploads;
+
   `);
+  const getDatabase = async () => ({ $client: client });
+  const repository = createPodcastRepository({ getDatabase });
+  const sourceId = randomUUID(), podcastId = randomUUID();
+  await client.execute({
+    sql: "INSERT INTO sources(id,notebook_id,user_id,title,type,content) VALUES (?,'book','owner','Reading','text','Cedar trees are evergreen.')",
+    args: [sourceId],
+  });
+  // Seed through the production writer: valid WAV, provenance, size and digest.
+  const bytes = Buffer.alloc(44 + 1600 * 2);
+  bytes.write("RIFF"); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24); bytes.writeUInt32LE(16000, 28);
+  bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34);
+  bytes.write("data", 36); bytes.writeUInt32LE(bytes.length - 44, 40);
+  for (let i = 0; i < 1600; i++) bytes.writeInt16LE(Math.round(Math.sin(i / 10) * 6000), 44 + i * 2);
+  const saved = await repository.create("book", "owner", {
+    id: podcastId, title: "Audio", duration: 0.2, sourceIds: [sourceId],
+    script: { segments: [{ speaker: "Alex", text: "Cedar trees are evergreen." }] },
+  }, bytes);
+  await client.executeMultiple("DROP TABLE studio_podcast_chunks; DROP TABLE studio_podcast_uploads;");
   let now = 0;
   const ready = createReadinessCheck(() => checkStorageSchema(client), () => now);
   await client.execute("PRAGMA query_only = ON");
@@ -62,11 +81,9 @@ test("only the opted-in preview bootstrap provisions missing audio tables on res
   await previewBootstrap(preview, { execute }, baseline);
   expect(execute).toHaveBeenCalledTimes(1);
   expect(baseline).toHaveBeenCalledTimes(1);
-  const getDatabase = async () => ({ $client: client });
-  const repository = createPodcastRepository({ getDatabase });
   const chunks = createPodcastChunkRepository({ getDatabase, repository });
-  expect((await chunks.read("book", "owner", "pod", 0)).bytes).toEqual(Buffer.from([1, 2]));
-  await expect(chunks.read("book", "other", "pod", 0)).rejects.toMatchObject({
+  expect(await chunks.read("book", "owner", podcastId, 0)).toEqual({ bytes, hash: saved.audio_sha256 });
+  await expect(chunks.read("book", "other", podcastId, 0)).rejects.toMatchObject({
     code: "PODCAST_NOT_FOUND",
   });
 });

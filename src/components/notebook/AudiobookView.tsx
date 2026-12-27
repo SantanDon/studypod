@@ -1,3 +1,4 @@
+import { StudyIcon } from "@/components/StudyIcon";
 import { BrowserAudiobook } from "./BrowserAudiobook";
 import { ScanOriginal } from "./ScanOriginal";
 import { remainingScanWords, nextScanWord } from "@/lib/extraction/scanWord";
@@ -7,7 +8,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   Clock3,
@@ -534,7 +534,7 @@ function ListenerAudiobookView({
         signal,
       });
       if (!response.ok) {
-        let message = "Book upload failed";
+        let message = "Could not check available voices";
         try {
           const body = await response.json();
           if (typeof body?.error === "string" && body.error.trim()) {
@@ -551,7 +551,10 @@ function ListenerAudiobookView({
       setVoiceDetails(data.voiceDetails || {});
       setLiteraryPresets(data.literaryPresets || {});
       setProviders(data.providers || {});
-      setRuntimeCapabilities(data.capabilities || null);
+      setRuntimeCapabilities(data.capabilities ?? {
+        enabled: false, fullGeneration: false,
+        reason: "Voice details are unavailable. You can still narrate on this device.",
+      });
     },
     [authHeaders],
   );
@@ -1493,12 +1496,10 @@ function ListenerAudiobookView({
               <ArrowLeft />
             </Button>
           )}
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Headphones className="h-4 w-4" />
-          </div>
+          <StudyIcon kind="audiobook" className="size-8" decorative />
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold">Audiobook</h2>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               {audiobookRuntimeAvailable ? "Turn a book into chaptered, downloadable audio" : "Read aloud and save on this device"}
             </p>
           </div>
@@ -1609,9 +1610,7 @@ function ListenerAudiobookView({
               {selectedBook && (
                 <Card className="overflow-hidden shadow-sm">
                   <div className="flex items-start gap-3 border-b border-border p-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                      <BookOpen className="h-5 w-5" />
-                    </div>
+                    <StudyIcon kind="ebook" className="size-10" decorative />
                     <div className="min-w-0 flex-1">
                       <h3 className="break-words text-base font-semibold leading-6">
                         {selectedBookTitle}

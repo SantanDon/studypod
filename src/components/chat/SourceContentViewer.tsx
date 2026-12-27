@@ -1,3 +1,4 @@
+import { StudyIcon } from "@/components/StudyIcon";
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAudiobookWorkspace } from '@/hooks/useAudiobookWorkspace';
@@ -132,44 +133,6 @@ const SourceContentViewer = ({
     : sourceMetadata?.transcriptProvider === 'user'
       ? 'Reader-supplied transcript'
       : 'Video transcript';
-
-  const getSourceIcon = (type: string) => {
-    if (type === 'youtube' || type === 'video') {
-      return (
-        <svg className="w-full h-full text-red-500 fill-current" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M23.498 6.163c-.272-.98-1.09-1.755-2.115-2.021C19.516 3.6 12 3.6 12 3.6s-7.516 0-9.383.542C1.59 4.408.773 5.184.5 6.163.003 7.984 0 12 0 12s.003 4.015.5 5.837c.272.98 1.09 1.755 2.115 2.021C4.484 20.4 12 20.4 12 20.4s7.516 0 9.383-.542c1.025-.266 1.843-1.042 2.115-2.021.497-1.822.5-5.837.5-5.837s-.003-4.015-.5-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-        </svg>
-      );
-    }
-
-    const iconMap: Record<string, string> = {
-      'pdf': '/file-types/PDF.svg',
-      'text': '/file-types/TXT.png',
-      'website': '/file-types/WEB.svg',
-      'youtube': '/file-types/MP3.png',
-      'audio': '/file-types/MP3.png',
-      'doc': '/file-types/DOC.png',
-      'multiple-websites': '/file-types/WEB.svg',
-      'copied-text': '/file-types/TXT.png'
-    };
-
-    const iconUrl = iconMap[type] || iconMap['text']; // fallback to TXT icon
-    
-    return (
-      <img 
-        src={iconUrl} 
-        alt={`${type} icon`} 
-        className="w-full h-full object-contain"
-        onError={(e) => {
-          // Fallback to a simple text indicator if image fails to load
-          const target = e.target as HTMLImageElement;
-          target.style.display = 'none';
-          target.parentElement!.innerHTML = '📄';
-        }}
-      />
-    );
-  };
-
 
   const timestampSegments = sourceMetadata?.transcriptSegments || [];
   const needle = filter.trim().toLowerCase();
@@ -321,9 +284,7 @@ const SourceContentViewer = ({
       <div className={isVideoPassage || hasParentHeading ? 'shrink-0 border-b border-border px-4 pb-3 empty:hidden' : 'p-4 border-b border-gray-200 flex-shrink-0'}>
         {!isVideoPassage && (!hasParentHeading || seekUrl) && <div className="flex items-center space-x-2 mb-2">
           {!hasParentHeading && <>
-            <div className="w-6 h-6 bg-white rounded border border-gray-200 flex items-center justify-center flex-shrink-0 overflow-hidden">
-              {getSourceIcon(citation.source_type)}
-            </div>
+            <StudyIcon kind={citation.source_type} />
             <span className="font-medium text-gray-900 truncate">{citation.source_title}</span>
           </>}
           {seekUrl && (

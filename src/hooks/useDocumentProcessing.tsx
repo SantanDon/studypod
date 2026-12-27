@@ -137,7 +137,7 @@ export const useDocumentProcessing = () => {
       if (shouldSkipClientSemanticIndexing(content.length, MAX_CLIENT_INDEX_CHARACTERS)) {
         const processingError = buildSourceProcessingError(
           "SOURCE_INDEXING_SKIPPED_LARGE",
-          `This ${content.length.toLocaleString()}-character source is available through keyword-grounded chat. Semantic indexing was skipped to keep the notebook responsive.`,
+          "Ask a question using words from this source. StudyPod can search the full text.",
           "indexing",
           false,
         );

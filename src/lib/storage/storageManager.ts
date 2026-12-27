@@ -2,7 +2,7 @@
  * Storage Manager - Handles localStorage size management, compression, and cleanup
  */
 
-// LZ-based compression using native CompressionStream API (fallback to simple encoding)
+// Existing stored records use this prefix for legacy LZ payloads.
 const COMPRESSION_PREFIX = "LZ:";
 
 export interface StorageStats {
@@ -28,7 +28,7 @@ export interface StorageCleanupResult {
 export const STORAGE_CONSTANTS = {
   MAX_STORAGE_BYTES: 4 * 1024 * 1024, // 4MB (leave 1-6MB buffer from typical 5-10MB limit)
   WARNING_THRESHOLD: 0.8, // 80% usage triggers warning
-  CRITICAL_THRESHOLD: 0.95, // 95% usage triggers cleanup
+  CRITICAL_THRESHOLD: 0.95, // 95% usage indicates critical storage pressure
   COMPRESSION_THRESHOLD: 1024, // Compress content larger than 1KB
   MANAGED_KEYS: [
     "notebooks",
@@ -56,9 +56,9 @@ export function getStorageUsage(): number {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key) {
+      if (key !== null) {
         const value = localStorage.getItem(key);
-        if (value) {
+        if (value !== null) {
           totalBytes += getStringByteSize(key) + getStringByteSize(value);
         }
       }
@@ -73,15 +73,15 @@ export function getStorageUsage(): number {
  * Get detailed storage statistics
  */
 export function getStorageStats(): StorageStats {
-  const breakdown: Record<string, { bytes: number; percentage: number }> = {};
+  const breakdown: Record<string, { bytes: number; percentage: number }> = Object.create(null);
   let totalBytes = 0;
 
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key) {
+      if (key !== null) {
         const value = localStorage.getItem(key);
-        if (value) {
+        if (value !== null) {
           const itemBytes = getStringByteSize(key) + getStringByteSize(value);
           breakdown[key] = { bytes: itemBytes, percentage: 0 };
           totalBytes += itemBytes;
@@ -106,7 +106,7 @@ export function getStorageStats(): StorageStats {
     usedPercentage,
     maxBytes: STORAGE_CONSTANTS.MAX_STORAGE_BYTES,
     maxMB: STORAGE_CONSTANTS.MAX_STORAGE_BYTES / (1024 * 1024),
-    itemCount: localStorage.length,
+    itemCount: Object.keys(breakdown).length,
     breakdown,
     isNearLimit: usedPercentage >= STORAGE_CONSTANTS.WARNING_THRESHOLD,
     availableBytes: Math.max(
@@ -134,15 +134,20 @@ export function validateStorageSize(
   const contentBytes = getStringByteSize(content);
   const currentUsage = getStorageUsage();
   const existingItemSize = getItemSize(key);
-  const netIncrease = contentBytes - existingItemSize;
+  const keyBytes = getStringByteSize(key);
+  const netIncrease = keyBytes + contentBytes - existingItemSize;
 
-  if (currentUsage + netIncrease > STORAGE_CONSTANTS.MAX_STORAGE_BYTES) {
-    const availableBytes = STORAGE_CONSTANTS.MAX_STORAGE_BYTES - currentUsage + existingItemSize;
+  // Users over the soft limit must still be able to shorten or remove work.
+  if (netIncrease > 0 && currentUsage + netIncrease > STORAGE_CONSTANTS.MAX_STORAGE_BYTES) {
+    const availableBytes = Math.max(
+      0,
+      existingItemSize - keyBytes + Math.max(0, STORAGE_CONSTANTS.MAX_STORAGE_BYTES - currentUsage)
+    );
     return {
       valid: false,
       error: `Storage limit exceeded. Content size: ${formatBytes(contentBytes)}, Available: ${formatBytes(availableBytes)}`,
       suggestedAction:
-        "Try cleaning up old data or reducing content size. Use cleanupOldData() to free space.",
+        "Your saved data is unchanged. Try a smaller edit or export a backup before freeing space.",
     };
   }
 
@@ -166,7 +171,7 @@ export function validateStorageSize(
 export function getItemSize(key: string): number {
   try {
     const value = localStorage.getItem(key);
-    if (value) {
+    if (value !== null) {
       return getStringByteSize(key) + getStringByteSize(value);
     }
   } catch {
@@ -179,10 +184,10 @@ export function getItemSize(key: string): number {
  * Format bytes to human-readable string
  */
 export function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 Bytes";
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 Bytes";
   const k = 1024;
   const sizes = ["Bytes", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const i = Math.max(0, Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k))));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
 }
 
@@ -196,12 +201,10 @@ export function compressString(input: string): string {
   }
 
   try {
-    // Simple LZ-style compression using base64 + dictionary
-    const compressed = lzCompress(input);
-    
-    // Only use compression if it actually saves space
-    if (compressed.length < input.length * 0.9) {
-      return COMPRESSION_PREFIX + compressed;
+    const compressed = COMPRESSION_PREFIX + lzCompress(input);
+    // Only persist an encoding the current reader can reproduce exactly.
+    if (compressed.length < input.length * 0.9 && decompressString(compressed) === input) {
+      return compressed;
     }
     return input;
   } catch {
@@ -429,12 +432,10 @@ export function cleanupOldData(options?: {
  * Helper to parse localStorage item
  */
 function getAndParseItem<T>(key: string): T {
-  try {
-    const item = localStorage.getItem(key);
-    return item ? JSON.parse(item) : ([] as unknown as T);
-  } catch {
-    return [] as unknown as T;
-  }
+  const item = localStorage.getItem(key);
+  const data = item === null ? [] : JSON.parse(decompressString(item));
+  if (!Array.isArray(data)) throw new Error(`Cannot read ${key}. Cleanup stopped.`);
+  return data as T;
 }
 
 /**
@@ -467,51 +468,27 @@ export function emergencyCleanup(targetFreeBytes: number): StorageCleanupResult 
 export function safeSetItem(
   key: string,
   value: string,
-  options?: { compress?: boolean; forceCleanup?: boolean }
+  options?: { compress?: boolean }
 ): { success: boolean; error?: string; compressed?: boolean } {
-  const { compress = true, forceCleanup = false } = options || {};
-
-  let finalValue = value;
-  let wasCompressed = false;
-
-  // Try compression for large content
-  if (compress && value.length > STORAGE_CONSTANTS.COMPRESSION_THRESHOLD) {
-    const compressed = compressString(value);
-    if (compressed.length < value.length) {
-      finalValue = compressed;
-      wasCompressed = true;
-    }
+  const finalValue = options?.compress === false ? value : compressString(value);
+  if (finalValue === value && isCompressed(value) && decompressString(value) !== value) {
+    return { success: false, error: "Cannot safely save data beginning with the reserved LZ: prefix." };
   }
 
-  // Validate size
+  // Cleanup is an explicit user action, never a side effect of saving.
   const validation = validateStorageSize(key, finalValue);
-
-  if (!validation.valid) {
-    if (forceCleanup) {
-      const neededBytes = getStringByteSize(finalValue) - getStorageStats().availableBytes;
-      const cleanup = emergencyCleanup(neededBytes);
-      
-      if (cleanup.freedBytes >= neededBytes) {
-        // Retry after cleanup
-        const retryValidation = validateStorageSize(key, finalValue);
-        if (!retryValidation.valid) {
-          return { success: false, error: retryValidation.error };
-        }
-      } else {
-        return {
-          success: false,
-          error: `Could not free enough space. Needed: ${formatBytes(neededBytes)}, Freed: ${formatBytes(cleanup.freedBytes)}`,
-        };
-      }
-    } else {
-      return { success: false, error: validation.error };
-    }
-  }
+  if (!validation.valid) return { success: false, error: validation.error };
 
   try {
     localStorage.setItem(key, finalValue);
-    return { success: true, compressed: wasCompressed };
+    return { success: true, compressed: finalValue !== value };
   } catch (error) {
+    if (error && typeof error === "object" && "name" in error && error.name === "QuotaExceededError") {
+      return {
+        success: false,
+        error: "Browser storage is full. Your saved data is unchanged. Try a smaller edit or free up space.",
+      };
+    }
     return {
       success: false,
       error: error instanceof Error ? error.message : "Failed to save to storage",

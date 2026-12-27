@@ -46,7 +46,7 @@ export function upsertSourceCache(
 
 export const useSources = (notebookId?: string) => {
   const { owner, session, isCurrent } = useSourceOwner();
-  const { createGuestSource } = useGuest();
+  const { createGuestSource, releaseSourceSlot } = useGuest();
   const key = sourceQueryKey(notebookId, owner);
   const queryClient = useQueryClient();
 
@@ -236,6 +236,19 @@ export const useSources = (notebookId?: string) => {
     },
   });
 
+  // Called only for a new file whose extracted text never fit on this device.
+  // Recheck ownership and the durable record before releasing its reservation.
+  const discardEmptyGuestUpload = async (sourceId: string) => {
+    if (!notebookId || !isCurrent() || owner?.kind !== "guest") return false;
+    const row = localSourcesFor(notebookId, owner).find(source => source.id === sourceId);
+    if (!row || row.content || row.file_path || row.url ||
+        (row.processing_status !== "pending" && row.processing_status !== "uploading")) return false;
+    if (!localStorageService.deleteSource(sourceId)) return false;
+    queryClient.setQueryData<Source[]>(key, current => current?.filter(source => source.id !== sourceId));
+    await releaseSourceSlot(notebookId);
+    return true;
+  };
+
   const retrySources = async () => {
     if (!isCurrent()) throw new Error("Notebook unavailable");
     const refreshed = await refetch();
@@ -264,6 +277,7 @@ export const useSources = (notebookId?: string) => {
     retrySources,
     addSource: addSource.mutate,
     addSourceAsync: addSource.mutateAsync,
+    discardEmptyGuestUpload,
     isAdding: addSource.isPending,
     updateSource: updateSource.mutate,
     updateSourceAsync: updateSource.mutateAsync,

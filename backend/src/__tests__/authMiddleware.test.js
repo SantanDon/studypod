@@ -155,7 +155,7 @@ describe("authenticateToken", () => {
 
     expect(next).toHaveBeenCalled();
     expect(req.user).toEqual({ ...decoded, authMethod: "jwt" });
-    expect(mockDb.getUserById).toHaveBeenCalledWith("u-jwt-1");
+    expect(mockDb.getUserById).toHaveBeenCalledWith("u-jwt-1", "legacy:0");
     expect(res.statusCode).toBe(200);
   });
 
@@ -200,7 +200,7 @@ describe("authenticateToken", () => {
     await authenticateToken(req, res, next);
 
     expect(res.statusCode).toBe(401);
-    expect(res.body.error).toMatch(/no longer exists/i);
+    expect(res.body.error).toMatch(/no longer valid/i);
     expect(next).not.toHaveBeenCalled();
   });
 

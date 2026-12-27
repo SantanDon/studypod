@@ -1,13 +1,25 @@
 import { measureAcceptancePhase } from "../utils/acceptanceTiming.js";
 import { runAsGuest } from "../services/guestPolicy.js";
 import jwt from "jsonwebtoken";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { EventEmitter } from "node:events";
 import { dbHelpers } from "../db/database.js";
 import { logger } from "../utils/logger.js";
 
 const apiKeyWindows = new Map();
 const MAX_RATE_WINDOWS = 10_000;
 const GUEST_ID_PATTERN = /^guest_[A-Za-z0-9_-]{12,128}$/;
+const sessionEvents = new EventEmitter();
+
+export function onSessionRevoked(listener) {
+  sessionEvents.on("revoked", listener);
+}
+
+// Older access/refresh pairs were issued together without a session ID.
+// Scope their fallback ID to the verified account in every database query.
+export function sessionIdFor(claims) {
+  return claims.sid || `legacy:${claims.iat ?? 0}`;
+}
 
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
@@ -192,13 +204,14 @@ export async function authenticateToken(req, res, next) {
       return res.status(403).json({ error: "Invalid access token" });
     }
 
-    const existing = await measureAcceptancePhase("auth-lookup", () => dbHelpers.getUserById(userId));
+    const existing = await measureAcceptancePhase("auth-lookup", () =>
+      dbHelpers.getUserById(userId, sessionIdFor(user)),
+    );
     if (!existing) {
-      // Reject tokens for accounts removed since the credential was issued.
-      logger.warn(`Rejected token for missing user ${userId}`);
-      return res
-        .status(401)
-        .json({ error: "Account no longer exists. Please sign in again." });
+      return res.status(401).json({
+        error: "Session is no longer valid. Please sign in again.",
+        code: "SESSION_REQUIRED",
+      });
     }
 
     req.user = { ...user, authMethod: "jwt" };
@@ -213,18 +226,55 @@ export async function authenticateToken(req, res, next) {
   }
 }
 
-export function generateToken(userId, email) {
-  return jwt.sign({ userId, email }, getJwtSecret(), {
+export function generateToken(userId, email, sid = randomUUID()) {
+  return jwt.sign({ userId, email, sid }, getJwtSecret(), {
     algorithm: "HS256",
+    jwtid: randomUUID(),
     expiresIn: "7d",
   });
 }
 
-export function generateRefreshToken(userId, email) {
-  return jwt.sign({ userId, email, type: "refresh" }, getJwtSecret(), {
+export function generateRefreshToken(userId, email, sid = randomUUID()) {
+  return jwt.sign({ userId, email, sid, type: "refresh" }, getJwtSecret(), {
     algorithm: "HS256",
+    jwtid: randomUUID(),
     expiresIn: "30d",
   });
+}
+
+export function generateSessionTokens(userId, email, sid = randomUUID()) {
+  return {
+    accessToken: generateToken(userId, email, sid),
+    refreshToken: generateRefreshToken(userId, email, sid),
+  };
+}
+
+export async function revokePresentedSession(req) {
+  // Never trust a user ID or session ID supplied separately from a signed
+  // credential. Browser cookies take precedence over unrelated bearer tokens.
+  const cookies = [req.cookies?.accessToken, req.cookies?.refreshToken];
+  const bearer = req.headers.authorization?.trim().match(/^Bearer\s+(\S+)$/i)?.[1];
+  const tokens = cookies.some(Boolean) ? cookies : [bearer, req.body?.refreshToken];
+  const sessions = new Set();
+  let userId;
+  for (const token of tokens) {
+    if (typeof token !== "string" || !token) continue;
+    let claims;
+    const secret = getJwtSecret();
+    try {
+      claims = jwt.verify(token, secret, { algorithms: ["HS256"] });
+    } catch {
+      continue; // Invalid or expired cookies can still be cleared.
+    }
+    if (claims.purpose || (claims.type && claims.type !== "refresh")) continue;
+    const id = claims.userId || claims.id;
+    if (!id || (userId && id !== userId)) continue;
+    userId = id;
+    sessions.add(sessionIdFor(claims));
+  }
+  if (!sessions.size) return;
+  await dbHelpers.revokeSessions(userId, [...sessions]);
+  for (const sid of sessions) sessionEvents.emit("revoked", userId, sid);
 }
 
 export function verifyRefreshToken(token) {
@@ -232,7 +282,9 @@ export function verifyRefreshToken(token) {
     const decoded = jwt.verify(token, getJwtSecret(), {
       algorithms: ["HS256"],
     });
-    if (decoded.type !== "refresh") throw new Error("Invalid token type");
+    if (decoded.type !== "refresh" || !decoded.userId || decoded.purpose || !decoded.exp) {
+      throw new Error("Invalid refresh token");
+    }
     return decoded;
   } catch {
     throw new Error("Invalid refresh token");
