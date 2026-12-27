@@ -472,8 +472,10 @@ export default function AudiobookView({
     () => ({ "Content-Type": "application/json", ...authHeaders() }),
     [authHeaders],
   );
+  // Keep local audio through session refreshes, but release it when the listener changes.
+  const audiobookScope = [user?.id ? "account" : "guest", user?.id || guestId, notebookId];
   const savedRender = useSavedAudiobookRender({
-    identity: JSON.stringify([user?.id || guestId, notebookId, selectedBook?.id]),
+    identity: JSON.stringify([...audiobookScope, selectedBook?.id]),
     fileName: selectedBookMetadata.fileName,
     hasLocalJob: Boolean(selectedBookJob),
     authHeaders,
@@ -1540,7 +1542,10 @@ export default function AudiobookView({
               Checking audiobook availability…
             </Card>
           ) : !audiobookRuntimeAvailable ? (
-            <BrowserAudiobook key={notebookId} sources={(sources || []).filter(source => source.notebook_id === notebookId)} />
+            <BrowserAudiobook
+              key={JSON.stringify(audiobookScope)}
+              sources={(sources || []).filter(source => source.notebook_id === notebookId)}
+            />
           ) : ebooks.length === 0 ? (
             <Card className="border-dashed p-6 text-center shadow-none">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">

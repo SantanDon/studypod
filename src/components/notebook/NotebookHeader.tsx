@@ -100,8 +100,9 @@ const NotebookHeader = ({ title, notebookId }: NotebookHeaderProps) => {
   };
 
   return (
-    <header className="bg-background border-b border-border px-[8px] sm:px-6 py-[8px] sm:py-4">
+    <>
       <h1 className="sr-only">{displayTitle}</h1>
+      <header className="bg-background border-b border-border px-[8px] sm:px-6 py-[8px] sm:py-4">
       <div className="flex items-center justify-between gap-[4px] sm:gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-[4px] sm:gap-2">
           <button
@@ -165,7 +166,8 @@ const NotebookHeader = ({ title, notebookId }: NotebookHeaderProps) => {
           onClose={() => setIsExportOpen(false)}
         />
       )}
-    </header>
+      </header>
+    </>
   );
 };
 

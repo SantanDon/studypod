@@ -158,8 +158,10 @@ test('revision planner answers and opens the exact saved passage after reload', 
   if (testInfo.project.name === 'mobile-390') {
     const banner = page.locator('[data-guest-banner]');
     await expect(banner).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await page.getByRole('tab', { name: 'Chat', exact: true }).click();
     await expect(banner).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(chat).toBeInViewport({ ratio: 1 });
   }
   await chat.fill('Orbital velocity of Saturn?');
