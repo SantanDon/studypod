@@ -5,6 +5,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { exportAccountNotebooks } from '@/lib/storage/accountNotebookExport';
 import { exportGuestNotebooks, restoreGuestNotebooks } from '@/lib/storage/guestNotebookBackup';
+import { GuestNotebookCopy } from './GuestNotebookCopy';
 
 export function NotebookBackups() {
   const { isGuest, user, authMethod } = useAuthState();
@@ -85,6 +86,9 @@ export function NotebookBackups() {
       </div>
       {!isGuest && (
         <p className="text-sm text-muted-foreground">Guest notebooks stay in this browser. Sign out and continue as a guest to open them.</p>
+      )}
+      {!isGuest && authMethod === 'legacy' && user?.id && user.id !== 'unknown' && (
+        <GuestNotebookCopy key={user.id} account={user} />
       )}
       {isGuest && authMethod !== 'encryption' && (
         <div className="space-y-3 border-t pt-4">

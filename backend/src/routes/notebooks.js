@@ -26,6 +26,7 @@ import {
   shouldSkipSemanticIndexing,
 } from "../utils/sourceProcessing.js";
 import { listDocuments } from "../services/documentRepository.js";
+import { guestCopyHandler } from "./guestNotebookCopy.js";
 
 const router = express.Router();
 
@@ -225,6 +226,7 @@ async function getNotebookOrRecover(
  * All notebook routes require authentication
  */
 router.use(authenticateToken);
+router.post("/guest-copy", requireScope("notebooks:write"), guestCopyHandler(getDatabase));
 
 /**
  * GET /api/notebooks
