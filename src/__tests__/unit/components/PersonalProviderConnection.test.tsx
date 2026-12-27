@@ -15,6 +15,7 @@ describe('PersonalProviderConnection', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<PersonalProviderConnection />);
 
+    expect(screen.getByRole('button', { name: 'Test and connect' })).toHaveAccessibleDescription(/uses your provider’s quota and may cost money/i);
     fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'groq-secret' } });
     fireEvent.change(screen.getByLabelText('Model (optional)'), { target: { value: 'llama-test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test and connect' }));

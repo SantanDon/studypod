@@ -1,6 +1,6 @@
 import { ArrowLeft, Code2, Download, Shield, Sparkles } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { NotebookBackups } from '../profile/NotebookBackups';
 import { SecurityLogs } from './SecurityLogs';
 import { MfaSettings } from './MfaSettings';
@@ -19,7 +19,7 @@ const sections = [
 
 export function EncryptionSettings() {
   return (
-    <div className="container mx-auto max-w-4xl space-y-6 px-4 py-6 sm:py-10">
+    <main className="container mx-auto max-w-4xl space-y-6 px-4 py-6 sm:py-10">
       <header>
         <a href="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -41,7 +41,7 @@ export function EncryptionSettings() {
         <TabsContent value="backup">
           <Card>
             <CardHeader>
-              <CardTitle>Notebook backups</CardTitle>
+              <h2 className="text-2xl font-semibold leading-none tracking-tight">Notebook backups</h2>
               <CardDescription>
                 A notebook file contains readable text, including sources, notes and chat. Store it somewhere private.
               </CardDescription>
@@ -52,23 +52,30 @@ export function EncryptionSettings() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="security" className="space-y-6">
-          <MfaSettings />
-          <details className="rounded-lg border p-4">
-            <summary className="cursor-pointer font-medium">Security history on this device</summary>
-            <p className="my-3 text-sm text-muted-foreground">Shows only events previously saved in this browser. This history may be incomplete.</p>
-            <SecurityLogs />
-          </details>
+        <TabsContent value="security">
+          <h2 className="sr-only">Account security</h2>
+          <div className="space-y-6">
+            <MfaSettings />
+            <details className="rounded-lg border p-4">
+              <summary className="cursor-pointer font-medium">Security history on this device</summary>
+              <p className="my-3 text-sm text-muted-foreground">Shows only events previously saved in this browser. This history may be incomplete.</p>
+              <SecurityLogs />
+            </details>
+          </div>
         </TabsContent>
 
-        <TabsContent value="models" className="space-y-6">
-          <ChatGPTSettings />
-          <LocalInferenceSettings />
-          <PersonalProviderConnection />
-          <CloudInferenceSettings />
+        <TabsContent value="models">
+          <h2 className="sr-only">Models and providers</h2>
+          <div className="space-y-6">
+            <ChatGPTSettings />
+            <LocalInferenceSettings />
+            <PersonalProviderConnection />
+            <CloudInferenceSettings />
+          </div>
         </TabsContent>
 
         <TabsContent value="developer">
+          <h2 className="sr-only">Developer tools</h2>
           <DeveloperSettings />
         </TabsContent>
       </Tabs>
@@ -77,6 +84,6 @@ export function EncryptionSettings() {
         <a href="/privacy" className="underline underline-offset-4">Privacy</a>
         <a href="/terms" className="underline underline-offset-4">Terms</a>
       </footer>
-    </div>
+    </main>
   );
 }

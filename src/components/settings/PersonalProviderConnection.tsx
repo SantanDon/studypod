@@ -93,7 +93,8 @@ export function PersonalProviderConnection() {
               <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" /> Held in this page’s memory. Sent to StudyPod, then your chosen provider, for requests. Cleared on reload or disconnect.</p>
             </div>
             {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-            <Button type="button" onClick={testAndConnect} disabled={testing || !apiKey.trim()}>{testing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{testing ? 'Testing provider…' : 'Test and connect'}</Button>
+            <p id="provider-cost" className="text-sm text-muted-foreground">Testing checks available models. Generating content uses your provider’s quota and may cost money.</p>
+            <Button type="button" aria-describedby="provider-cost" onClick={testAndConnect} disabled={testing || !apiKey.trim()}>{testing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{testing ? 'Testing provider…' : 'Test and connect'}</Button>
           </>
         )}
         <details className="text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 import express from 'express';
+import { serverProvidersAllowed } from '../services/serverProviderPolicy.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { getDatabase, dbHelpers } from '../db/database.js';
 import { users } from '../db/schema.js';
@@ -26,7 +27,6 @@ const transportRecorder = createTransportRecorder({ emit: record => logger.info(
 const router = express.Router();
 const YT_FETCH_TIMEOUT = 15000;
 const YT_CAPTION_BUDGET = 20000;
-const YOUTUBE_INNERTUBE_API_KEY = process.env.YOUTUBE_INNERTUBE_API_KEY || '';
 
 function isPlaceholderKey(key) {
   return !key || key.includes('Placeholder') || key.startsWith('AIzaSyA88_') || key.startsWith('AIzaSyB99_') || key.length < 20;
@@ -233,6 +233,8 @@ async function fetchTranscriptLibrary(videoId, budget) {
 }
 
 async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLanguage = 'en') {
+  const configuredKey = serverProvidersAllowed() ? process.env.YOUTUBE_INNERTUBE_API_KEY : null;
+  const serverKey = isPlaceholderKey(configuredKey) ? null : configuredKey;
   let lastError = null;
   let fallbackMetadata = null;
   const rememberMetadata = (details, tracks) => {
@@ -260,8 +262,8 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
   // First check the public web player.
   try {
     logger.info(`[YouTube] Direct InnerTube WEB player API fetch for video ${videoId}`);
-    const webPlayerUrl = YOUTUBE_INNERTUBE_API_KEY
-      ? `https://www.youtube.com/youtubei/v1/player?key=${YOUTUBE_INNERTUBE_API_KEY}&prettyPrint=false`
+    const webPlayerUrl = serverKey
+      ? `https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(serverKey)}&prettyPrint=false`
       : 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
     const webClientVersion = '2.20240415.01.00';
     
@@ -487,15 +489,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
 
       // Extract INNERTUBE_API_KEY
       const apiKeyMatch = html.match(/"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"/) || html.match(/"innertubeApiKey"\s*:\s*"([^"]+)"/);
-      apiKey = apiKeyMatch ? apiKeyMatch[1] : null;
-
-      if (!apiKey) {
-        // Optional server-only fallback for deployments where the page omits the public client credential.
-        const poolBundle = { key: process.env[['YOUTUBE', 'INNERTUBE', 'API', 'KEY'].join('_')] || '' };
-        apiKey = (poolBundle && poolBundle.key && !isPlaceholderKey(poolBundle.key))
-          ? poolBundle.key
-          : YOUTUBE_INNERTUBE_API_KEY;
-      }
+      apiKey = apiKeyMatch ? apiKeyMatch[1] : serverKey;
       if (isPlaceholderKey(apiKey)) {
         throw new Error('YouTube did not expose a usable InnerTube client credential for this request.');
       }

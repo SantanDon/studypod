@@ -21,6 +21,7 @@
 
 import { TIMEOUTS } from "@/lib/constants";
 import { getOllamaBaseUrl } from "@/config/ollamaConfig";
+import { localAnswer } from "./localAnswer";
 
 interface OllamaModel {
   name: string;
@@ -340,17 +341,13 @@ export async function generateTextToString(
   opts: GenerateOptions,
 ): Promise<string> {
   const r = await generateText({ ...opts, stream: false });
-  if (r instanceof Response) {
-    // unlikely because stream was false, but handle defensively
-    return await r.text();
-  }
-  const completion = r.raw && typeof r.raw === "object" ? r.raw : undefined;
+  const completion = !(r instanceof Response) && r.raw && typeof r.raw === "object" ? r.raw : undefined;
   if (completion?.done === false || completion?.done_reason === "length") {
     throw new Error(
       "Ollama generation ended before completion (token limit reached). Retry with a shorter request.",
     );
   }
-  const text = r.text || (typeof r.raw === "string" ? r.raw : "");
+  const text = localAnswer(r instanceof Response ? await r.text() : r.text || (typeof r.raw === "string" ? r.raw : ""));
   if (!text.trim()) {
     throw new Error("Ollama returned no answer text. Retry with a shorter request or a larger generation budget.");
   }

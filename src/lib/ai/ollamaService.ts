@@ -11,6 +11,7 @@
  */
 
 import { generateTextToString, listModels } from "./ollamaClient";
+import { localAnswerReader } from "./localAnswer";
 import { DOCUMENT_PROMPTS, formatPrompt } from "@/config/prompts";
 import { getModelForTask, getRuntimeModelForTask, type OllamaTask } from "@/config/ollamaModels";
 import { getOllamaBaseUrl, isOllamaEnabled, getOllamaGenerationConfig } from "@/config/ollamaConfig";
@@ -526,18 +527,17 @@ async function chatCompletionInternal(params: ChatCompletionParams): Promise<str
       if (!reader) throw new Error("No response body");
 
       const decoder = new TextDecoder();
-      let fullResponse = "";
+      const answer = localAnswerReader(params.onChunk);
       let pending = "";
       let completed = false;
       const consume = (line: string) => {
         if (!line.trim()) return;
-        const json = JSON.parse(line);
+        let json: { error?: unknown; done_reason?: string; response?: string; done?: boolean };
+        try { json = JSON.parse(line); }
+        catch { throw new Error("Ollama returned an invalid stream. Please retry."); }
         if (json.error) throw new Error(String(json.error));
         if (json.done_reason === "length") throw new Error("Ollama generation ended before completion (token limit reached).");
-        if (typeof json.response === "string") {
-          fullResponse += json.response;
-          params.onChunk!(json.response);
-        }
+        if (typeof json.response === "string") answer.write(json.response);
         if (json.done === true) completed = true;
       };
       try {
@@ -551,12 +551,13 @@ async function chatCompletionInternal(params: ChatCompletionParams): Promise<str
         }
         consume(pending);
         if (!completed) throw new Error("Ollama stream ended before completion. Please retry.");
-        if (!fullResponse.trim()) throw new Error("Ollama returned no answer text. Please retry with a larger generation budget.");
       } finally {
         await reader.cancel().catch(() => {});
         reader.releaseLock();
       }
 
+      const fullResponse = answer.finish();
+      if (!fullResponse.trim()) throw new Error("Ollama returned no answer text. Please retry with a larger generation budget.");
       if (useCache) cacheResponse(model, sanitizedPrompt, fullResponse);
       return fullResponse;
     } else {

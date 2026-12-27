@@ -1,4 +1,5 @@
 import { getLocalModelApiKey, getLocalModelSettings } from "@/config/localModelConfig";
+import { localAnswer, localAnswerReader } from "./localAnswer";
 
 const COMPATIBLE_CHAT_MAX_CHARS = 20_000;
 const COMPATIBLE_CHAT_TIMEOUT_MS = 120_000;
@@ -138,12 +139,13 @@ export async function completeCompatibleLocalChat(args: {
       if (!args.onChunk) {
         const body = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
         const content = body.choices?.[0]?.message?.content;
-        return typeof content === "string" ? content : "";
+        return typeof content === "string" ? localAnswer(content) : "";
       }
       const reader = response.body?.getReader();
       if (!reader) throw new Error("Local model response did not include a stream");
       const decoder = new TextDecoder();
-      let buffer = ""; let full = "";
+      const answer = localAnswerReader(args.onChunk);
+      let buffer = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -151,14 +153,14 @@ export async function completeCompatibleLocalChat(args: {
         const lines = buffer.split(/\r?\n/); buffer = lines.pop() ?? "";
         for (const line of lines) {
           if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
-          try {
-            const data = JSON.parse(line.slice(6)) as { choices?: Array<{ delta?: { content?: unknown } }> };
-            const content = data.choices?.[0]?.delta?.content;
-            if (typeof content === "string") { full += content; args.onChunk(content); }
-          } catch { /* ignore malformed SSE frames */ }
+          let data: { choices?: Array<{ delta?: { content?: unknown } }> };
+          try { data = JSON.parse(line.slice(6)); }
+          catch { throw new Error("Local model returned an invalid stream. Please retry."); }
+          const content = data.choices?.[0]?.delta?.content;
+          if (typeof content === "string") answer.write(content);
         }
       }
-      return full;
+      return answer.finish();
     };
 
     const first = await request(args.messages, args.maxOutputTokens ?? COMPATIBLE_CHAT_MAX_TOKENS);

@@ -5,6 +5,26 @@ const { cloudResponse } = vi.hoisted(() => ({ cloudResponse: vi.fn() }));
 vi.mock("@/lib/ai/serverAiClient", () => ({ generateServerAiResponse: cloudResponse }));
 
 describe("local Ollama routing", () => {
+  it("filters split inline tags before emitting any chunks or caching a local answer", async () => {
+    vi.stubEnv("VITE_ENABLE_OLLAMA", "true");
+    vi.stubEnv("VITE_OLLAMA_THINK", "false");
+    vi.stubEnv("VITE_OLLAMA_MODEL", "test:latest");
+    const contents = "<think>fixture [9]</think>\n17 < 41 <thinking>fixture</thinking>trays [1].";
+    const frames = [...contents].map(response => JSON.stringify({ response })).concat('{"done":true}').join("\n");
+    const generate = vi.fn(() => new Response(frames));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/api/tags") ? new Response(JSON.stringify({ models: [{ name: "test:latest" }] })) : generate(),
+    ));
+    const { chatCompletion } = await import("@/lib/ai/ollamaService");
+    const chunks: string[] = [];
+    const messages = [{ role: "user" as const, content: "Compare Cedar and Maple" }];
+    const final = "17 < 41 trays [1].";
+    await expect(chatCompletion({ messages, stream: true, onChunk: c => chunks.push(c) })).resolves.toBe(final);
+    expect(chunks.join("")).toBe(final);
+    await expect(chatCompletion({ messages })).resolves.toBe(final);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
   it("assembles fragmented UTF-8 streams, keeps reasoning private, and uses the configured reasoning budget", async () => {
     vi.stubEnv("VITE_ENABLE_OLLAMA", "true");
     vi.stubEnv("VITE_OLLAMA_THINK", "true");
@@ -48,6 +68,9 @@ describe("local Ollama routing", () => {
     ['{"response":"partial"}\n', /before completion/],
     ['{"done":true,"done_reason":"length"}\n', /token limit/],
     ['{"thinking":"private","done":true}\n', /no answer text/],
+    ['{"response":"<think>fixture","done":true}\n', /incomplete reasoning tags/],
+    ['{"response":"<think>fixture</think>","done":true}\n', /no answer text/],
+    ['{"response":"<think>fixture"\n', /invalid stream/],
     ['{"error":"model failed"}\n', /model failed/],
   ])("rejects an unsuccessful stream: %s", async (body, error) => {
     vi.stubEnv("VITE_ENABLE_OLLAMA", "true");

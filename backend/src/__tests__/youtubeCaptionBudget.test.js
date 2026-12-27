@@ -43,8 +43,25 @@ describe('free YouTube caption deadline', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it.each([['false', false], [undefined, false], ['true', true]])('only uses the server caption key with production opt-in %s', async (setting, allowed) => {
+    const key = 'synthetic-caption-key-for-tests';
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('STUDYPOD_SERVER_PROVIDERS', setting);
+    vi.stubEnv('YOUTUBE_INNERTUBE_API_KEY', key);
+    const urls = [];
+    await checkDeadline(async url => {
+      urls.push(new URL(url));
+      if (url.includes('/oembed')) return json({ title: 'Lesson' });
+      return { ok: true, status: 200, json: stall };
+    }, 'Lesson');
+    const player = urls.find(url => url.pathname === '/youtubei/v1/player');
+    expect(player).toBeDefined();
+    expect(player.searchParams.get('key')).toBe(allowed ? key : null);
   });
 
   it('aborts stalled player bodies and does not launch more retries after expiry', async () => {

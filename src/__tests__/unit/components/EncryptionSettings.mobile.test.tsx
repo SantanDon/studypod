@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EncryptionSettings } from "@/components/encryption/EncryptionSettings";
 
@@ -18,6 +19,24 @@ afterEach(() => {
 });
 
 describe("settings tabs on small screens", () => {
+  it("keeps the tab list and every panel in one main landmark with a section heading", async () => {
+    const user = userEvent.setup();
+    render(<EncryptionSettings />);
+    const main = within(screen.getByRole("main"));
+    expect(main.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+    const tabs = within(main.getByRole("tablist", { name: "Settings" }));
+    for (const [label, heading] of [
+      ["Backup", "Notebook backups"],
+      ["Security", "Account security"],
+      ["Models", "Models and providers"],
+      ["Developer", "Developer tools"],
+    ]) {
+      await user.click(tabs.getByRole("tab", { name: label }));
+      const panel = within(main.getByRole("tabpanel", { name: label }));
+      expect(panel.getByRole("heading", { level: 2, name: heading })).toBeTruthy();
+    }
+  });
+
   it("keeps every tab visibly labeled and named while using a compact mobile grid", () => {
     render(<EncryptionSettings />);
 

@@ -4,6 +4,20 @@ import { boundCompatibleChatMessages, checkCompatibleLocalModel, completeCompati
 
 afterEach(() => { localStorage.clear(); setLocalModelApiKey(""); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+it("filters inline reasoning in compatible chat responses and fragmented SSE", async () => {
+  saveLocalModelSettings({ provider: "lm-studio", model: "local-chat", enabled: true });
+  const chunks = ["<rea", "soning>fixture [9]</reas", "oning>\nAnswer [1]."];
+  const sse = chunks.map(content => "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n").join("");
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: chunks.join("") } }] })))
+    .mockResolvedValueOnce(new Response(sse + "data: [DONE]\n\n")));
+  const args = { model: "local-chat", messages: [{ role: "user" as const, content: "Hello" }] };
+  const visible: string[] = [];
+  await expect(completeCompatibleLocalChat(args)).resolves.toBe("Answer [1].");
+  await expect(completeCompatibleLocalChat({ ...args, onChunk: c => visible.push(c) })).resolves.toBe("Answer [1].");
+  expect(visible.join("")).toBe("Answer [1].");
+});
+
 it("normalizes LM Studio defaults and keeps credentials out of persistent settings", () => {
   const settings = saveLocalModelSettings({ provider: "lm-studio", enabled: true });
   setLocalModelApiKey("session-secret");

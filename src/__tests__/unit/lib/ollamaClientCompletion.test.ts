@@ -30,8 +30,22 @@ describe("generateTextToString completion integrity", () => {
     );
   });
 
+  it("keeps only the final answer and its citation when reasoning appears inline", async () => {
+    mockGeneration({ response: "<think>fixture [8]\n<analysis>fixture</analysis></think>\n\nCedar used 17 trays [1].", done: true });
+    await expect(generateTextToString(options)).resolves.toBe("Cedar used 17 trays [1].");
+  });
+
+  it.each(["<think>fixture", "fixture</think>Final", "<think>fixture</analysis>Final", "Final<think"])(
+    "rejects invalid inline boundaries without echoing model content",
+    async (response) => {
+      mockGeneration({ response, done: true });
+      await expect(generateTextToString(options)).rejects.toThrow(/^Local model returned incomplete reasoning tags\. Please retry or select another model\.$/);
+    },
+  );
+
   it.each([
     { response: "", thinking: "private reasoning", done: true },
+    { response: "<THINK>fixture [7]</THINK>\n", done: true },
     { response: "   ", done: true },
   ])("rejects an empty final answer without exposing raw metadata", async (body) => {
     mockGeneration(body);
