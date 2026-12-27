@@ -51,6 +51,40 @@ describe('YouTube URL dialog', () => {
   });
 });
 
+it('uses only nonempty cues for the count and canonical first timestamp link', () => {
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: 'https://youtu.be/OQ0OOzOwsJY?t=90&si=test' } });
+  const words = screen.getByLabelText('Video transcript');
+  const jump = () => screen.getByRole('link', { name: 'Check first timestamp on YouTube' });
+  fireEvent.change(words, { target: { value: '0:00\n1:23\nWords\n2:05 More words\n2:10' } });
+  expect(screen.getByText('2 timestamps')).toBeVisible();
+  expect(jump()).toHaveAttribute('href', 'https://www.youtube.com/watch?v=OQ0OOzOwsJY&t=83s');
+  expect(jump()).toHaveAttribute('rel', 'noopener noreferrer');
+  fireEvent.change(words, { target: { value: '0:00 Introduction\n0:12' } });
+  expect(screen.getByText('1 timestamp')).toBeVisible();
+  expect(jump()).toHaveAttribute('href', 'https://www.youtube.com/watch?v=OQ0OOzOwsJY&t=0s');
+  expect(screen.getByText(/Unverified transcript/)).toBeVisible();
+});
+
+it('withholds jumps on invalid timing and explains line-only citations on correction', () => {
+  const submit = vi.fn();
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: 'https://www.youtube.com/watch?v=a1shYl-4msM' } });
+  const words = screen.getByLabelText('Video transcript');
+  const save = screen.getByRole('button', { name: 'Add Source' });
+  fireEvent.change(words, { target: { value: '0:10 First\n0:05 Second' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('timestamps are in order');
+  expect(words).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.queryByRole('link', { name: /Check first timestamp/ })).toBeNull();
+  expect(save).toBeDisabled();
+  fireEvent.submit(save.closest('form')!);
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(words, { target: { value: 'First\nSecond' } });
+  expect(words).toHaveAccessibleDescription(/Text only. You can cite lines, but video jumps need timestamps/);
+  expect(screen.queryByRole('link', { name: /Check first timestamp/ })).toBeNull();
+  expect(save).toBeEnabled();
+});
+
 it('pastes captions without using the automatic extraction allowance', async () => {
   limits.canExtract.mockReturnValue(false);
   const submit = vi.fn().mockResolvedValue(true);

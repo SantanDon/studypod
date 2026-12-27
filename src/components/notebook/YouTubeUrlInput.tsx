@@ -52,7 +52,6 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const [needsHelp, setNeedsHelp] = useState(false);
   const [resetNotice, setResetNotice] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const timestamps = React.useMemo(() => text.match(/^[ \t]*\[?(?:\d{1,2}:)?\d{1,3}:[0-5]\d\]?(?=\s|$)/gm)?.length ?? 0, [text]);
   const [reading, setReading] = useState(false);
   const reader = React.useRef<FileReader | null>(null);
   React.useEffect(() => () => reader.current?.abort(), [open]);
@@ -71,7 +70,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
     worker.current?.terminate();
     worker.current = null;
   }, [open]);
-  const [issue, setIssue] = useState('');
+  const [importIssue, setIssue] = useState('');
   React.useEffect(() => {
     if (!open) { setNeedsHelp(false); setResetNotice(false); setExpanded(false); setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
   }, [open]);
@@ -84,6 +83,21 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const accountSave = manual && Boolean(session?.access_token);
   React.useEffect(() => { setAllowUpload(false); }, [open, manual, url, text, session?.access_token]);
   const suppliedId = transcriptVideoId(text);
+  const preview = React.useMemo(() => {
+    if (!manual || !videoId || !text.trim()) return null;
+    try {
+      const transcript = pastedCaptions(text, videoId);
+      const cues = transcript.metadata.transcriptSegments ?? [];
+      return {
+        count: cues.length,
+        href: cues.length ? `${transcript.url}&t=${Math.floor(cues[0].offset / 1000)}s` : null,
+        error: '',
+      };
+    } catch (error) {
+      return { count: 0, href: null, error: (error as Error).message };
+    }
+  }, [manual, text, videoId]);
+  const issue = importIssue || preview?.error;
 
   const transcribe = async (file: File) => {
     if (!videoId || progress || text.trim()) return;
@@ -140,11 +154,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
     e.preventDefault();
     if (!isValidYoutubeUrl || (accountSave && !allowUpload)) return;
 
-    if (isLoading || progress || reading || (manual && issue)) return;
-    if (manual) {
-      try { pastedCaptions(text, extractVideoId(url.trim())!); }
-      catch (error) { setIssue((error as Error).message); return; }
-    } else if (!canExtract()) {
+    if (isLoading || progress || reading || (manual && (!preview || issue))) return;
+    if (!manual && !canExtract()) {
       return; // UI should handle this but safety first
     }
 
@@ -253,7 +264,12 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
               <div className={expanded ? "flex items-center justify-between gap-2 [@media(max-height:360px)]:pr-8" : "flex items-center justify-between gap-2"}>
                 <div>
                   <Label htmlFor="youtube-words">Video transcript</Label>
-                  {timestamps > 0 && <p className="text-xs text-muted-foreground">{timestamps} {timestamps === 1 ? 'timestamp' : 'timestamps'}</p>}
+                  {preview && !issue && <p id="youtube-timing" className="text-sm text-muted-foreground">
+                    {preview.href ? <>
+                      <span>{preview.count} {preview.count === 1 ? 'timestamp' : 'timestamps'}</span>{' · '}
+                      <a href={preview.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Check first timestamp on YouTube</a>
+                    </> : 'Text only. You can cite lines, but video jumps need timestamps.'}
+                  </p>}
                 </div>
                 {(expanded || !!text.trim()) && <Button type="button" size="sm" variant="outline"
                   aria-expanded={expanded} aria-controls="youtube-words" disabled={reading || isLoading}
@@ -264,7 +280,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
               {!expanded && !showCaptionHelp && !text.trim() && <p id="youtube-hint" className="text-sm text-muted-foreground">
                 On {isValidYoutubeUrl ? <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="underline">YouTube</a> : "YouTube"}, expand the description and select Show transcript. Copy the words with timestamps to jump back to the video.
               </p>}
-              <textarea id="youtube-words" aria-describedby={expanded || text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
+              <textarea id="youtube-words" aria-describedby={issue ? "youtube-review" : preview ? "youtube-timing" : expanded || text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
                 data-expanded={expanded} className="w-full rounded-md border border-input bg-background px-3 py-2 text-base data-[expanded=true]:flex-1 data-[expanded=true]:min-h-20 scroll-pb-4 data-[expanded=true]:resize-none"
                 rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
                 onChange={e => { reader.current?.abort(); if (allowUpload) setResetNotice(true); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
@@ -346,7 +362,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
           )}
           {manual && issue && <div id="youtube-review" role="alert" className="text-sm text-destructive">
             {issue}
-            {text.trim() && <button type="button" className="ml-1 underline text-foreground" onClick={() => setIssue('')}>Keep current transcript</button>}
+            {importIssue && text.trim() && <button type="button" className="ml-1 underline text-foreground" onClick={() => setIssue('')}>Keep current transcript</button>}
           </div>}
           <div className="flex shrink-0 gap-2 border-t pt-3">
             <Button

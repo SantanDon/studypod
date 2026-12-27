@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AddSourcesDialog from '@/components/notebook/AddSourcesDialog';
 
@@ -35,9 +35,10 @@ describe('source entry allowance', () => {
     fireEvent.click(screen.getByRole('button', { name: /Pasted Content/ }));
     expect(picker).not.toHaveBeenCalled();
     expect(screen.queryByText('Pasted source editor')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upload source files' })).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Upload source files' }));
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Upload source files' }), { key: 'Enter' });
+    const upload = screen.getByRole('group', { name: 'Upload source files' });
+    expect(upload).toHaveAttribute('aria-disabled', 'true');
+    expect(within(upload).getByLabelText('Choose source files')).toBeDisabled();
+    expect(within(upload).queryByRole('button')).not.toBeInTheDocument();
     expect(picker).not.toHaveBeenCalled();
     for (const name of [/Pasted Content/, /Website/, /YouTube/, /Bookmark/]) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
@@ -50,7 +51,7 @@ describe('source entry allowance', () => {
     state.canAddSource = true;
     state.sourcesRemaining = 1;
     view.rerender(<AddSourcesDialog open onOpenChange={vi.fn()} notebookId="test-notebook" />);
-    expect(screen.getByRole('button', { name: 'Upload source files' })).toHaveAttribute('aria-disabled', 'false');
+    expect(screen.getByRole('group', { name: 'Upload source files' })).toHaveAttribute('aria-disabled', 'false');
     expect(document.querySelector('input[type=file]')).toBeEnabled();
     const picker = vi.spyOn(document.querySelector('input[type=file]') as HTMLInputElement, 'click').mockImplementation(() => {});
     fireEvent.click(screen.getByRole('button', { name: 'Browse files' }));
@@ -64,8 +65,16 @@ describe('source entry allowance', () => {
     state.canAddSource = isGuest;
     state.sourcesRemaining = 1;
     open();
-    const picker = vi.spyOn(document.querySelector('input[type=file]') as HTMLInputElement, 'click').mockImplementation(() => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Browse files' }));
+    const upload = screen.getByRole('group', { name: 'Upload source files' });
+    const input = within(upload).getByLabelText('Choose source files');
+    expect(input).toHaveAttribute('type', 'file');
+    expect(input).not.toBeVisible();
+    const browse = within(upload).getByRole('button');
+    expect(browse).toHaveAccessibleName('Browse files');
+    expect(browse.tagName).toBe('BUTTON');
+    expect(browse.parentElement?.closest('button, [role="button"]')).toBeNull();
+    const picker = vi.spyOn(input, 'click').mockImplementation(() => {});
+    fireEvent.click(browse);
     expect(picker).toHaveBeenCalledOnce();
     expect(state.prompt).not.toHaveBeenCalled();
     expect(screen.getByText(isGuest ? /1 more source to this guest notebook/ : /Choose up to 20 files/)).toBeVisible();

@@ -162,27 +162,17 @@ const AddSourcesDialog = ({
                 </div>
 
                 <div
-                  role="button"
-                  tabIndex={isProcessingFiles || sourceLimitReached ? -1 : 0}
+                  role="group"
                   aria-label="Upload source files"
                   aria-disabled={isProcessingFiles || sourceLimitReached}
                   aria-busy={isProcessingFiles}
-                  className={`rounded-2xl border-2 border-dashed px-5 py-7 text-center outline-none transition sm:px-8 ${
+                  className={`relative rounded-2xl border-2 border-dashed px-5 py-7 text-center transition sm:px-8 ${
                     sourceLimitReached
                       ? "border-border bg-muted/20"
                       : dragActive
                       ? "border-primary bg-primary/5 ring-4 ring-primary/10"
-                      : "border-border bg-muted/20 hover:border-primary/50 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+                      : "border-border bg-muted/20 hover:border-primary/50 hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring"
                   } ${isProcessingFiles ? "cursor-wait" : sourceLimitReached ? "cursor-default" : "cursor-pointer"}`}
-                  onClick={(event) => {
-                    if (!sourceLimitReached && event.target !== fileInputRef.current) openFilePicker();
-                  }}
-                  onKeyDown={(event) => {
-                    if (!sourceLimitReached && event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-                      event.preventDefault();
-                      openFilePicker();
-                    }
-                  }}
                   onDragEnter={handleDrag}
                   onDragLeave={handleDrag}
                   onDragOver={handleDrag}
@@ -193,11 +183,11 @@ const AddSourcesDialog = ({
                     id="file-upload"
                     type="file"
                     multiple
-                    className="sr-only"
+                    hidden
+                    aria-label="Choose source files"
                     accept=".pdf,.docx,.txt,.md,.markdown,.mp3,.wav,.m4a,.epub"
                     onChange={handleFileSelect}
                     disabled={isProcessingFiles || sourceLimitReached}
-                    tabIndex={-1}
                   />
 
                   {isProcessingFiles ? (
@@ -246,14 +236,12 @@ const AddSourcesDialog = ({
                       <p className="mt-1 text-xs text-muted-foreground">
                         {sourceLimitReached ? "Sign in to continue adding material to this notebook." : "or choose them from your computer"}
                       </p>
+                      {/* Stretch the native button across the drop zone without adding another tab stop. */}
                       {!sourceLimitReached && <Button
                         type="button"
                         size="sm"
-                        className="mt-4"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openFilePicker();
-                        }}
+                        className="mt-4 after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                        onClick={openFilePicker}
                       >
                         Browse files
                       </Button>}

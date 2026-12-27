@@ -96,7 +96,7 @@ for (const interaction of ['drop', 'rename'] as const) {
       await openSources(page);
       await page.getByRole('button', { name: /(?:^|\s)Add$|^Add a source$/ }).first().click();
       if (interaction === 'drop') {
-        const dropzone = page.getByRole('button', { name: 'Upload source files', exact: true });
+        const dropzone = page.getByRole('group', { name: 'Upload source files', exact: true });
         await expect(dropzone).toBeVisible();
         const transfer = await page.evaluateHandle(({ text }) => {
           const data = new DataTransfer();

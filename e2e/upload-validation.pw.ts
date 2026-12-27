@@ -131,7 +131,7 @@ test('upload-validation: native mixed batch rejects real empty and oversized fil
     });
     await stage('keyboard-picker-activation-and-subsequent-valid-selection', async () => {
       const dialog = await addDialog(page);
-      const zone = dialog.getByRole('button', { name: 'Upload source files', exact: true });
+      const zone = dialog.getByRole('button', { name: 'Browse files', exact: true });
       await page.evaluate(() => {
         const events: unknown[] = [];
         (window as Window & { __uploadKeyboardEvents?: unknown[] }).__uploadKeyboardEvents = events;
