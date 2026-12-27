@@ -304,7 +304,7 @@ const SourcesSidebar = ({
         && !(source.type === "youtube" && metadata.transcriptStatus === "metadata_only");
       return (
         <span className="text-[10px] font-medium rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-          {chatReady ? "Chat ready · indexing" : "Processing"}
+          {chatReady ? "Ready for chat" : "Processing"}
         </span>
       );
     }

@@ -151,13 +151,13 @@ export function ChatGPTSettings() {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
           <div className="flex min-w-0 items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background">
               <OpenAIIcon className="h-5 w-5" title="OpenAI" />
             </div>
             <div className="min-w-0">
-              <CardTitle>OpenAI and ChatGPT</CardTitle>
+              <CardTitle className="text-lg sm:text-xl">OpenAI and ChatGPT</CardTitle>
               <CardDescription className="mt-1">
                 Official API reasoning inside StudyPod, plus an authenticated
                 StudyPod connector for ChatGPT.

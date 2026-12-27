@@ -27,6 +27,7 @@ import {
 } from "../utils/sourceProcessing.js";
 import { listDocuments } from "../services/documentRepository.js";
 import { guestCopyHandler } from "./guestNotebookCopy.js";
+import { initialSourceStatus } from "./initialSourceStatus.js";
 
 const router = express.Router();
 
@@ -760,7 +761,6 @@ router.post("/:id/sources", requireScope("sources:write"), validateManualCaption
       content,
       url,
       metadata,
-      processing_status,
       file_path,
       file_size,
     } = req.body;
@@ -776,6 +776,12 @@ router.post("/:id/sources", requireScope("sources:write"), validateManualCaption
         : JSON.stringify(metadata)
       : null;
 
+    // Inline text has no extraction job. Store its readiness in the same insert
+    // so clients never see a transient pending source or a stuck audio action.
+    const initialStatus = initialSourceStatus(req.body);
+    if (!initialStatus) {
+      return res.status(400).json({ error: "Invalid source processing status" });
+    }
     await dbHelpers.createSource(
       id,
       req.params.id,
@@ -787,18 +793,8 @@ router.post("/:id/sources", requireScope("sources:write"), validateManualCaption
       metadataStr,
       file_path,
       file_size,
+      initialStatus,
     );
-
-    // If processing_status is provided and not default, update it immediately
-    if (processing_status && processing_status !== "pending") {
-      try {
-        await dbHelpers.updateSource(id, req.user.userId, {
-          processing_status,
-        });
-      } catch (e) {
-        logger.warn("Could not update initial processing_status:", e.message);
-      }
-    }
 
     const createdSources = await dbHelpers.getSourcesByNotebookId(
       req.params.id,
@@ -816,7 +812,7 @@ router.post("/:id/sources", requireScope("sources:write"), validateManualCaption
         metadata: metadataStr,
         file_path,
         file_size,
-        processing_status: processing_status || "pending",
+        processing_status: initialStatus,
       },
     );
   } catch (error) {

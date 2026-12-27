@@ -4,6 +4,17 @@ import assert from 'node:assert/strict';
 import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { guestCopyHandler } from './guestNotebookCopy.js';
+import { guestCitationLine } from './guestCitationLine.js';
+
+test('matches the exact repeated line, repairs unique excerpts and skips ambiguous citations', () => {
+  const text = 'A tray\nBlue\nAnother tray\nBlue';
+  assert.equal(guestCitationLine(text, 'tray', 3), 3);
+  assert.equal(guestCitationLine(text, 'tray', 2), null);
+  assert.equal(guestCitationLine(text, 'tray', 99), null);
+  assert.equal(guestCitationLine(text, 'tray'), null);
+  assert.equal(guestCitationLine(text, 'Another tray\nBlue', 99), 3);
+  assert.equal(guestCitationLine(text, 'red', 1), null);
+});
 
 const book = {
   id: 'guest_book', title: 'Cedar',

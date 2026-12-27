@@ -100,7 +100,7 @@ export const GuestBanner = () => {
   if (!isGuest) return null;
 
   return (
-    <div role="region" aria-label="Guest account" className="shrink-0 border-b bg-muted/60 px-4">
+    <div role="region" aria-label="Guest account" data-guest-banner className="shrink-0 border-b bg-muted/60 px-4">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2">
         <div className="text-xs text-muted-foreground">
           Guest{usageAvailable && ` · ${remainingNotebooks} notebook${remainingNotebooks !== 1 ? 's' : ''} left`}

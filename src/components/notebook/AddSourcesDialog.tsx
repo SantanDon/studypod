@@ -266,19 +266,10 @@ const AddSourcesDialog = ({
                   </Button>
                 )}
 
-                <div
-                  className="mt-3 flex flex-wrap gap-1.5"
-                  aria-label="Supported file types"
-                >
-                  {formats.map((format) => (
-                    <span
-                      key={format}
-                      className="rounded-md border border-border bg-card px-2 py-1 text-[10px] font-medium text-muted-foreground"
-                    >
-                      {format}
-                    </span>
-                  ))}
-                </div>
+                <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                  <span className="font-medium text-foreground">Supported files</span>{" "}
+                  {formats.join(", ")}
+                </p>
               </section>
 
               <section aria-labelledby="other-sources-heading">

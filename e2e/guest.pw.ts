@@ -155,7 +155,13 @@ test('revision planner answers and opens the exact saved passage after reload', 
   await expect(page.locator('[data-cited-line]:visible')).toHaveCount(1);
   await expect(line).toBeInViewport({ ratio: 0.98 });
   await page.screenshot({ path: testInfo.outputPath('revision-passage.png') });
-  if (testInfo.project.name === 'mobile-390') await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+  if (testInfo.project.name === 'mobile-390') {
+    const banner = page.locator('[data-guest-banner]');
+    await expect(banner).toBeHidden();
+    await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+    await expect(banner).toBeVisible();
+    await expect(chat).toBeInViewport({ ratio: 1 });
+  }
   await chat.fill('Orbital velocity of Saturn?');
   await chat.press('Enter');
   await expect(page.getByText(/couldn't find a matching passage/).first()).toBeVisible();

@@ -288,7 +288,7 @@ const SourceContentViewer = ({
               className="mb-1 flex min-h-11 w-fit items-center gap-2 rounded-md bg-violet-700 px-3 text-sm font-semibold text-white no-underline hover:bg-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:focus-visible:outline-violet-300"
             >
               <i aria-hidden="true" className="fi fi-rr-play" />
-              Watch{watch.label && ` at ${watch.label}`} on YouTube
+              <span>Watch{watch.label && ` at ${watch.label}`}<span className="watch-platform"> on YouTube</span></span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           )}

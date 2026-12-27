@@ -2,8 +2,46 @@
   container: notebook-tabs / inline-size;
 }
 
+/* While reading a citation, keep the tab bar and return action in reach.
+   Restore the notebook tools immediately when leaving the passage. */
+@media (max-width: 40rem), (max-height: 36rem) {
+  [data-notebook-view]:has(.mobile-notebook-tabs[data-reading-passage]) > :is(header, [data-guest-banner]) {
+    display: none;
+  }
+}
+
+/* Give the question its full line. Reserve the counter's space while typing
+   so the input and send button don't jump after the first character. */
+@container notebook-tabs (min-width: 11.01rem) and (max-width: 26rem) {
+  .notebook-input-row[data-guest-allowance] {
+    align-items: flex-start;
+    padding-bottom: 1.25rem;
+  }
+
+  .notebook-input-row[data-guest-allowance] input {
+    padding-right: 0.75rem;
+  }
+
+  .notebook-input-row[data-guest-allowance] input + div {
+    position: absolute;
+    top: 100%;
+    left: 0.25rem;
+    right: auto;
+    transform: none;
+    line-height: 1.25rem;
+  }
+}
+
 /* Use the available width in text units so larger type can reflow on mobile. */
 @container notebook-tabs (max-width: 19rem) {
+  .notebook-source-passage .watch-platform {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .mobile-notebook-tabs > [role="tablist"] {
     flex-shrink: 0;
     grid-template-columns: auto auto auto;

@@ -108,7 +108,12 @@ const MobileNotebookTabs = ({
     };
   }, [notebookId]);
   return (
-    <Tabs value={activeTab} onValueChange={setActiveTab} className="mobile-notebook-tabs flex-1 flex flex-col overflow-hidden">
+    <Tabs
+      value={activeTab}
+      onValueChange={setActiveTab}
+      data-reading-passage={activeTab === 'sources' && !!selectedCitation && !!citationOrigin || undefined}
+      className="mobile-notebook-tabs flex-1 flex flex-col overflow-hidden"
+    >
       <TabsList className="grid w-full grid-cols-3 bg-gray-100 dark:bg-muted p-1 h-[54px] rounded-none border-b border-gray-200 dark:border-border">
         <TabsTrigger 
           value="sources" 

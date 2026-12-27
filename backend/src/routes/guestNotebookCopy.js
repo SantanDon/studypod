@@ -1,5 +1,6 @@
 import { v4, v5 } from 'uuid';
 import * as schema from '../db/schema.js';
+import { guestCitationLine } from './guestCitationLine.js';
 
 const id = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const text = value => typeof value === 'string' && !!value.trim();
@@ -34,17 +35,8 @@ function grounding(message, sources) {
   for (const ref of message.references ?? []) {
     const source = sources.get(ref.source);
     if (!source || !text(ref.excerpt)) continue;
-    const from = Number.isSafeInteger(ref.from) && ref.from > 0 ? ref.from : 1;
-    let offset = 0;
-    for (let line = 1; line < from; line++) {
-      offset = source.content.indexOf('\n', offset) + 1;
-      if (!offset) break;
-    }
-    let index = source.content.indexOf(ref.excerpt, offset);
-    if (index < 0) index = source.content.indexOf(ref.excerpt);
-    if (index < 0) continue;
-    let start = 1;
-    for (let pos = 0; pos < index; pos++) if (source.content[pos] === '\n') start++;
+    const start = guestCitationLine(source.content, ref.excerpt, ref.from);
+    if (start === null) continue;
     citations.push({
       citation_id: ref.id, source_id: source.id, source_title: source.title, source_type: source.type,
       excerpt: ref.excerpt, chunk_lines_from: start, chunk_lines_to: start + ref.excerpt.split('\n').length - 1,

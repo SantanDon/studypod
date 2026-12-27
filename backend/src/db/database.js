@@ -960,6 +960,7 @@ export const dbHelpers = {
     metadata = null,
     filePath = null,
     fileSize = 0,
+    processingStatus = "pending",
   ) {
     const db = await getDatabase();
     return await db.insert(schema.sources).values({
@@ -973,7 +974,7 @@ export const dbHelpers = {
       metadata,
       filePath,
       fileSize,
-      processingStatus: "pending",
+      processingStatus,
     });
   },
 

@@ -111,7 +111,7 @@ const ChatInput: React.FC<ChatInputProps> = ({
   return (
     <div className="notebook-composer p-3 sm:px-5 sm:py-4 border-t border-border shrink-0 bg-background">
       <div className="max-w-4xl mx-auto">
-        <div className="notebook-input-row flex gap-2 sm:gap-4">
+        <div className="notebook-input-row flex gap-2 sm:gap-4" data-guest-allowance={remainingMessages != null || undefined}>
           <div className="min-w-0 flex-1 relative">
             <Input
               ref={inputRef}
