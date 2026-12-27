@@ -7,6 +7,21 @@ describe("book sections", () => {
     expect(bookSections(chapters.join("\r\n\r\n"), 6000).map(s => s.text)).toEqual(chapters);
   });
 
+  it("keeps wrapped book references in the paragraph and groups a contents list", () => {
+    const intro = "Contents\n BOOK I.\n BOOK II.\n BOOK III.\n\nNotes on\nBook IV, which follow.";
+    const first = "BOOK I.\n\nFor my\npart I openly declare this.";
+    const chapters = [intro, first, "BOOK II.\nA new beginning.", "BOOK III.\nA final word."];
+    const parts = bookSections(chapters.join("\r\n\r\n"), 6000);
+    expect(parts.map(s => s.text)).toEqual(chapters);
+    expect(parts.slice(1).map(s => s.label)).toEqual(["BOOK I.", "BOOK II.", "BOOK III."]);
+  });
+
+  it("accepts titled chapters, numbered parts and markdown", () => {
+    const chapters = ["Chapter 1 The Shore", "PART Two: arrival", "Volume IV — return", "## ending"]
+      .map(title => title + "\nBody.");
+    expect(bookSections(chapters.join("\n"), 6000).map(s => s.text)).toEqual(chapters);
+  });
+
   it("keeps every word and prefers sentence breaks", () => {
     const text = "Chapter 1\n" + "Read the whole sentence. ".repeat(520) + "Last words.";
     const parts = bookSections(text, 6000);

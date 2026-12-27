@@ -1,13 +1,33 @@
+// A numbered reference can start a wrapped line of prose ("part I openly…").
+// Accept bare headings, explicit separators and titles beginning with a capital.
+const numbered = /^(?:chapter|book|part|volume)[ \t]+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b(.*)$/iu;
+function heading(line: string) {
+  if (/^(?:#{1,4}[ \t]+|(?:prologue|epilogue|foreword|preface)$)/iu.test(line)) return true;
+  const suffix = numbered.exec(line)?.[1];
+  return suffix !== undefined && /^(?:[.!:]?$|[ \t]*[:—–-]|\.?[ \t]+[\p{Lu}\p{N}“‘"'])/u.test(suffix);
+}
+
 // Each WAV can be produced independently. Never discard a preface or a long paragraph.
 export function bookSections(input: string, limit: number) {
   const sections: { label: string; text: string }[] = [];
-  const heading = /^(?:#{1,4}[ \t]+|(?:chapter|book|part|volume)[ \t]+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b|(?:prologue|epilogue|foreword|preface)[ \t]*$)/iu;
   if (!Number.isInteger(limit) || limit < 2) throw new RangeError("Invalid section size.");
-  const chapters = input.replace(/\r\n?/gu, "\n").split(new RegExp("\\n(?=[ \\t]*" + heading.source.slice(1) + ")", "imu"));
+  const lines = input.replace(/\r\n?/gu, "\n").split("\n");
+  const titles = lines.map(line => heading(line.trim()));
+  const chapters: string[] = [];
+  const isEntry = (j: number) => titles[j] && numbered.test(lines[j].trim());
+  let start = 0;
+  for (let i = 1; i < lines.length; i++) {
+    if (!titles[i]) continue;
+    // Adjacent numbered titles in a contents list are not separate recordings.
+    if (isEntry(i) && (isEntry(i - 1) || isEntry(i + 1))) continue;
+    chapters.push(lines.slice(start, i).join("\n"));
+    start = i;
+  }
+  chapters.push(lines.slice(start).join("\n"));
   for (const chapter of chapters) {
     let rest = chapter.trim();
     const first = rest.slice(0, 90).split("\n")[0];
-    const title = heading.test(first) ? first.replace(/^#+\s*/u, "") : "";
+    const title = heading(first) ? first.replace(/^#+\s*/u, "") : "";
     let part = 0;
     while (rest.length) {
       let end = rest.length;
