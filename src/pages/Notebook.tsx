@@ -1,3 +1,4 @@
+import { NotebookSourceImport } from '@/components/notebook/NotebookSourceImport';
 import { GuestBanner } from '@/components/auth/AuthPrompt';
 import { useNotebookLayout } from '@/hooks/useNotebookLayout';
 import { NotebookBookWorkspace } from '@/components/notebook/NotebookBookWorkspace';
@@ -109,6 +110,7 @@ const Notebook = () => {
   }
 
   return (
+    <NotebookSourceImport notebookId={notebookId}>
     <div className="h-dvh bg-background flex flex-col overflow-hidden text-foreground" data-notebook-view>
       <GuestBanner />
       <NotebookHeader 
@@ -245,6 +247,7 @@ const Notebook = () => {
       </main>
       <AntigravityTelemetry notebookId={notebookId} />
     </div>
+    </NotebookSourceImport>
   );
 };
 

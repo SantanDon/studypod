@@ -37,7 +37,7 @@ import {
 } from '@/lib/audio/listeningQuestion';
 import { VideoChatRecovery } from './TranscriptRecoveryDialog';
 import { formatDisplayTitle } from '@/lib/utils/displayTitle';
-import AddSourcesDialog from './AddSourcesDialog';
+import { useOpenSourceImport } from './sourceImportContext';
 import {
   SOURCE_LEARNING_QUESTION_EVENT,
   buildSourceLearningQuestionMessage,
@@ -136,7 +136,7 @@ const ListenerChat = ({
   const [pendingUserMessage, setPendingUserMessage] = useState<string | null>(null);
   const [showAiLoading, setShowAiLoading] = useState(false);
   const [clickedQuestions, setClickedQuestions] = useState<Set<string>>(new Set());
-  const [showAddSourcesDialog, setShowAddSourcesDialog] = useState(false);
+  const openSourceImport = useOpenSourceImport();
   const [showResearchDialog, setShowResearchDialog] = useState(false);
   const [chatMode, setChatMode] = useState<'study' | 'agent'>('study');
   const [responseStyle, setResponseStyle] = useState<'dense' | 'conversational'>('dense');
@@ -776,7 +776,7 @@ const ListenerChat = ({
             </div>
             <h2 className="text-xl font-medium text-gray-900 dark:text-foreground mb-2">Add a source to get started</h2>
             <p className="mb-4 text-sm text-muted-foreground">Add a file, paste text, or share a link, then ask questions about it.</p>
-            <Button onClick={() => setShowAddSourcesDialog(true)}>
+            <Button onClick={openSourceImport}>
               <i className="fi fi-rr-upload h-4 w-4 mr-2"></i>
               Add a source
             </Button>
@@ -789,10 +789,6 @@ const ListenerChat = ({
         <p className="pr-16 text-center text-xs text-muted-foreground sm:pr-0">Check the cited passage to verify an answer.</p>
       </div>
       
-      {/* Add Sources Dialog */}
-      {showAddSourcesDialog && (
-          <AddSourcesDialog open={showAddSourcesDialog} onOpenChange={setShowAddSourcesDialog} notebookId={notebookId} />
-      )}
       
       {/* Research Further Dialog */}
       {showResearchDialog && (

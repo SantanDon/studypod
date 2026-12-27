@@ -40,7 +40,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useGuest } from "@/hooks/useGuest";
 import { clearUploadInterruption, ownsUploadInterruptionSource, readRecoverableUploadInterruptions, reconcileUploadInterruptions, subscribeUploadInterruptions, type UploadInterruption, type UploadInterruptionScope } from "@/lib/sources/sourceUploadInterruption";
 
-import AddSourcesDialog from './AddSourcesDialog';
+import { useOpenSourceImport } from './sourceImportContext';
 const SourceContentViewer = React.lazy(() => import('@/components/chat/SourceContentViewer'));
 
 type Source = LocalSource;
@@ -95,7 +95,7 @@ const SourcesSidebar = ({
   onReturnToCitationOrigin,
 }: SourcesSidebarProps) => {
   const viewerHeadingRef = React.useRef<HTMLHeadingElement>(null);
-  const [showAddSourcesDialog, setShowAddSourcesDialog] = useState(false);
+  const openSourceImport = useOpenSourceImport();
   const [savedVideo, setSavedVideo] = useState<SavedVideo | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
@@ -548,7 +548,7 @@ const SourcesSidebar = ({
             variant="outline"
             size="sm"
             className="min-h-11 gap-2 rounded-full border-border bg-background px-4 font-medium text-foreground hover:bg-muted"
-            onClick={() => setShowAddSourcesDialog(true)}
+            onClick={openSourceImport}
           >
             <i aria-hidden="true" className="fi fi-rr-plus text-sm"></i>
             Add
@@ -736,7 +736,7 @@ const SourcesSidebar = ({
             <div className="text-center py-8 bg-white dark:bg-card border border-dashed border-gray-200 dark:border-border rounded-xl">
               <p className="text-sm font-medium text-foreground">Bring your material into StudyPod</p>
               <p className="mx-auto mt-2 max-w-xs text-xs text-muted-foreground">Upload a file, paste text, or add a web link to begin.</p>
-              <Button type="button" size="sm" onClick={() => setShowAddSourcesDialog(true)} className="mt-4 min-h-11 rounded-full bg-indigo-800 px-5 text-white hover:bg-indigo-900 dark:bg-indigo-700 dark:hover:bg-indigo-600">Add a source</Button>
+              <Button type="button" size="sm" onClick={openSourceImport} className="mt-4 min-h-11 rounded-full bg-indigo-800 px-5 text-white hover:bg-indigo-900 dark:bg-indigo-700 dark:hover:bg-indigo-600">Add a source</Button>
             </div>
           )}
 
@@ -794,13 +794,6 @@ const SourcesSidebar = ({
         <TranscriptRecoveryDialog video={savedVideo} notebookId={notebookId} onClose={() => setSavedVideo(null)} />
       )}
 
-      {showAddSourcesDialog && (
-          <AddSourcesDialog
-            open={showAddSourcesDialog}
-            onOpenChange={setShowAddSourcesDialog}
-            notebookId={notebookId}
-          />
-      )}
 
       <RenameSourceDialog
         open={showRenameDialog}
