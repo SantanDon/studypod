@@ -50,7 +50,7 @@ The current local workspace has strong feature direction, especially Research Go
 - Research Goals synthesis uses an auth value that is not exposed by the auth context.
 - Citation rendering needs cleaner marker/source-citation separation.
 - Strict TypeScript checks expose unused imports and inconsistent field names.
-- Vercel packaging needs to be checked for newly added backend service files.
+- Check new backend service files in the Render build. Verify Cloudflare routing and API compatibility using the [release gates](studypod-release-gates.md).
 
 ## Verification gates
 

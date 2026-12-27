@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getAudiobookChapterScope, getAudiobookSourceId, getPlayableChapterPosition, getReadingFollowUpPrompts, getVisibleChatQuestion, withAudiobookReadingContext } from '@/lib/audio/readingContext';
 import type { AudiobookPlaybackManifest } from '@/lib/audio/audiobookPlayback';
 import type { AudiobookReadingContext } from '@/stores/audiobookStore';
-import { resolveChatSourceIds, resolveUsableAudiobookReadingContext } from '@/components/notebook/ChatArea';
+import { resolveChatSourceIds, resolveUsableAudiobookReadingContext } from '@/components/notebook/chatSourceScope';
 
 const context: AudiobookReadingContext = {
   audiobookId: 'audio-1',

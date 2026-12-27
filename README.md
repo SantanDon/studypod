@@ -84,6 +84,12 @@ npm install
 
 The install hook installs the Express backend dependencies. If CI mode is enabled, run `npm --prefix backend ci` explicitly.
 
+To check source selection, exact quotations, timestamps and bookmark validation before setting up an account or database, run these tests from the repository root. They use local fixtures and simulated imports. A live import and a browser citation jump still need separate checks.
+
+```bash
+node node_modules/vitest/vitest.mjs run --no-cache --maxWorkers=2 guestPassage.test.ts quoteGrounding.test.ts LiquidCitation.test.tsx SourceLearningInteraction.test.tsx bookmarkImportValidation.test.ts BookmarkImportDialog.test.tsx
+```
+
 Create an untracked `.env` in the repository root with the following local database and proxy settings.
 
 ```dotenv

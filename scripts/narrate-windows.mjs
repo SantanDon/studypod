@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, mkdir, mkdtemp, readdir, statfs, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { bookSections } from "../src/lib/audio/bookSections.ts";
+import { bookSections, narrationText } from "../src/lib/audio/bookSections.ts";
 
 // All book text, filenames and voice choices are data on stdin, never shell code.
 const narrator = String.raw`
@@ -58,7 +58,7 @@ async function run() {
   const digits = Math.max(3, String(sections.length).length);
   const entries = sections.map(({ text, label }, i) => ({
     file: String(i + 1).padStart(digits, "0") + " - " + (label.replace(/[^a-z0-9 ._-]/giu, " ").replace(/\s+/gu, " ").slice(0, 50).trim() || "Section") + ".wav",
-    text,
+    text: narrationText(text),
   }));
   await mkdir(parent, { recursive: true });
   const disk = await statfs(parent);

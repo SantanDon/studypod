@@ -47,3 +47,19 @@ export function bookSections(input: string, limit: number) {
   }
   return sections;
 }
+
+// Speak chapter numbers as numbers. Keep the original text for display, search and citations.
+export function narrationText(text: string) {
+  return text.replace(/^[ \t]*(?:#{1,4}[ \t]+)?(?:book|part|chapter|volume)[ \t]+([IVXLCDM]+)(?=[.:—–-]|[ \t]*$)/gimu,
+    (title: string, numeral: string) => {
+      const roman = numeral.toUpperCase();
+      if (!/^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/u.test(roman)) return title;
+      const values: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+      let number = 0;
+      for (let i = 0; i < roman.length; ++i) {
+        const value = values[roman[i]];
+        number += value < (values[roman[i + 1]] || 0) ? -value : value;
+      }
+      return title.slice(0, -roman.length) + number;
+    });
+}

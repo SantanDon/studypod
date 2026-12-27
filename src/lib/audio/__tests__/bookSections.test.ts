@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookSections } from "../bookSections";
+import { bookSections, narrationText } from "../bookSections";
 
 describe("book sections", () => {
   it("preserves the introduction, English headings and markdown", () => {
@@ -38,4 +38,10 @@ describe("book sections", () => {
     expect(bookSections("  ", 10)).toEqual([]);
     expect(() => bookSections("a", 1)).toThrow(RangeError);
   });
+});
+
+it("speaks Roman numbers in titles and keeps source text and prose intact", () => {
+  const input = " BOOK I.\nBOOK IV. A tale\n## Chapter IX: Truth\nPart X\nVolume XLII\nBook IIII.\nThe book I read.\nPart I openly chose.";
+  expect(narrationText(input)).toBe(" BOOK 1.\nBOOK 4. A tale\n## Chapter 9: Truth\nPart 10\nVolume 42\nBook IIII.\nThe book I read.\nPart I openly chose.");
+  expect(bookSections(input, 6000)[0].text).toContain("BOOK I.");
 });

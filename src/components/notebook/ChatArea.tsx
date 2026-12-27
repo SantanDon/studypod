@@ -21,7 +21,7 @@ import { IMMERSIVE_PROMPTS, BOOKMARK_PROMPTS, CHAT_FOLLOW_UP_PROMPTS } from '@/c
 import { useToast } from '@/hooks/use-toast';
 import { useStore } from 'zustand';
 import { useAudiobookWorkspace } from '@/hooks/useAudiobookWorkspace';
-import type { AudiobookReadingContext } from '@/stores/audiobookStore';
+import { resolveChatSourceIds, resolveUsableAudiobookReadingContext } from './chatSourceScope';
 import { getReadingFollowUpPrompts, getVisibleChatQuestion, withAudiobookReadingContext } from '@/lib/audio/readingContext';
 import {
   getSourceProcessingStatus,
@@ -58,33 +58,6 @@ const DialogLoading = () => (
   </div>
 );
 
-export const resolveChatSourceIds = ({
-  explicitSourceIds,
-  chatScope,
-  activeSourceId,
-  hasExplicitAllScope,
-  readingSourceId,
-  readingSourceUsable,
-}: {
-  explicitSourceIds?: string[];
-  chatScope: ChatEvidenceScopeValue;
-  activeSourceId?: string | null;
-  hasExplicitAllScope: boolean;
-  readingSourceId?: string | null;
-  readingSourceUsable: boolean;
-}): string[] | undefined => {
-  if (explicitSourceIds) return explicitSourceIds;
-  if (chatScope === 'active' && activeSourceId) return [activeSourceId];
-  if (hasExplicitAllScope || !readingSourceUsable || !readingSourceId) return undefined;
-  return [readingSourceId];
-};
-
-export const resolveUsableAudiobookReadingContext = (
-  context: AudiobookReadingContext | undefined,
-  readingSourceUsable: boolean,
-): AudiobookReadingContext | undefined => (
-  readingSourceUsable && context?.sourceId ? context : undefined
-);
 
 import {
   Dialog,

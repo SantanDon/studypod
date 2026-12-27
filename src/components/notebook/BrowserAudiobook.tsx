@@ -3,7 +3,7 @@ import { BookOpen, Download, FolderDown, Headphones, Loader2, Plus } from "lucid
 import { Button } from "@/components/ui/button";
 import type { Source } from "@/hooks/useSources";
 import { isSourceUsableForGroundedWork } from "@/lib/sources/sourceProcessing";
-import { bookSections } from "@/lib/audio/bookSections";
+import { bookSections, narrationText } from "@/lib/audio/bookSections";
 import { MAX_CHAPTER_CHARS, generateBrowserChapter } from "@/lib/tts/browserChapter";
 import { SavedAudiobook } from "./SavedAudiobook";
 
@@ -172,7 +172,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         const suffix = Array.from((heading || "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/gu, " ")).slice(0, 22).join("").trim();
         const name = String(i + 1).padStart(4, "0") + " - " + stem + (suffix ? " - " + suffix : "") + ".wav";
         let announced = -1;
-        const blob = await generateBrowserChapter(sections[i].text, {
+        const blob = await generateBrowserChapter(narrationText(sections[i].text), {
           signal,
           onVoiceProgress: (message, percent) => {
             // Avoid announcing every megabyte to screen readers.
