@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { logger } from "../utils/logger.js";
+import { serverProvidersAllowed } from "./serverProviderPolicy.js";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
 const MIN_REQUEST_TIMEOUT_MS = 30_000;
@@ -25,9 +26,9 @@ export class GeminiKeyPool {
   }
 
   loadKeys(configuredCredentials = null) {
-    const configured =
-      configuredCredentials ??
-      (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || "");
+    const configured = serverProvidersAllowed()
+      ? (configuredCredentials ?? (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || ""))
+      : "";
     this.keys = [
       ...new Set(
         configured
@@ -76,7 +77,7 @@ export class GeminiKeyPool {
   }
 
   async generateContent(model, prompt, systemInstruction = null) {
-    if (this.keys.length === 0) {
+    if (!serverProvidersAllowed() || this.keys.length === 0) {
       throw new Error("Gemini document extraction is not configured.");
     }
 

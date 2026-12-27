@@ -9,6 +9,71 @@ const log = vi.hoisted(() => ({
 
 vi.mock("../utils/logger.js", () => ({ logger: log }));
 
+describe("Server provider consent", () => {
+  const request = { messages: [{ role: "user", content: "Explain this source." }] };
+  async function setup({ mode = "production", setting, ollama = "https://remote.example", llm7 = "true", keys = true } = {}) {
+    vi.stubEnv("NODE_ENV", mode);
+    vi.stubEnv("STUDYPOD_SERVER_PROVIDERS", setting);
+    for (const name of ["OPENAI_API_KEY", "TOKENLLM7_KEY", "NVIDIA_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "VITE_GROQ_API_KEY", "OLLAMA_API_KEY"]) {
+      vi.stubEnv(name, keys ? "host-fixture" : "");
+    }
+    vi.stubEnv("OVHCLOUD_ENABLED", keys ? "true" : "false");
+    vi.stubEnv("OLLAMA_BASE_URL", ollama);
+    vi.stubEnv("TOKENLLM7_ENABLED", llm7 ?? undefined);
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true, json: async () => ({ choices: [{ message: { content: "Fixture answer" } }] }),
+    })));
+    vi.resetModules();
+    return import("../services/titanProvider.js");
+  }
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+  it.each([
+    ["production", undefined], ["production", "false"], ["production", "1"], ["development", "false"],
+  ])("blocks every remote provider even with keys in %s with flag %s", async (mode, setting) => {
+    const { dispatchToTitan, getAvailableProviders } = await setup({ mode, setting });
+    expect(Object.values(getAvailableProviders()).every(p => !p.configured && !p.available)).toBe(true);
+    for (const priority of ["performance", "reasoning", "context", "maverick"]) {
+      await expect(dispatchToTitan({ ...request, priority })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["production", undefined, "true"], ["production", "true", null], ["test", undefined, "1"],
+  ])("requires explicit opt-in for keyless LLM7 in %s with flags %s/%s", async (mode, setting, llm7) => {
+    const { dispatchToTitan } = await setup({ mode, setting, llm7, ollama: "", keys: false });
+    await expect(dispatchToTitan(request)).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("allows production server providers only on explicit opt-in", async () => {
+    const { dispatchToTitan } = await setup({ setting: "true", ollama: "", keys: false });
+    await expect(dispatchToTitan(request)).resolves.toMatchObject({ answer: "Fixture answer" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toContain("api.llm7.io");
+  });
+
+  it.each(["127.0.0.1", "localhost", "[::1]"])("keeps Ollama on %s local without following redirects", async (host) => {
+    const ollama = `http://${host}:11434`;
+    const { dispatchToTitan } = await setup({ ollama });
+    await expect(dispatchToTitan(request)).resolves.toMatchObject({ answer: "Fixture answer" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(`${ollama}/v1/chat/completions`, expect.objectContaining({ redirect: "error" }));
+  });
+
+  it("uses a personal provider without falling back to host keys or Ollama on failure", async () => {
+    const { dispatchToTitan } = await setup({ ollama: "http://localhost:11434" });
+    const { runWithPersonalProvider } = await import("../services/personalProviderService.js");
+    const personal = { provider: "gemini", key: "personal-fixture", model: "fixture" };
+    fetch.mockResolvedValueOnce({ ok: false, status: 403 });
+    await expect(runWithPersonalProvider(personal, () => dispatchToTitan(request))).rejects.toMatchObject({ code: /^PERSONAL_PROVIDER_/ });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toContain("generativelanguage.googleapis.com");
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer personal-fixture");
+  });
+});
+
 describe("Groq brief rate-window recovery", () => {
   async function setup(fallbackEnabled = false, model = "") {
     for (const key of ["OPENAI_API_KEY", "VITE_GROQ_API_KEY", "TOKENLLM7_KEY", "NVIDIA_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OLLAMA_BASE_URL", "GROQ_MODEL"]) vi.stubEnv(key, "");
@@ -336,7 +401,7 @@ describe("Titan provider configuration", () => {
   it("queues burst traffic instead of rejecting requests when provider capacity is full", async () => {
     vi.stubEnv("OPENAI_API_KEY", "");
     vi.stubEnv("TOKENLLM7_KEY", "");
-    vi.stubEnv("TOKENLLM7_ENABLED", "false"); // isolate to GROQ; LLM7 is no-auth by default
+    vi.stubEnv("TOKENLLM7_ENABLED", "false");
     vi.stubEnv("NVIDIA_API_KEY", "");
     vi.stubEnv("GEMINI_API_KEY", "");
     vi.stubEnv("ANTHROPIC_API_KEY", "");

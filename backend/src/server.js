@@ -288,7 +288,9 @@ app.get("/api/health/provider", authenticateToken, async (req, res) => {
   try {
     const { getAvailableProviders } =
       await import("./services/titanProvider.js");
-    res.json({ status: "ok", providers: getAvailableProviders() });
+    const { serverProvidersAllowed } = await import("./services/serverProviderPolicy.js");
+    res.set("Cache-Control", "private, no-store");
+    res.json({ status: "ok", providers: getAvailableProviders(), serverProvidersAllowed: serverProvidersAllowed() });
   } catch {
     res
       .status(500)

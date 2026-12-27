@@ -1,4 +1,5 @@
 import express from "express";
+import { serverProvidersAllowed } from "../services/serverProviderPolicy.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
@@ -385,7 +386,7 @@ const DEFAULT_NARRATION_STYLE = "auto";
 const AUDIOBOOK_PIPELINE_VERSION = "v2";
 const AUDIOBOOK_EXPORT_VERSION = "e3";
 const CHATTERBOX_BASE_URL = String(
-  process.env.AUDIOBOOK_CHATTERBOX_URL || "",
+  (serverProvidersAllowed() && process.env.AUDIOBOOK_CHATTERBOX_URL) || "",
 ).replace(/\/+$/, "");
 const CHATTERBOX_REFERENCE_AUDIO = String(
   process.env.AUDIOBOOK_CHATTERBOX_REFERENCE_AUDIO || "",

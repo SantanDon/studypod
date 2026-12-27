@@ -16,6 +16,17 @@ async function loadService() {
 }
 
 describe('Supadata transcript provider', () => {
+  it('skips third-party captions in production even with a configured key and allowed video', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.STUDYPOD_SERVER_PROVIDERS;
+    process.env.STUDYPOD_EMPTY_PREVIEW = 'true';
+    process.env.SUPADATA_PREVIEW_VIDEO_IDS = 'OQ0OOzOwsJY';
+    const provider = await loadService();
+    expect(provider.isSupadataConfigured()).toBe(false);
+    await expect(provider.fetchSupadataTranscript('https://youtu.be/OQ0OOzOwsJY')).resolves.toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     process.env.SUPADATA_API_KEY = REDACTED_TEST_KEY;
     process.env.SUPADATA_JOB_POLL_MS = '1';

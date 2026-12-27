@@ -1,4 +1,5 @@
 import { logger } from '../utils/logger.js';
+import { serverProvidersAllowed } from './serverProviderPolicy.js';
 
 const SUPADATA_BASE_URL = process.env.SUPADATA_BASE_URL || 'https://api.supadata.ai/v1';
 const DEFAULT_TIMEOUT_MS = Number(process.env.SUPADATA_TIMEOUT_MS || 30_000);
@@ -8,12 +9,12 @@ const DEFAULT_TRANSCRIPT_MODE = process.env.SUPADATA_TRANSCRIPT_MODE || 'native'
 const DEFAULT_CHUNK_SIZE = Number(process.env.SUPADATA_CHUNK_SIZE || 1_000);
 
 export function isSupadataConfigured() {
-  return Boolean(process.env.SUPADATA_API_KEY?.trim());
+  return serverProvidersAllowed() && Boolean(process.env.SUPADATA_API_KEY?.trim());
 }
 
 function getApiKey() {
   const apiKey = process.env.SUPADATA_API_KEY?.trim();
-  if (!apiKey) {
+  if (!serverProvidersAllowed() || !apiKey) {
     const error = new Error('Supadata is not configured.');
     error.code = 'SUPADATA_NOT_CONFIGURED';
     throw error;

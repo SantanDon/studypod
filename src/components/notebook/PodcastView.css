@@ -1647,15 +1647,8 @@
 
 
 @media (max-width: 359px) {
-  .audio-lab-overlay .audio-format-tabs-list {
-    height: auto;
+  .audio-lab-overlay .audio-format-options {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .audio-lab-overlay .audio-format-tabs-list [role="tab"] {
-    min-width: 0;
-    width: 100%;
-    white-space: normal;
   }
 }
 

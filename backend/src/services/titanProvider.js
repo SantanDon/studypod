@@ -2,11 +2,12 @@
  * Titan Provider
  *
  * One server-side model gateway with bounded concurrency, safe failover, and
- * an official OpenAI Responses API path when OPENAI_API_KEY is configured.
+ * an official OpenAI Responses API path when server providers are enabled.
  */
 
 import "dotenv/config";
 import { isGuestRequest } from './guestPolicy.js';
+import { serverProvidersAllowed } from './serverProviderPolicy.js';
 import { getPersonalProvider, generateWithPersonalProvider, personalProviderError } from './personalProviderService.js';
 import { logger } from "../utils/logger.js";
 
@@ -61,12 +62,10 @@ const TITANS = {
   },
   TOKENLLM7: {
     url: "https://api.llm7.io/v1/chat/completions",
-    key: process.env.TOKENLLM7_KEY || null,
+    key: process.env.TOKENLLM7_KEY?.trim() || null,
     model: process.env.TOKENLLM7_MODEL || LLM7_FALLBACK_MODEL,
     provider: "tokenllm7",
     protocol: "chat-completions",
-    auth: !process.env.TOKENLLM7_KEY, // no-auth when no key configured (free public tier)
-    enabled: process.env.TOKENLLM7_ENABLED !== "false", // opt-out via env
   },
   GROQ: {
     url: "https://api.groq.com/openai/v1/chat/completions",
@@ -163,15 +162,29 @@ const PRIORITY_CHAINS = {
   ],
 };
 
-function hasValidKey(key, allowNoAuth = false) {
-  if (allowNoAuth) return true;
+function hasValidKey(key) {
   return typeof key === "string" && key.trim().length > 4;
+}
+
+function isLoopbackOllama(titan) {
+  if (titan.provider !== "ollama") return false;
+  try {
+    const url = new URL(titan.url);
+    return ["http:", "https:"].includes(url.protocol)
+      && ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function isConfigured(titan) {
   if (!titan || titan.enabled === false || !titan.url) return false;
-  // auth===false: legacy no-auth (e.g. OVHCLOUD); auth===true: public-tier no-key (e.g. TOKENLLM7)
-  return typeof titan.auth === "boolean" || hasValidKey(titan.key);
+  if (!serverProvidersAllowed() && !isLoopbackOllama(titan)) return false;
+  if (titan.provider === "tokenllm7") {
+    if (!titan.key) return process.env.TOKENLLM7_ENABLED === "true";
+    if (process.env.TOKENLLM7_ENABLED === "false") return false;
+  }
+  return titan.auth === false || hasValidKey(titan.key);
 }
 
 function isProviderAvailable(name) {
@@ -248,11 +261,12 @@ function getChatOutputTokenLimit(titan, messages, priority) {
 }
 
 async function fetchWithTimeout(url, options, timeoutMs = FETCH_TIMEOUT_MS) {
-  if (options.signal) return fetch(url, options);
+  // In particular, a loopback endpoint must never forward source text off-device.
+  if (options.signal) return fetch(url, { ...options, redirect: "error" });
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { ...options, redirect: "error", signal: controller.signal });
   } finally {
     clearTimeout(timeoutId);
   }

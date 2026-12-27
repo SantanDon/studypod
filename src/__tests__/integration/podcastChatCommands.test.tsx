@@ -212,6 +212,25 @@ describe('completed audio publication gate (mocked providers, real view and stor
 });
 
 describe('choosing an episode type', () => {
+    it('lets listeners switch between two hosts and solo with the keyboard and records the chosen format', async () => {
+        const user = userEvent.setup();
+        render(<PodcastView notebookId="notebook-a" />);
+        await user.click(screen.getByRole('button', { name: 'Customize audio' }));
+        await user.click(screen.getByRole('tab', { name: 'Source Q&A' }));
+        const group = screen.getByRole('radiogroup', { name: 'Voices' });
+        const hosts = screen.getByRole('radio', { name: 'Two hosts', checked: true });
+        const solo = screen.getByRole('radio', { name: 'Solo', checked: false });
+        expect(group.contains(hosts) && group.contains(solo)).toBe(true);
+        expect(group.querySelector('[aria-controls]')).toBeNull();
+        hosts.focus();
+        await user.keyboard('{ArrowRight}');
+        expect(document.activeElement).toBe(solo);
+        expect(screen.getByRole('radio', { name: 'Solo', checked: true })).toBe(solo);
+        expect(screen.getByText('Narrator and voice settings')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Create Q&A' }));
+        await waitFor(() => expect(mock.start).toHaveBeenCalledTimes(1));
+        expect(mock.script.mock.calls[0][1]).toMatchObject({ selection: 'source-qa', format: 'solo' });
+    });
     it('starts a local source Q&A without sending prior focus or notes', async () => {
         render(<PodcastView notebookId="notebook-a" />);
         fireEvent.click(screen.getByRole('button', { name: 'Customize audio' }));

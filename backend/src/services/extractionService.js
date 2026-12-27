@@ -2,6 +2,7 @@ import fetch from "node-fetch";
 import * as cheerio from "cheerio";
 import { logger } from "../utils/logger.js";
 import { assertSafeExternalHttpsUrl } from "../utils/externalUrlSafety.js";
+import { serverProvidersAllowed } from "./serverProviderPolicy.js";
 
 // Cheerio keeps the serverless extraction pass lightweight and ESM-compatible.
 
@@ -448,6 +449,8 @@ export async function extractWebSource(url) {
   try {
     return await extractWithCheerio(url);
   } catch (err) {
+    // A direct fetch doesn't imply permission to share the URL with a third-party reader.
+    if (!serverProvidersAllowed()) throw err;
     logger.warn(
       `[Extraction] Cheerio failed for ${logHost}, trying Jina Reader...`,
     );

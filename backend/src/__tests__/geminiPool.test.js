@@ -31,6 +31,20 @@ describe("GeminiKeyPool", () => {
     delete process.env.GEMINI_PDF_TIMEOUT_MS;
   });
 
+  it("keeps PDFs off Gemini even with a configured key in a free deployment", async () => {
+    const existing = new GeminiKeyPool("fixture");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("STUDYPOD_SERVER_PROVIDERS", undefined);
+    vi.stubEnv("GEMINI_API_KEYS", "fixture");
+    try {
+      expect(new GeminiKeyPool().keys).toEqual([]);
+      await expect(existing.generateContent("model", "sample")).rejects.toThrow(/not configured/);
+      expect(sdk.createdClients).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("uses the current SDK request shape with bounded provider retries", async () => {
     sdk.generateContent.mockResolvedValue({
       text: "  extracted markdown  ",

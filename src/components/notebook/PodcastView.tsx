@@ -110,6 +110,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const [podcastFormat, setPodcastFormat] = useState<"dialogue" | "solo">(
     "dialogue",
   );
+  const voiceGroupId = React.useId();
   const [podcastFocus, setPodcastFocus] = useState("");
   const sourceReading = !sourceQa && podcastType !== "deep-dive";
   const episodeDescription = sourceQa
@@ -1049,19 +1050,33 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             </div>}
 
             <div className="lab-length-selector" style={{ marginBottom: "16px" }}>
-              <Label id="episode-voices-label">
+              <span id={voiceGroupId} className="text-sm font-medium leading-none text-slate-600 dark:text-slate-200">
                 <FontAwesomeIcon icon={faMicrophone} aria-hidden="true" /> Voices
-              </Label>
-              <Tabs
-                value={podcastFormat}
-                onValueChange={(val) => setPodcastFormat(val as typeof podcastFormat)}
-                className="w-full"
+              </span>
+              <div
+                role="radiogroup"
+                aria-labelledby={voiceGroupId}
+                className="audio-format-options grid w-full grid-cols-2 rounded-md bg-slate-100 p-1 dark:bg-slate-800"
               >
-                <TabsList aria-labelledby="episode-voices-label" className="audio-format-tabs-list grid w-full grid-cols-2">
-                  <TabsTrigger value="dialogue">Two hosts</TabsTrigger>
-                  <TabsTrigger value="solo">Solo</TabsTrigger>
-                </TabsList>
-              </Tabs>
+                {(["dialogue", "solo"] as const).map((format) => (
+                  <label
+                    key={format}
+                    className={`flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-sm px-2 text-sm text-slate-600 dark:text-slate-200 ${
+                      podcastFormat === format ? "bg-white font-semibold shadow-sm dark:bg-slate-950" : "font-medium"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name={voiceGroupId}
+                      value={format}
+                      className="h-4 w-4 shrink-0 accent-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:accent-indigo-400 dark:focus-visible:outline-indigo-300"
+                      checked={podcastFormat === format}
+                      onChange={() => setPodcastFormat(format)}
+                    />
+                    {format === "dialogue" ? "Two hosts" : "Solo"}
+                  </label>
+                ))}
+              </div>
             </div>
 
             <details className="audio-voice-disclosure">

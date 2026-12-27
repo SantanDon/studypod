@@ -15,6 +15,8 @@ Set `SUPADATA_PREFER=1` to try Supadata before the native extractors. This is us
 
 ## Server configuration
 
+Production disables shared providers by default. Only set `STUDYPOD_SERVER_PROVIDERS=true` if you intend to enable all configured server providers and accept their potential costs. Leave it off for a free deployment.
+
 Configure these only in the backend or deployment environment. Never expose the API key through a `VITE_` variable.
 
 ```text

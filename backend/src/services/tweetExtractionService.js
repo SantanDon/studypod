@@ -13,8 +13,9 @@
 
 import fetch from "node-fetch";
 import { logger } from "../utils/logger.js";
+import { serverProvidersAllowed } from "./serverProviderPolicy.js";
 
-const TWITTER_BEARER_TOKEN = process.env.TWITTER_BEARER_TOKEN || null;
+const TWITTER_BEARER_TOKEN = serverProvidersAllowed() ? process.env.TWITTER_BEARER_TOKEN : null;
 
 // URL regex that captures http/https links (excluding twitter.com self-links and t.co tracking)
 const URL_REGEX = /https?:\/\/(?!(?:twitter\.com|x\.com|t\.co))[^\s"'<>]+/g;

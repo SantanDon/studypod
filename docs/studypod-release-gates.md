@@ -4,6 +4,10 @@ The release decision belongs to observed user journeys on the built app and the 
 
 ## Cloudflare and Render
 
+For a free deployment set `NODE_ENV=production` and leave `STUDYPOD_SERVER_PROVIDERS` unset or set it to `false`. Leave server provider keys and `TOKENLLM7_ENABLED` unset. This keeps shared remote chat, Supadata, Gemini PDF extraction, Jina and Firecrawl fallback, authenticated X lookups and server Chatterbox offline. Direct source requests, local processing and explicitly supplied personal providers are separate. Personal providers can bill the user. Test with synthetic sources and no personal keys.
+
+Verify that a signed-in request to `/api/health/provider` reports `serverProvidersAllowed: false` before running the preview tests. Self-hosters who intend to run shared providers must set `STUDYPOD_SERVER_PROVIDERS=true` in production. Keyless LLM7 additionally requires `TOKENLLM7_ENABLED=true`. In development set `STUDYPOD_SERVER_PROVIDERS=false` to enforce the same free deployment policy.
+
 The default `npm run build:cloudflare` produces an isolated preview. Keep its warning visible. Use synthetic data only. Production requires a separate Worker and API. Never repoint the preview or start a rehearsal against the original database. Startup can change the database schema.
 
 1. Record the source revision and confirm both hostnames belong to this deployment. Check free capacity, including Worker requests for static assets. Keep preview bootstrap disabled. Preserve the original signing secret for existing MFA enrollments.
