@@ -41,6 +41,7 @@ export default defineConfig({
       "backend/src/routes/audiobook.extract-diagnostics.test.mjs",
       "backend/src/__tests__/audiobookRenderAdmission.test.js",
       "scripts/write-deployment-identity.test.mjs",
+      "scripts/__tests__/narrate-windows.test.mjs",
       "backend/src/__tests__/notebookRecovery.test.js",
       "backend/src/__tests__/passwordReset.test.js",
       "src/__tests__/integration/repositories.test.ts",
