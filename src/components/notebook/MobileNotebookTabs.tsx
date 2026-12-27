@@ -16,6 +16,32 @@ import {
 
 const StudioSidebar = lazy(() => import('./StudioSidebar'));
 
+// Studio unmounts while reading. Wait for its saved episode without keeping
+// a player alive or taking focus back once the listener has moved on.
+function restoreEpisodePassage(panel: HTMLElement, tab: HTMLElement, key: string) {
+  const restore = () => {
+    if (document.activeElement !== tab) return true;
+    const button = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-podcast-passage]'))
+      .find(item => item.dataset.podcastPassage === key);
+    if (!button) return false;
+    const disclosure = button.closest('details');
+    if (disclosure) disclosure.open = true;
+    button.focus();
+    return true;
+  };
+  if (restore()) return;
+  const observer = new MutationObserver(() => { if (restore()) stop(); });
+  const timeout = window.setTimeout(stop, 5000);
+  function stop() {
+    observer.disconnect();
+    window.clearTimeout(timeout);
+    tab.removeEventListener('blur', stop);
+  }
+  tab.addEventListener('blur', stop);
+  observer.observe(panel, { childList: true, subtree: true });
+  return stop;
+}
+
 const StudioLoading = () => (
   <div className="flex h-full items-center justify-center bg-background text-sm text-muted-foreground">
     <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -56,12 +82,15 @@ const MobileNotebookTabs = ({
   const workspace = useContext(BookWorkspace);
   const [activeTab, setActiveTab] = useState(() => workspace?.active === 'audiobook' || new URLSearchParams(window.location.search).get('view') === 'studio' ? 'studio' : 'chat');
   const [citationOrigin, setCitationOrigin] = useState<'chat' | 'studio' | null>(null);
-  const citationTriggerRef = useRef<HTMLElement | null>(null);
+  const citationTriggerRef = useRef<HTMLElement | string | null>(null);
+  const pendingReturn = useRef<'chat' | 'studio' | null>(null);
   const chatTabRef = useRef<HTMLButtonElement>(null);
   const studioTabRef = useRef<HTMLButtonElement>(null);
+  const studioPanelRef = useRef<HTMLDivElement>(null);
 
   const openCitation = (citation: Citation, origin: 'chat' | 'studio') => {
-    citationTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    citationTriggerRef.current = origin === 'studio' ? trigger?.dataset.podcastPassage ?? trigger : trigger;
     setCitationOrigin(origin);
     onCitationClick?.(citation);
     setActiveTab('sources');
@@ -74,17 +103,36 @@ const MobileNotebookTabs = ({
 
   const returnToCitationOrigin = () => {
     if (citationOrigin) {
-      const origin = citationOrigin;
-      setActiveTab(origin);
-      requestAnimationFrame(() => {
-        const trigger = citationTriggerRef.current;
-        if (trigger?.isConnected && !trigger.closest('[data-state="inactive"]')) trigger.focus();
-        else (origin === 'chat' ? chatTabRef : studioTabRef).current?.focus();
-        citationTriggerRef.current = null;
-      });
+      pendingReturn.current = citationOrigin;
+      setActiveTab(citationOrigin);
     }
     setCitationOrigin(null);
   };
+
+  useEffect(() => {
+    const origin = pendingReturn.current;
+    if (!origin) return;
+    if (origin !== activeTab) {
+      pendingReturn.current = null;
+      return;
+    }
+    let stop: (() => void) | undefined;
+    const frame = requestAnimationFrame(() => {
+      pendingReturn.current = null;
+      const trigger = citationTriggerRef.current;
+      citationTriggerRef.current = null;
+      if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[data-state="inactive"]')) {
+        trigger.focus();
+        return;
+      }
+      const tab = (origin === 'chat' ? chatTabRef : studioTabRef).current;
+      tab?.focus();
+      if (origin === 'studio' && typeof trigger === 'string' && tab && studioPanelRef.current) {
+        stop = restoreEpisodePassage(studioPanelRef.current, tab, trigger);
+      }
+    });
+    return () => { cancelAnimationFrame(frame); stop?.(); };
+  }, [activeTab]);
 
   useEffect(() => {
     const onAudioQuestion = (event: Event) => {
@@ -165,7 +213,7 @@ const MobileNotebookTabs = ({
         />
       </TabsContent>
 
-      <TabsContent value="studio" className="flex-1 overflow-hidden mt-0">
+      <TabsContent ref={studioPanelRef} value="studio" className="flex-1 overflow-hidden mt-0">
         <Suspense fallback={<StudioLoading />}>
           <StudioSidebar
             notebookId={notebookId}

@@ -127,8 +127,14 @@ const SourcesSidebar = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState<string>("all");
 
-  React.useEffect(() => {
-    if (selectedCitation) viewerHeadingRef.current?.focus();
+  React.useLayoutEffect(() => {
+    const heading = viewerHeadingRef.current;
+    if (!selectedCitation || !heading) return;
+    // The reader may still be loading. Give the heading focus until the
+    // cited line mounts, or keep it there when opening an entire source.
+    const line = heading.closest('.notebook-source-viewer')?.querySelector<HTMLElement>('[data-cited-line]');
+    if (line) line.focus({ preventScroll: true });
+    else heading.focus();
   }, [selectedCitation]);
 
   const filteredSources = React.useMemo(() => {

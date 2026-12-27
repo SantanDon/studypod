@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAudiobookWorkspace } from '@/hooks/useAudiobookWorkspace';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Citation } from '@/types/message';
@@ -60,6 +60,7 @@ const SourceContentViewer = ({
   useEffect(() => { setFilter(''); setShown(100); }, [citation?.source_id, citation?.citation_id, citation?.chunk_lines_from, isVideoPassage]);
   const searchingPassage = isVideoPassage && !!filter.trim();
   const highlightedContentRef = useRef<HTMLDivElement>(null);
+  const citedTextId = useId();
   const scrollAreaViewportRef = useRef<HTMLDivElement>(null);
   
   // Control accordion state based on how the viewer was opened
@@ -81,6 +82,11 @@ const SourceContentViewer = ({
 
     // At large mobile text sizes the heading, guide and passage scroll together.
     const viewer = viewport.closest<HTMLElement>('.notebook-source-viewer');
+    // Transfer focus after a lazy load only while the reader still has
+    // its initial heading focused. Never pull users out of search or Back.
+    if (viewer?.querySelector('h2') === document.activeElement) {
+      line.focus({ preventScroll: true });
+    }
     const eventTarget = viewer ?? viewport;
     const align = () => {
       const scroller = viewer && getComputedStyle(viewer).overflowY === 'auto' ? viewer : viewport;
@@ -269,6 +275,10 @@ const SourceContentViewer = ({
           key={index}
           ref={isFirstHighlightedLine ? highlightedContentRef : null}
           data-cited-line={isHighlighted ? lineNumber : undefined}
+          tabIndex={isFirstHighlightedLine ? -1 : undefined}
+          role={isFirstHighlightedLine ? 'group' : undefined}
+          aria-label={isFirstHighlightedLine ? `${citation.source_title}, line ${lineNumber}` : undefined}
+          aria-describedby={isFirstHighlightedLine ? citedTextId : undefined}
           className={isVideoPassage ? `rounded-lg border-l-4 px-3 py-3 text-base leading-7 [overflow-wrap:anywhere] ${
             isHighlighted
               ? 'border-violet-600 bg-violet-100 text-slate-950 dark:border-violet-400 dark:bg-violet-950 dark:text-violet-50'
@@ -283,7 +293,6 @@ const SourceContentViewer = ({
             borderLeftColor: '#9333ea' 
           } : {}}
         >
-          {isVideoPassage && isFirstHighlightedLine && <span className="sr-only">Cited passage. </span>}
           {watch && (
             <a
               href={watch.href}
@@ -296,7 +305,7 @@ const SourceContentViewer = ({
               <span>Watch{watch.label && ` at ${watch.label}`}<span className="watch-platform"> on YouTube</span></span>
             </a>
           )}
-          <span className={isHighlighted ? 'font-medium' : ''}>{watch && cue ? line.slice(cue[0].length) : line}</span>
+          <span id={isFirstHighlightedLine ? citedTextId : undefined} className={isHighlighted ? 'font-medium' : ''}>{watch && cue ? line.slice(cue[0].length) : line}</span>
         </div>
       );
     });

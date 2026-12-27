@@ -13,21 +13,43 @@ export function bookSections(input: string, limit: number) {
   if (!Number.isInteger(limit) || limit < 2) throw new RangeError("Invalid section size.");
   const lines = input.replace(/\r\n?/gu, "\n").split("\n");
   const titles = lines.map(line => heading(line.trim()));
-  const chapters: string[] = [];
+  // Labels alone carry editorial context; narration and boundaries stay intact.
+  const roles: string[] = [];
+  let role = "";
+  const commentaryNumbers = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim().replace(/^#+\s*/u, "");
+    const isolated = !lines[i - 1]?.trim() && !lines[i + 1]?.trim();
+    if (isolated && /^(?:introduction(?: and analysis)?|analysis|commentary)[.!:]?$/iu.test(line)) role = "Commentary";
+    if (isolated && /^(?:persons of the dialogue|dialogue)[.!:]?$/iu.test(line)) role = "Dialogue";
+    if (isolated && /^(?:main text|text of the work)[.!:]?$/iu.test(line)) role = "Main text";
+    const match = numbered.exec(line);
+    if (match) {
+      const number = line.slice(0, line.length - match[1].length).toUpperCase();
+      if (role === "Commentary" && /^[.!:]?$/u.test(match[1]) && commentaryNumbers.has(number)) role = "Main text";
+      if (role === "Commentary") commentaryNumbers.add(number);
+    }
+    roles.push(role);
+  }
+  const chapters: { text: string; role: string }[] = [];
   const isEntry = (j: number) => titles[j] && numbered.test(lines[j].trim());
   let start = 0;
   for (let i = 1; i < lines.length; i++) {
     if (!titles[i]) continue;
     // Adjacent numbered titles in a contents list are not separate recordings.
     if (isEntry(i) && (isEntry(i - 1) || isEntry(i + 1))) continue;
-    chapters.push(lines.slice(start, i).join("\n"));
+    chapters.push({ text: lines.slice(start, i).join("\n"), role: roles[start] });
     start = i;
   }
-  chapters.push(lines.slice(start).join("\n"));
+  chapters.push({ text: lines.slice(start).join("\n"), role: roles[start] });
   for (const chapter of chapters) {
-    let rest = chapter.trim();
+    let rest = chapter.text.trim();
     const first = rest.slice(0, 90).split("\n")[0];
-    const title = heading(first) ? first.replace(/^#+\s*/u, "") : "";
+    const rawTitle = heading(first) ? first.replace(/^#+\s*/u, "") : "";
+    const match = numbered.exec(rawTitle);
+    const shortTitle = chapter.role === "Commentary" && match
+      ? rawTitle.slice(0, rawTitle.length - match[1].length) : rawTitle;
+    const title = shortTitle && chapter.role ? chapter.role + " — " + shortTitle : shortTitle;
     let part = 0;
     while (rest.length) {
       let end = rest.length;

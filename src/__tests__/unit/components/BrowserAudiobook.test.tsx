@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserAudiobook } from "@/components/notebook/BrowserAudiobook";
@@ -74,7 +75,70 @@ describe("saved sections on this device", () => {
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
   });
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); sessionStorage.clear(); });
+
+  it("resumes the same selection and listener, never storing raw names, and clears the last bookmark", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const files = [wav("1 Private.wav"), wav("2 Private.wav")];
+    const open = (scope: string) => render(<BrowserAudiobook listenerScope={scope} sources={[]} />);
+    const ready = (audio: HTMLAudioElement) => {
+      Object.defineProperty(audio, "readyState", {value: 1});
+      Object.defineProperty(audio, "duration", {value: 90});
+      fireEvent.loadedMetadata(audio);
+    };
+    let view = open("alice");
+    choose(files);
+    await screen.findByLabelText("Saved section 1 Private.wav");
+    fireEvent.click(screen.getByLabelText("Next section"));
+    const audio = screen.getByLabelText<HTMLAudioElement>("Saved section 2 Private.wav");
+    ready(audio);
+    audio.currentTime = 36.25;
+    fireEvent.pause(audio);
+    view.unmount();
+    expect(JSON.stringify(sessionStorage)).not.toMatch(/alice|Private/);
+    expect(sessionStorage.length).toBe(1);
+    view = open("bob");
+    choose(files);
+    await screen.findByLabelText("Saved section 1 Private.wav");
+    view.unmount();
+    view = open("alice");
+    choose([files[0], wav("3 Private.wav")]);
+    await screen.findByLabelText("Saved section 1 Private.wav");
+    view.unmount();
+    view = open("alice");
+    choose([...files].reverse());
+    const resumed = await screen.findByLabelText<HTMLAudioElement>("Saved section 2 Private.wav");
+    ready(resumed);
+    expect(resumed.currentTime).toBe(36.25);
+    fireEvent.ended(resumed);
+    view.unmount();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("plays from the beginning when bookmark storage is disabled", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    const view = render(<BrowserAudiobook listenerScope="alice" sources={[]} />);
+    choose([wav("1.wav")]);
+    await screen.findByLabelText("Saved section 1.wav");
+    view.unmount();
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("separates the playing book from the selected text and restores it on close", () => {
+    const view = render(<BrowserAudiobook sources={[book]} />);
+    choose([wav("001 - The Republic - Commentary.wav"), wav("002 - The Republic - BOOK I.wav")]);
+    expect(screen.getByRole("heading", {name: "The Republic"})).toBeVisible();
+    expect(screen.getByLabelText("Book or source")).not.toBeVisible();
+    expect(screen.getByLabelText("Jump to saved section")).toHaveDisplayValue("001 - Commentary");
+    fireEvent.click(screen.getByLabelText("Close playlist"));
+    expect(screen.getByLabelText("Book or source")).toBeVisible();
+    choose([wav("001 - The Republic - First.wav"), wav("002 - Garden - Last.wav")]);
+    expect(screen.getByRole("heading", {name: "Saved sections"})).toBeVisible();
+    view.rerender(<BrowserAudiobook listenerScope="different" sources={[book]} />);
+    expect(screen.getByLabelText("Book or source")).toBeVisible();
+    expect(screen.queryByLabelText("Close playlist")).toBeNull();
+  });
 
   it("plays numeric order, advances, skips and stops at the end without uploading", () => {
     const fetch = vi.spyOn(globalThis, "fetch");
@@ -113,7 +177,7 @@ describe("saved sections on this device", () => {
     expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
     expect(URL.createObjectURL).toHaveBeenLastCalledWith(files[213]);
     expect(vi.mocked(URL.revokeObjectURL).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(URL.createObjectURL).mock.invocationCallOrder[1]);
-    fireEvent.change(screen.getByRole("combobox", {name: "Book or source"}), {target: {value: "other"}});
+    fireEvent.change(screen.getByLabelText("Book or source"), {target: {value: "other"}});
     expect(screen.queryByLabelText("Jump to saved section")).toBeNull();
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(2);
     expect(URL.revokeObjectURL).toHaveBeenLastCalledWith("blob:214.wav");

@@ -168,6 +168,8 @@ node --experimental-strip-types scripts/narrate-windows.mjs "C:\Books\Book.txt" 
 
 The command uses the default Windows desktop voice. To pick another, append its installed name in quotes, such as `"Microsoft Zira Desktop"`. Each run creates a new folder. Completed WAVs remain playable after interruption. When the whole book is ready, the folder also contains a chapter index (`book.json`) and a playlist (`book.m3u8`).
 
+The Windows command accepts regular UTF-8 text files up to 20 MiB and 2,000,000 characters. It runs installed Windows voices without a provider or network request. It rejects UNC paths, but drive letters, junctions and folders may still point to network or cloud-synced storage. Choose an unsynced local folder for both input and output if you need files to remain only on this computer. If a narrator fails, the command stops the other narrators and waits for them to exit; completed WAVs remain, and incomplete `.partial` files may remain. A failed run does not write the final index or playlist.
+
 In **Studio → Audiobook → Play saved sections**, select the numbered WAVs from one book. Jump between sections or let them play in order. The files stay on your device. To listen again after closing Studio, select them again.
 
 ## 📖 Essential Documentation

@@ -1557,6 +1557,7 @@ function ListenerAudiobookView({
           ) : !audiobookRuntimeAvailable ? (
             <BrowserAudiobook
               key={JSON.stringify(audiobookScope)}
+              listenerScope={JSON.stringify(audiobookScope)}
               sources={(sources || []).filter(source => source.notebook_id === notebookId)}
             />
           ) : ebooks.length === 0 ? (

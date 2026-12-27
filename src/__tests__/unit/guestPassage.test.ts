@@ -113,6 +113,82 @@ it('keeps a name with its title when shortening a quote', () => {
   expect(search('Who is the editor?', 'Preface. Dr. Finch is the editor.')).toMatchObject({ excerpt: 'Dr. Finch is the editor.' });
 });
 
+it('keeps the beginning of a long wrapped sentence when the match is near its end', () => {
+  const answer = 'Alder bark\r\nwas, despite the trouble\r\nof collecting it in winter,\r\nthe traditional source\r\nof the reddish dye\r\nin the valley.';
+  const text = 'Field notes\r\n\r\nAn earlier observation. ' + answer + ' Later observations follow.';
+  expect(search('What was the source of reddish dye in the valley?', text)).toMatchObject({
+    chunk_lines_from: 3, chunk_lines_to: 8, excerpt: answer,
+  });
+});
+
+it('prefers a distinctive name over common terms repeated throughout the source', () => {
+  const noise = 'The route the crew choose is quite short.\n\n'.repeat(25);
+  const answer = 'Ingrid advised the crew. She recommended the northern route.';
+  expect(search('Which route did Ingrid and the crew choose?', noise + answer)).toMatchObject({
+    chunk_lines_from: 51, chunk_lines_to: 51, excerpt: answer,
+  });
+});
+
+it('uses the main text to break a tie with an introduction while retaining unique front matter', () => {
+  const text = 'Chapter 1\nChapter 2\n\nThe small basin was filled.\n\nDedication.\n\nChapter 1\n\nThe small basin was filled with gravel.';
+  expect(search('small basin', text)).toMatchObject({ chunk_lines_from: 10, excerpt: 'The small basin was filled with gravel.' });
+  expect(search('Dedication', text)).toMatchObject({ chunk_lines_from: 6, excerpt: 'Dedication.' });
+});
+
+it('keeps the immediate answer to a quoted question within its paragraph', () => {
+  const answer = 'Which island did they reach?\nIt was Crete.';
+  expect(search('Which island did they reach?', answer + ' That was in June.')).toMatchObject({
+    chunk_lines_from: 1, chunk_lines_to: 2, excerpt: answer,
+  });
+  expect(search('Which island did they reach?', 'Which island did they reach?\n\nAnother idea.')).toMatchObject({
+    chunk_lines_from: 1, chunk_lines_to: 1,
+  });
+});
+
+it('declines a question when only a name and a generic verb match', () => {
+  const text = 'The field team saw Nadia use a magnifying glass.';
+  expect(search('Which telescope did Nadia use?', text)).toBeUndefined();
+  expect(search('Which glass did Nadia use?', text)).toMatchObject({ excerpt: text });
+});
+
+it('finds a short enumeration after a distinctive context without inventing the requested number', () => {
+  const answer = 'For navigation the crew carried a compass,\r\na chart and a sextant.';
+  const text = 'The crew left at dawn.\r\n\r\n' + answer + ' Their return was delayed.';
+  for (const count of ['three', '3']) {
+    expect(search('Which ' + count + ' tools did the crew use for navigation?', text)).toMatchObject({
+      chunk_lines_from: 3, chunk_lines_to: 4, excerpt: answer,
+    });
+  }
+  expect(search('Name four tools for navigation.', text)).toBeUndefined();
+  expect(search('List three tools for navigation.', 'For navigation they carried a compass and a chart.')).toBeUndefined();
+  expect(search('List three tools for navigation.', 'For navigation they used maps. Rain, hail and snow followed.')).toBeUndefined();
+  expect(search('List three tools for winter navigation.', text)).toBeUndefined();
+});
+
+it('does not fall back to a single repeated topic for an otherwise unsupported list', () => {
+  const text = 'For breakfast we ordered toast, tea and juice.\n\nFor breakfast we also had eggs, fruit and bread.';
+  expect(search('What three tools did Sam collect for breakfast?', text)).toBeUndefined();
+});
+
+it('requires a colour value in the actual quote and can rank a less literal answer above a near miss', () => {
+  const mention = 'The colour of the pilot’s uniform was never recorded.';
+  const answer = 'The pilot wore a blue uniform.';
+  const question = 'What colour was the pilot’s uniform?';
+  expect(search(question, mention)).toBeUndefined();
+  expect(search(question, mention + '\n\n' + answer)).toMatchObject({ chunk_lines_from: 3, excerpt: answer });
+  expect(search('What color was the uniform?', answer)).toMatchObject({ excerpt: answer });
+  expect(searchTranscript(question, '[0:34] ' + mention + '\n[0:41] The blue room was empty.')).toBeUndefined();
+});
+
+it('distinguishes a named place of origin from a description of the same item', () => {
+  const question = 'Which city produced the brass observatory clock?';
+  const detail = 'The observatory clock was produced using polished brass.';
+  expect(search(question, detail)).toBeUndefined();
+  for (const answer of ['Vienna produced the brass observatory clock.', 'The brass observatory clock was produced in Vienna.']) {
+    expect(search(question, detail + '\n\n' + answer)).toMatchObject({ chunk_lines_from: 3, excerpt: answer });
+  }
+});
+
 it('keeps complete PDF sentences with exact original line breaks', () => {
   const text = "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays. Each tray\r\ncontains three seedlings. More text.";
   const match = search('How many blue trays does the Cedar experiment use?', text);

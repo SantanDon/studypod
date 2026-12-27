@@ -167,7 +167,7 @@ describe('YouTube source recovery', () => {
     expect(mocks.process).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
-      title: 'Transcript still unavailable', description: expect.stringMatching(/existing source was kept.*transcribe a recording/),
+      title: 'Transcript still unavailable', description: expect.stringMatching(/existing source was kept.*import a subtitle file.*transcribe a recording on this device\.$/),
     }));
   });
   it('offers local recovery when YouTube requires human verification', async () => {

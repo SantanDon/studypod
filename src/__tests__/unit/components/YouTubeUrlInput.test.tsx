@@ -4,10 +4,56 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import YouTubeUrlInput from '@/components/notebook/YouTubeUrlInput';
 const auth = vi.hoisted(() => ({ session: null as null | { access_token: string } }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
-const limits = vi.hoisted(() => ({ refreshStatus: vi.fn(), canExtract: vi.fn(() => true) }));
-vi.mock('@/hooks/useUsageLimits', () => ({ useUsageLimits: () => ({ status: null, ...limits }) }));
+const limits = vi.hoisted(() => ({
+  status: null as null | { used: number; limit: number; remaining: number },
+  refreshStatus: vi.fn(),
+  canExtract: vi.fn(() => true),
+}));
+vi.mock('@/hooks/useUsageLimits', () => ({ useUsageLimits: () => limits }));
 describe('YouTube URL dialog', () => {
   beforeEach(() => { vi.clearAllMocks(); limits.canExtract.mockReturnValue(true); });
+  it('highlights the existing caption option for a link alone and waits for explicit submission', async () => {
+    const url = 'https://youtu.be/OQ0OOzOwsJY';
+    const submit = vi.fn().mockResolvedValue('needs-transcript');
+    render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+    const link = screen.getByLabelText('YouTube video URL');
+    const find = screen.getByRole('button', { name: 'Find captions' });
+    fireEvent.change(link, { target: { value: 'https://example.com/watch' } });
+    expect(screen.queryByText('Only have a link?')).toBeNull();
+    fireEvent.change(link, { target: { value: url } });
+    expect(find).toHaveAccessibleDescription('Only have a link?');
+    expect(find).toHaveAttribute('aria-pressed', 'false');
+    const words = screen.getByLabelText('Video transcript');
+    fireEvent.change(words, { target: { value: '0:00 Introduction' } });
+    expect(screen.queryByText('Only have a link?')).toBeNull();
+    fireEvent.change(words, { target: { value: '' } });
+    expect(screen.getByText('Only have a link?')).toBeVisible();
+    fireEvent.click(find);
+    expect(find).toHaveAttribute('aria-pressed', 'true');
+    expect(submit).not.toHaveBeenCalled();
+    expect(limits.canExtract).not.toHaveBeenCalled();
+    const add = screen.getByRole('button', { name: 'Add Source' });
+    expect(add).toHaveAccessibleDescription(/link is saved without a transcript/i);
+    fireEvent.click(add);
+    expect(await screen.findByText('Show transcript')).toBeVisible();
+    expect(submit).toHaveBeenCalledExactlyOnceWith(url, 'en');
+    expect(screen.queryByText('Only have a link?')).toBeNull();
+  });
+  it('does not prompt a link check when the daily limit is reached', () => {
+    limits.status = { used: 3, limit: 3, remaining: 0 };
+    try {
+      const submit = vi.fn();
+      render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+      fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: 'https://youtu.be/I8t4ZL7ZL64' } });
+      expect(screen.queryByText('Only have a link?')).toBeNull();
+      expect(screen.getByLabelText('Video transcript')).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Find captions' }));
+      expect(screen.getByRole('button', { name: 'Limit Reached' })).toBeDisabled();
+      expect(submit).not.toHaveBeenCalled();
+    } finally {
+      limits.status = null;
+    }
+  });
   it.each(['https://m.youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com/shorts/dQw4w9WgXcQ'])('accepts supported mobile video URL %s', async (url) => {
     const submit = vi.fn().mockResolvedValue(true);
     const close = vi.fn();

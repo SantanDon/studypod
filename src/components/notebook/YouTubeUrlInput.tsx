@@ -199,6 +199,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   };
 
   const isLimitReached = !manual && status ? status.remaining <= 0 : false;
+  const suggestCaptionCheck = manual && isValidYoutubeUrl && !savedVideo && !needsHelp && !text.trim()
+    && !issue && !reading && !progress && (!status || status.remaining > 0);
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!savedVideo || !isLoading) onOpenChange(next); }}>
@@ -250,9 +252,14 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
               {['Recording or text', 'Find captions'].map((label, index) => (
                 <Button key={label} type="button" disabled={isLoading || !!progress}
                   aria-pressed={manual === (index === 0)}
+                  aria-label={label}
+                  aria-describedby={index === 1 && suggestCaptionCheck ? 'youtube-link-hint' : undefined}
                   variant={manual === (index === 0) ? 'secondary' : 'ghost'}
-                  className="h-auto min-h-10 whitespace-normal px-1 text-sm aria-pressed:bg-background aria-pressed:shadow-sm"
+                  className="h-auto min-h-11 flex-col gap-0 whitespace-normal px-1 py-1 text-sm aria-pressed:bg-background aria-pressed:shadow-sm"
                   onClick={() => { reader.current?.abort(); setManual(index === 0); setIssue(''); }}>
+                  {index === 1 && suggestCaptionCheck && (
+                    <span id="youtube-link-hint" className="text-xs font-normal text-muted-foreground">Only have a link?</span>
+                  )}
                   {label}
                 </Button>
               ))}
@@ -354,8 +361,8 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
             </div>
 
             <div className="flex flex-wrap gap-2 items-center px-1">
-              <p className="text-xs text-muted-foreground italic">
-                StudyPod checks YouTube for captions using this link. If unavailable, switch to Recording or text.
+              <p id="youtube-caption-check" className="text-sm text-muted-foreground">
+                StudyPod checks YouTube for captions. If none are available, the video link is saved without a transcript.
               </p>
               {status && (
                 <div className={`flex items-center space-x-1.5 px-2 py-0.5 rounded-full border ${isLimitReached ? 'border-red-500/30 bg-red-500/10 text-red-400' : 'border-green-500/20 bg-green-500/5 text-green-400/80'} transition-colors duration-500`}>
@@ -398,7 +405,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
             </Button>
             <Button
               type="submit"
-              aria-describedby={manual && (issue || (text.trim() && videoId)) ? "youtube-review" : undefined}
+              aria-describedby={!manual ? "youtube-caption-check" : issue || (text.trim() && videoId) ? "youtube-review" : undefined}
               className="min-h-11 flex-1"
               disabled={(accountSave && !allowUpload) || reading || !!progress || (manual && (!!issue || !text.trim())) || !url.trim() || !isValidYoutubeUrl || isLoading || isLimitReached}
             >

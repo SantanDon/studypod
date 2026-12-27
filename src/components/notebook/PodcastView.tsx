@@ -1390,7 +1390,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
                 <p className="font-medium">{activeScript.segments[segmentIndex - 1]?.text}</p>
                 <blockquote className="leading-relaxed">{quote.quote}</blockquote>
                 {source && onOpenSource && (
-                  <button type="button" className="text-left underline underline-offset-4" onClick={() => openRecordedSource(source, quote.quote, lines)}>
+                  <button
+                    type="button"
+                    data-podcast-passage={JSON.stringify([safeNotebookId, currentPodcastId, source.id, segmentIndex])}
+                    className="text-left underline underline-offset-4"
+                    onClick={() => openRecordedSource(source, quote.quote, lines)}
+                  >
                     {lines ? "Open passage in" : "Open source"} {source.title}
                   </button>
                 )}

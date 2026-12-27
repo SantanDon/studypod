@@ -45,3 +45,26 @@ it("speaks Roman numbers in titles and keeps source text and prose intact", () =
   expect(narrationText(input)).toBe(" BOOK 1.\nBOOK 4. A tale\n## Chapter 9: Truth\nPart 10\nVolume 42\nBook IIII.\nThe book I read.\nPart I openly chose.");
   expect(bookSections(input, 6000)[0].text).toContain("BOOK I.");
 });
+
+it("labels commentary and dialogue without altering sections or narrated words", () => {
+  const intro = "INTRODUCTION AND ANALYSIS.\n\nAn editorial overview.";
+  const commentary = "BOOK VIII. A review of the argument.\nSome notes.";
+  const bridge = "\n\nPERSONS OF THE DIALOGUE.\n\nSocrates.";
+  const dialogue = "BOOK VIII.\nThe actual dialogue.";
+  const result = bookSections([intro, commentary + bridge, dialogue].join("\n\n"), 6000);
+  expect(result.map(section => section.text)).toEqual([intro, commentary + bridge, dialogue]);
+  expect(result[1].label).toBe("Commentary — BOOK VIII");
+  expect(result[2].label).toBe("Dialogue — BOOK VIII.");
+  expect(narrationText(result[2].text)).toBe("BOOK 8.\nThe actual dialogue.");
+});
+
+it("distinguishes commentary from a repeated main-text chapter without claiming a dialogue", () => {
+  const result = bookSections("COMMENTARY\n\nOverview.\n\nCHAPTER I. An explanation.\nNotes.\n\nCHAPTER I.\nActual story.", 6000);
+  expect(result[1].label).toBe("Commentary — CHAPTER I");
+  expect(result[2].label).toBe("Main text — CHAPTER I.");
+});
+
+it("does not infer commentary or dialogue from an adjacent contents list", () => {
+  const result = bookSections("Contents\nINTRODUCTION AND ANALYSIS.\nPERSONS OF THE DIALOGUE.\nBOOK I.\nBOOK II.\n\nBOOK I.\nActual story.", 6000);
+  expect(result.at(-1)?.label).toBe("BOOK I.");
+});

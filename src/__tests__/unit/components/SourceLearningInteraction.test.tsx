@@ -1,5 +1,6 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SourceContentViewer from '@/components/chat/SourceContentViewer';
 import SourcesSidebar from '@/components/notebook/SourcesSidebar';
@@ -101,15 +102,18 @@ describe('source learning passage and delivery', () => {
     const { container } = render(<SourcesSidebar notebookId="book" hasSource selectedCitation={video}
       returnToCitationOrigin="chat" onReturnToCitationOrigin={onReturn} onCitationClose={onClose} />);
     const watch = await screen.findByRole('link', { name: /Watch at 0:18 on YouTube/ });
-    expect(screen.getByRole('heading', { name: 'Garden class' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Garden class' })).toBeVisible();
     expect(screen.getAllByText('Garden class')).toHaveLength(1);
     expect(screen.getAllByText(/17 blue trays/)).toHaveLength(1);
     expect(screen.queryByTestId('youtube-transcript-timeline')).not.toBeInTheDocument();
     const line = container.querySelector('[data-cited-line="2"]');
+    expect(line).toHaveFocus();
+    expect(line).toHaveAccessibleName('Garden class, line 2');
+    expect(line).toHaveAccessibleDescription('The class used 17 blue trays.');
     expect(line).toHaveTextContent('The class used 17 blue trays.');
     expect(line).toContainElement(watch);
     expect(watch).toHaveAttribute('href', 'https://www.youtube.com/watch?v=ZZZZZZZZZZZ&t=18s');
-    watch.focus();
+    await userEvent.setup().tab();
     expect(watch).toHaveFocus();
     expect(screen.getAllByRole('button', { name: /Back to/ })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Back to Chat' }));
@@ -174,10 +178,18 @@ describe('source learning passage and delivery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open source Maple' }));
     rerender(<SourcesSidebar {...props} selectedCitation={setSelectedCitation.mock.calls.at(-1)![0]} />);
     expect(await screen.findByText('Tulips.')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Source: Maple' })).toHaveFocus();
 
     const cedar = { ...citation, source_id: 'cedar', source_title: 'Cedar', chunk_lines_to: 2 };
     rerender(<SourcesSidebar {...props} selectedCitation={cedar} />);
     expect(container.querySelector('[data-cited-line="2"]')).toHaveTextContent('The class kept 83 gold boxes.');
+    const line = screen.getByRole('group', { name: 'Cedar, line 2' });
+    expect(line).toHaveFocus();
+    expect(line).toHaveAccessibleDescription('The class kept 83 gold boxes.');
+    const back = screen.getByRole('button', { name: 'Back to source list' });
+    back.focus();
+    rerender(<SourcesSidebar {...props} selectedCitation={cedar} />);
+    expect(back).toHaveFocus();
     expect(screen.queryByText('Tulips.')).not.toBeInTheDocument();
 
     rerender(<SourcesSidebar {...props} selectedCitation={{ ...cedar, source_id: 'missing' }} />);

@@ -32,13 +32,46 @@ function isPlaceholderKey(key) {
   return !key || key.includes('Placeholder') || key.startsWith('AIzaSyA88_') || key.startsWith('AIzaSyB99_') || key.length < 20;
 }
 
-function createCaptionBudget() {
+function timedTextUrl(baseUrl, videoId) {
+  if (typeof baseUrl !== 'string') return null;
+  try {
+    const url = new URL(baseUrl, 'https://www.youtube.com');
+    if (!['https://www.youtube.com', 'https://youtube.com'].includes(url.origin)
+      || url.username || url.password || url.pathname !== '/api/timedtext'
+      || url.searchParams.getAll('v').length !== 1 || url.searchParams.get('v') !== videoId) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function offeredCaptionTracks(playerData, videoId) {
+  const details = playerData?.videoDetails;
+  const tracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+  if (!Array.isArray(tracks) || (details?.videoId && details.videoId !== videoId)) return [];
+  // A missing title can be filled by oEmbed, but never guess the video's identity.
+  if (!details?.title && details?.videoId !== videoId) return [];
+  return tracks.filter(track => timedTextUrl(track?.baseUrl, videoId));
+}
+
+function createCaptionBudget(videoId) {
   const deadline = Date.now() + YT_CAPTION_BUDGET;
   let blocked = false;
+  let triedVtt = false;
   const remaining = () => blocked ? 0 : Math.max(0, deadline - Date.now());
   return {
     remaining,
     get blocked() { return blocked; },
+    // At most one additional representation across all tracks and player attempts.
+    claimVtt(baseUrl) {
+      if (triedVtt || !remaining()) return false;
+      const params = timedTextUrl(baseUrl, videoId)?.searchParams;
+      if (!params || params.getAll('fmt').length > 1
+        || ![null, 'json3', 'srv1', 'srv2', 'srv3', 'ttml'].includes(params.get('fmt'))
+        || ['sparams', 'lsparams'].some(key => params.getAll(key).some(fields => fields.split(',').includes('fmt')))) return false;
+      triedVtt = true;
+      return true;
+    },
     async pause(ms) {
       const delay = Math.min(ms, remaining());
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
@@ -171,8 +204,9 @@ function parseXmlCaptions(xmlText) {
 async function recoverCaptionTracks(tracks, preferredLanguage, headers, budget) {
   return recoverYouTubeCaptions(tracks, {
     preferredLanguage,
+    claimVtt: budget.claimVtt,
     fetchText: async captionUrl => {
-      const response = await budget.fetch(captionUrl, { headers }, 'text');
+      const response = await budget.fetch(captionUrl, { headers, redirect: 'error' }, 'text');
       return response.ok ? response.data : null;
     },
     parseJson: parseJson3Captions,
@@ -297,7 +331,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
       const playerData = playerResponse.data;
       const playabilityStatus = playerData?.playabilityStatus || {};
       const videoDetails = playerData?.videoDetails || {};
-      const captionTracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      const captionTracks = offeredCaptionTracks(playerData, videoId);
       rememberMetadata(videoDetails, captionTracks);
       diagnostics.push({
         client: 'WEB',
@@ -309,7 +343,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
       });
 
       if (restricted(playabilityStatus.status)) return stop();
-      if (!videoDetails?.title) {
+      if (!videoDetails?.title && !captionTracks.length) {
         throw new Error(`WEB player unavailable: ${playabilityStatus.reason || playabilityStatus.status || 'missing video details'}`);
       }
 
@@ -388,7 +422,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
       const playerData = playerResponse.data;
       const playabilityStatus = playerData?.playabilityStatus || {};
       const videoDetails = playerData?.videoDetails || {};
-      const captionTracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      const captionTracks = offeredCaptionTracks(playerData, videoId);
       rememberMetadata(videoDetails, captionTracks);
       diagnostics.push({
         client: 'ANDROID',
@@ -400,7 +434,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
         availableLanguages: [...new Set(captionTracks.map(track => track.languageCode).filter(Boolean))],
       });
       if (restricted(playabilityStatus.status)) return stop();
-      if (!videoDetails?.title || playabilityStatus.status !== 'OK') {
+      if ((!videoDetails?.title && !captionTracks.length) || playabilityStatus.status !== 'OK') {
         const unavailableError = new Error(`ANDROID player unavailable: ${playabilityStatus.reason || playabilityStatus.status || 'missing video details'}`);
         unavailableError.definitive = !videoDetails?.title && /unavailable|private|removed/i.test(playabilityStatus.reason || '');
         throw unavailableError;
@@ -536,7 +570,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
       const playerData = playerResponse.data;
       const playabilityStatus = playerData?.playabilityStatus || {};
       const videoDetails = playerData?.videoDetails || {};
-      const captionTracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      const captionTracks = offeredCaptionTracks(playerData, videoId);
       rememberMetadata(videoDetails, captionTracks);
       diagnostics.push({
         client: 'MWEB',
@@ -549,7 +583,7 @@ async function extractWithRetry(videoId, budget, maxAttempts = 3, preferredLangu
       });
 
       if (restricted(playabilityStatus.status)) return stop();
-      if (!videoDetails?.title || playabilityStatus.status !== 'OK') {
+      if ((!videoDetails?.title && !captionTracks.length) || playabilityStatus.status !== 'OK') {
         throw new Error(`MWEB player unavailable: ${playabilityStatus.reason || playabilityStatus.status || 'missing video details'}`);
       }
 
@@ -672,7 +706,7 @@ async function performYouTubeExtraction({ url, preferredLanguage = 'en' }) {
   }
 
   let captionBlocked = false;
-  const budget = createCaptionBudget();
+  const budget = createCaptionBudget(videoId);
   const metadataRequest = fetchOEmbedMetadata(videoId, budget);
   if (!transcript?.length) {
     const nativeResult = await extractWithRetry(videoId, budget, 3, preferredLanguage);

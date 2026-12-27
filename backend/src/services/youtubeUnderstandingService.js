@@ -89,19 +89,25 @@ function parseWebVtt(text) {
 }
 
 export async function recoverYouTubeCaptions(tracks = [], {
-  preferredLanguage = 'en', fetchText, parseJson, parseXml, maxTracks = 2,
+  preferredLanguage = 'en', fetchText, parseJson, parseXml, maxTracks = 2, claimVtt,
 } = {}) {
   const remaining = Array.isArray(tracks) ? tracks.filter(track => track?.baseUrl) : [];
   for (let attempt = 0; remaining.length && attempt < maxTracks; attempt += 1) {
     const track = selectCaptionTrack(remaining, preferredLanguage);
     remaining.splice(remaining.indexOf(track), 1);
     let previousUrl;
-    for (const format of ['json3', null]) {
+    let unreadable = false;
+    for (const format of ['json3', null, 'vtt']) {
       try {
+        if (format === 'vtt' && (!unreadable || !claimVtt?.(track.baseUrl))) continue;
         const url = buildYouTubeCaptionUrl(track.baseUrl, format);
         if (url === previousUrl) continue;
         previousUrl = url;
+        unreadable = false;
         const text = (await fetchText(url))?.trim();
+        // Only negotiate another format after an empty success or a recognizable
+        // caption document. HTTP errors return null, never treat notices as cues.
+        unreadable = text === '' || CAPTION_XML_ROOT.test(text) || (text?.startsWith('{') && /"events"\s*:\s*\[/.test(text));
         if (!text) continue;
         const isJson = text.startsWith('{');
         const isVtt = /^WEBVTT(?:[ \t]|[\r\n])/.test(text);

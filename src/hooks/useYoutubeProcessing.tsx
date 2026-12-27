@@ -108,7 +108,7 @@ export const useYoutubeProcessing = () => {
       const isMetadataOnly = result.metadata.transcriptStatus === "metadata_only";
       const recoveryHint = result.metadata.availabilityReason === "YouTube requires human verification."
         ? "YouTube requires human verification. Paste captions or transcribe a recording on this device."
-        : "Paste captions, transcribe a recording on this device or try another language.";
+        : "Paste captions, import a subtitle file or transcribe a recording on this device.";
       if (duplicateSource && isMetadataOnly) {
         onMissingCaptions?.();
         toast({

@@ -56,7 +56,7 @@ async function saveSection(folder: FileSystemDirectoryHandle, name: string, blob
   }
 }
 
-export function BrowserAudiobook({ sources }: { sources: Source[] }) {
+export function BrowserAudiobook({ sources, listenerScope }: { sources: Source[]; listenerScope?: string }) {
   const directoryPicker = (window as Window & {
     showDirectoryPicker?: (opts: {mode: "readwrite"}) => Promise<FileSystemDirectoryHandle>;
   }).showDirectoryPicker;
@@ -65,6 +65,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
     isSourceUsableForGroundedWork(source) && source.processing_status !== "degraded" &&
     canRead(source.content || "")
   ), [sources]);
+  const [listening, setListening] = useState(false);
   const [local, setLocal] = useState<{id: string; title: string; content: string}>();
   const [selected, setSelected] = useState("");
   const [index, setIndex] = useState(0);
@@ -72,7 +73,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [audio, setAudio] = useState<{url: string; title: string; name: string; savedIn?: SavedFolder[]}>();
-  // Never persist directory handles, book text or progress outside this panel.
+  // Never persist directory handles, book text or generation progress outside this panel.
   const [session, setSession] = useState<SaveSession>();
   const [downloadRequested, setDownloadRequested] = useState(false);
   const playbackHint = useId();
@@ -217,6 +218,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
       event.target.value = "";
       if (file) void open(file);
     }} />
+    <div hidden={listening} className="space-y-4">
     <div className="space-y-4 rounded-2xl border bg-card p-4">
       {canResume && <div className="space-y-2">
         {progress}
@@ -288,6 +290,7 @@ export function BrowserAudiobook({ sources }: { sources: Source[] }) {
         </p>
       </div>
     </div>}
-    <SavedAudiobook key={book?.id} player={playlist} onPlay={() => recording.current?.pause()} />
+    </div>
+    <SavedAudiobook disabled={busy} onOpenChange={setListening} key={JSON.stringify([book?.id, listenerScope])} listenerScope={listenerScope} player={playlist} onPlay={() => recording.current?.pause()} />
   </section>;
 }
