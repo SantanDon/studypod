@@ -165,7 +165,8 @@ describe('ChatInput Component', () => {
     });
 
     const firstPrompt = screen.getByRole('button', { name: 'Suggested question: What is AI?' });
-    expect(firstPrompt).toHaveAttribute('title', 'What is AI?');
+    expect(firstPrompt).not.toHaveAccessibleDescription();
+    expect(firstPrompt).not.toHaveAttribute('title');
     expect(firstPrompt).toHaveClass('whitespace-normal', 'break-words', 'leading-snug');
     expect(screen.getByRole('region', { name: 'Suggested learning questions' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Suggested learning questions' })).toHaveClass('flex-wrap');
@@ -194,7 +195,8 @@ describe('ChatInput Component', () => {
 
     const practiceButton = screen.getByRole('button', { name: 'Suggested question: Test my understanding' });
     expect(practiceButton).toHaveTextContent('Test my understanding');
-    expect(practiceButton).toHaveAttribute('title', practicePrompt);
+    expect(practiceButton).not.toHaveAccessibleDescription();
+    expect(practiceButton).not.toHaveAttribute('title');
     await user.click(practiceButton);
 
     expect(mockOnExampleQuestionClick).toHaveBeenCalledWith(practicePrompt);
@@ -206,7 +208,8 @@ describe('ChatInput Component', () => {
     render(<ChatInput {...defaultProps} exampleQuestions={[chapterPrompt]} />);
 
     const chapterButton = screen.getByRole('button', { name: 'Suggested question: Test this chapter' });
-    expect(chapterButton).toHaveAttribute('title', chapterPrompt);
+    expect(chapterButton).not.toHaveAccessibleDescription();
+    expect(chapterButton).not.toHaveAttribute('title');
     await user.click(chapterButton);
 
     expect(mockOnExampleQuestionClick).toHaveBeenCalledWith(chapterPrompt);
