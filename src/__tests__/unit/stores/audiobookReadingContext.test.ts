@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useAudiobookStore } from '@/stores/audiobookStore';
+import { audiobookWorkspace } from '@/stores/audiobookStore';
+
+const readerWorkspace = audiobookWorkspace(JSON.stringify(['account', 'reader']));
 
 const readingContext = {
   audiobookId: 'audio-1',
@@ -15,21 +17,21 @@ const readingContext = {
 
 beforeEach(() => {
   localStorage.clear();
-  useAudiobookStore.setState({ readingContextByNotebook: {} });
+  readerWorkspace.setState({ readingContextByNotebook: {} });
 });
 
 describe('audiobook reading context persistence', () => {
   it('persists validated reading context so chapter prompts survive reload', () => {
-    useAudiobookStore.getState().setReadingContext('notebook-1', readingContext);
+    readerWorkspace.getState().setReadingContext('notebook-1', readingContext);
 
-    expect(useAudiobookStore.getState().readingContextByNotebook['notebook-1']).toEqual(readingContext);
-    const saved = JSON.parse(localStorage.getItem('studypod:audiobook-workspace') || '{}');
+    expect(readerWorkspace.getState().readingContextByNotebook['notebook-1']).toEqual(readingContext);
+    const saved = JSON.parse(localStorage.getItem(readerWorkspace.persist.getOptions().name) || '{}');
     expect(saved.version).toBe(6);
     expect(saved.state.readingContextByNotebook).toEqual({ 'notebook-1': readingContext });
   });
 
   it('restores same-version context during hydration', async () => {
-    localStorage.setItem('studypod:audiobook-workspace', JSON.stringify({
+    localStorage.setItem(readerWorkspace.persist.getOptions().name, JSON.stringify({
       state: {
         selectedVoice: 'immersive_narrator',
         selectedStyle: 'auto',
@@ -43,22 +45,22 @@ describe('audiobook reading context persistence', () => {
       version: 6,
     }));
 
-    await useAudiobookStore.persist.rehydrate();
+    await readerWorkspace.persist.rehydrate();
 
-    expect(useAudiobookStore.getState().readingContextByNotebook).toEqual({ 'notebook-1': readingContext });
-    const saved = JSON.parse(localStorage.getItem('studypod:audiobook-workspace') || '{}');
+    expect(readerWorkspace.getState().readingContextByNotebook).toEqual({ 'notebook-1': readingContext });
+    const saved = JSON.parse(localStorage.getItem(readerWorkspace.persist.getOptions().name) || '{}');
     expect(saved.version).toBe(6);
     expect(saved.state.readingContextByNotebook).toEqual({ 'notebook-1': readingContext });
   });
 
   it('discards older saved context until the current player validates it', async () => {
-    localStorage.setItem('studypod:audiobook-workspace', JSON.stringify({
+    localStorage.setItem(readerWorkspace.persist.getOptions().name, JSON.stringify({
       state: { notebookId: 'notebook-1', readingContextByNotebook: { 'notebook-1': readingContext } },
       version: 5,
     }));
 
-    await useAudiobookStore.persist.rehydrate();
+    await readerWorkspace.persist.rehydrate();
 
-    expect(useAudiobookStore.getState().readingContextByNotebook).toEqual({});
+    expect(readerWorkspace.getState().readingContextByNotebook).toEqual({});
   });
 });

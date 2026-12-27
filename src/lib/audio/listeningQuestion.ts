@@ -74,32 +74,36 @@ export const buildAudioListeningQuestionMessage = (
   });
 };
 
-const storageKey = (notebookId: string) => `${STORAGE_PREFIX}${notebookId}`;
+export type QueuedListeningQuestion = AudioListeningQuestionRequest & { listener: string };
+
+const storageKey = (notebookId: string, listener: string) =>
+  STORAGE_PREFIX + JSON.stringify([listener, notebookId]);
 
 export const queueAudioListeningQuestion = (
-  request: AudioListeningQuestionRequest,
+  request: QueuedListeningQuestion,
 ) => {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.setItem(
-      storageKey(request.notebookId),
+      storageKey(request.notebookId, request.listener),
       JSON.stringify(request),
     );
   } catch {
     // The event still provides a best-effort path when session storage is unavailable.
   }
   window.dispatchEvent(
-    new CustomEvent<AudioListeningQuestionRequest>(AUDIO_LISTENING_QUESTION_EVENT, {
+    new CustomEvent<QueuedListeningQuestion>(AUDIO_LISTENING_QUESTION_EVENT, {
       detail: request,
     }),
   );
 };
 
 export const consumeQueuedAudioListeningQuestion = (
-  notebookId?: string,
-): AudioListeningQuestionRequest | null => {
-  if (!notebookId || typeof window === "undefined") return null;
-  const key = storageKey(notebookId);
+  notebookId: string | undefined,
+  listener: string | null,
+): QueuedListeningQuestion | null => {
+  if (!listener || !notebookId || typeof window === "undefined") return null;
+  const key = storageKey(notebookId, listener);
   let raw: string | null = null;
   try {
     raw = window.sessionStorage.getItem(key);
@@ -109,9 +113,10 @@ export const consumeQueuedAudioListeningQuestion = (
   }
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as AudioListeningQuestionRequest;
+    const parsed = JSON.parse(raw) as QueuedListeningQuestion;
     if (
       !parsed ||
+      parsed.listener !== listener ||
       parsed.notebookId !== notebookId ||
       !parsed.sourceId ||
       !parsed.chapterId ||
@@ -125,10 +130,10 @@ export const consumeQueuedAudioListeningQuestion = (
   }
 };
 
-export const clearQueuedAudioListeningQuestion = (notebookId?: string) => {
-  if (!notebookId || typeof window === "undefined") return;
+export const clearQueuedAudioListeningQuestion = (notebookId: string, listener: string) => {
+  if (!listener || !notebookId || typeof window === "undefined") return;
   try {
-    window.sessionStorage.removeItem(storageKey(notebookId));
+    window.sessionStorage.removeItem(storageKey(notebookId, listener));
   } catch {
     // Best effort only.
   }

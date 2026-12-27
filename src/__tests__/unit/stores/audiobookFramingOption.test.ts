@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAudiobookStore } from '@/stores/audiobookStore';
+import { audiobookWorkspace } from '@/stores/audiobookStore';
+
+const readerWorkspace = audiobookWorkspace(JSON.stringify(['account', 'reader']));
 
 beforeEach(() => {
   localStorage.clear();
-  useAudiobookStore.setState({ includeFraming: false, currentBookId: null });
+  readerWorkspace.setState({ includeFraming: false, currentBookId: null });
 });
 
 describe('audiobook framing preference', () => {
   it('defaults to faithful source-only narration and persists explicit opt-in', () => {
-    expect(useAudiobookStore.getState().includeFraming).toBe(false);
+    expect(readerWorkspace.getState().includeFraming).toBe(false);
 
-    useAudiobookStore.getState().setIncludeFraming(true);
+    readerWorkspace.getState().setIncludeFraming(true);
 
-    expect(useAudiobookStore.getState().includeFraming).toBe(true);
-    const saved = JSON.parse(localStorage.getItem('studypod:audiobook-workspace') || '{}');
+    expect(readerWorkspace.getState().includeFraming).toBe(true);
+    const saved = JSON.parse(localStorage.getItem(readerWorkspace.persist.getOptions().name) || '{}');
     expect(saved.state.includeFraming).toBe(true);
   });
 });
@@ -21,9 +23,9 @@ describe('audiobook framing preference', () => {
 describe('audiobook book selection', () => {
   it('does not publish a store update when clearing an already empty selection', () => {
     const listener = vi.fn();
-    const unsubscribe = useAudiobookStore.subscribe(listener);
+    const unsubscribe = readerWorkspace.subscribe(listener);
 
-    useAudiobookStore.getState().setCurrentBookId(null);
+    readerWorkspace.getState().setCurrentBookId(null);
 
     expect(listener).not.toHaveBeenCalled();
     unsubscribe();

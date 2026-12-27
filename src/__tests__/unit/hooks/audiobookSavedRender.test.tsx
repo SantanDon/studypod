@@ -1,7 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { triggerAudiobookDownload, useSavedAudiobookRender } from "../../../components/notebook/AudiobookView";
-import { useAudiobookStore } from "@/stores/audiobookStore";
+import { audiobookWorkspace } from "@/stores/audiobookStore";
+
+const readerWorkspace = audiobookWorkspace(JSON.stringify(['account', 'reader']));
 const headers = () => ({ Authorization: "Bearer unit-owner" });
 const props = { identity: "owner:notebook:source", fileName: "owned book.pdf", hasLocalJob: false, authHeaders: headers };
 const manifest = { fileName: props.fileName, renderId: "saved-render", status: "completed", final: { ready: true, url: "/api/owned-download" }, listenerState: { currentChapterId: "chapter-2", playbackRate: 1.5, currentTimeSeconds: 20 }, bookmarks: [{ id: "saved-bookmark" }] };
@@ -27,12 +29,12 @@ describe("audiobook download handoff", () => {
 });
 describe("owner saved audiobook discovery", () => {
  it("recovers cloud render, listener state and bookmarks without creating browser jobs", async () => {
-  const before = useAudiobookStore.getState().jobs;
+  const before = readerWorkspace.getState().jobs;
   const fetch = vi.fn().mockResolvedValue(response(manifest)); vi.stubGlobal("fetch", fetch);
   const { result } = renderHook(() => useSavedAudiobookRender(props));
   await waitFor(() => expect(result.current.manifest).toEqual(manifest));
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining("owned%20book.pdf/playback-manifest"), expect.objectContaining({ credentials: "include", cache: "no-store", headers: headers() }));
-  expect(useAudiobookStore.getState().jobs).toBe(before);
+  expect(readerWorkspace.getState().jobs).toBe(before);
  });
  it.each([404, 200])("allows new creation when no saved render exists (%s)", async status => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ fileName: props.fileName, renderId: null }, status)));
@@ -65,13 +67,13 @@ describe("owner saved audiobook discovery", () => {
  });
  it("preserves a newer local execution even when old discovery completes", async () => {
   const old = deferred(); const fetch = vi.fn().mockReturnValue(old.promise); vi.stubGlobal("fetch", fetch);
-  const before = useAudiobookStore.getState().jobs;
+  const before = readerWorkspace.getState().jobs;
   const { result, rerender } = renderHook(input => useSavedAudiobookRender(input), { initialProps: props });
   rerender({ ...props, hasLocalJob: true });
   await act(async () => old.resolve(response(manifest)));
   expect(result.current.manifest).toBeNull(); expect(result.current.loading).toBe(false);
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
-  expect(useAudiobookStore.getState().jobs).toBe(before);
+  expect(readerWorkspace.getState().jobs).toBe(before);
  });
  it("rejects a mismatched source manifest", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ ...manifest, fileName: "another-book.pdf" })));

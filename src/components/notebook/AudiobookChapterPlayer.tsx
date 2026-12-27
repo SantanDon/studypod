@@ -33,7 +33,8 @@ import { Input } from "@/components/ui/input";
 import { formatChapterTitle, formatDisplayTitle } from "@/lib/utils/displayTitle";
 import { queueAudioListeningQuestion } from "@/lib/audio/listeningQuestion";
 import { getPlayableChapterPosition } from "@/lib/audio/readingContext";
-import { useAudiobookStore } from "@/stores/audiobookStore";
+import { useStore } from "zustand";
+import { useAudiobookWorkspace } from "@/hooks/useAudiobookWorkspace";
 import {
   adjacentPlayableAudiobookChapter,
   calculateAudiobookProgress,
@@ -216,7 +217,8 @@ export default function AudiobookChapterPlayer({
   onSectionOptions,
   onAudioDeleted,
 }: AudiobookChapterPlayerProps) {
-  const setReadingContext = useAudiobookStore((state) => state.setReadingContext);
+  const { listener, store: audiobookStore } = useAudiobookWorkspace();
+  const setReadingContext = useStore(audiobookStore, (state) => state.setReadingContext);
   const [manifest, setManifest] = useState<AudiobookPlaybackManifest | null>(
     null,
   );
@@ -408,7 +410,7 @@ export default function AudiobookChapterPlayer({
   useEffect(() => {
     const clearOwnedContext = () => {
       const owner = readingContextOwnerRef.current;
-      const context = useAudiobookStore.getState().readingContextByNotebook[notebookId];
+      const context = audiobookStore.getState().readingContextByNotebook[notebookId];
       if (ownsAudiobookReadingContext(context, owner)) {
         setReadingContext(notebookId, null);
       }
@@ -440,7 +442,7 @@ export default function AudiobookChapterPlayer({
       isPlaying,
     });
     readingContextOwnerRef.current = owner;
-  }, [manifest, selectedChapter, notebookId, sourceId, title, renderId, fileName, listenerState.progressPercent, isPlaying, setReadingContext]);
+  }, [manifest, selectedChapter, notebookId, sourceId, title, renderId, fileName, listenerState.progressPercent, isPlaying, setReadingContext, audiobookStore]);
 
   useEffect(() => {
     const audioUrl = selectedChapter?.audioUrl;
@@ -583,13 +585,14 @@ export default function AudiobookChapterPlayer({
     const question = askQuestion.trim();
     const currentManifest = manifestRef.current;
     const chapterId = selectedChapterIdRef.current;
-    if (!question || !currentManifest || !chapterId) return;
+    if (!listener || !question || !currentManifest || !chapterId) return;
     const chapter = currentManifest.chapters.find((item) => item.id === chapterId);
     if (!chapter) return;
     const playablePosition = getPlayableChapterPosition(currentManifest, chapter.id);
     if (!playablePosition) return;
 
     queueAudioListeningQuestion({
+      listener,
       notebookId,
       sourceId,
       sourceTitle: formatDisplayTitle(title, currentManifest.title || "Audiobook"),
@@ -609,7 +612,7 @@ export default function AudiobookChapterPlayer({
     setAskQuestion("");
     setAskOpen(false);
     toast.success("Question sent to StudyPod chat");
-  }, [askQuestion, currentTime, notebookId, sourceId, title]);
+  }, [listener, askQuestion, currentTime, notebookId, sourceId, title]);
 
   useEffect(() => {
     const persistBeforeLeaving = () => {

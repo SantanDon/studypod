@@ -19,7 +19,8 @@ import ChatEvidenceScope, { ChatEvidenceScopeValue } from './ChatEvidenceScope';
 import { Citation, EnhancedChatMessage } from '@/types/message';
 import { IMMERSIVE_PROMPTS, BOOKMARK_PROMPTS, CHAT_FOLLOW_UP_PROMPTS } from '@/config/prompts';
 import { useToast } from '@/hooks/use-toast';
-import { useAudiobookStore } from '@/stores/audiobookStore';
+import { useStore } from 'zustand';
+import { useAudiobookWorkspace } from '@/hooks/useAudiobookWorkspace';
 import type { AudiobookReadingContext } from '@/stores/audiobookStore';
 import { getReadingFollowUpPrompts, getVisibleChatQuestion, withAudiobookReadingContext } from '@/lib/audio/readingContext';
 import {
@@ -32,8 +33,10 @@ import {
   buildAudioListeningQuestionMessage,
   clearQueuedAudioListeningQuestion,
   consumeQueuedAudioListeningQuestion,
-  type AudioListeningQuestionRequest,
+  type QueuedListeningQuestion,
 } from '@/lib/audio/listeningQuestion';
+import { VideoChatRecovery } from './TranscriptRecoveryDialog';
+import { formatDisplayTitle } from '@/lib/utils/displayTitle';
 import AddSourcesDialog from './AddSourcesDialog';
 import {
   SOURCE_LEARNING_QUESTION_EVENT,
@@ -110,13 +113,19 @@ interface ChatAreaProps {
 
 
 
-const ChatArea = ({
+const ChatArea = (props: ChatAreaProps) => {
+  const workspace = useAudiobookWorkspace();
+  return <ListenerChat key={workspace.listener} {...props} workspace={workspace} />;
+};
+
+const ListenerChat = ({
+  workspace: { listener, store },
   hasSource,
   notebookId,
   notebook,
   activeSourceId,
   onCitationClick
-}: ChatAreaProps) => {
+}: ChatAreaProps & { workspace: ReturnType<typeof useAudiobookWorkspace> }) => {
   const [message, setMessage] = useState('');
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const learningDraftRef = useRef<SourceLearningDraft | null>(null);
@@ -134,7 +143,7 @@ const ChatArea = ({
   const { toast } = useToast();
   const [isShareOpen, setIsShareOpen] = useState(false);
   const retryHandlerRef = useRef<((request: ChatMessageRequest) => void) | null>(null);
-  const readingContext = useAudiobookStore((state) => notebookId
+  const readingContext = useStore(store, (state) => notebookId
     ? state.readingContextByNotebook?.[notebookId]
     : undefined);
   
@@ -166,13 +175,19 @@ const ChatArea = ({
   const sourceCount = sources?.length || 0;
   const activeSource = sources?.find((source) => source.id === activeSourceId) || null;
   const activeSourceUsable = activeSource ? isSourceUsableForGroundedChat(activeSource) : false;
-  const draftStorageKey = notebookId ? `studypod:chat-draft:${notebookId}` : null;
+  const draftStorageKey = notebookId && listener
+    ? 'studypod:chat-draft:' + JSON.stringify([listener, notebookId])
+    : null;
 
   const hasReadySource = sources?.some(isSourceUsableForGroundedChat) || false;
-  const hasMetadataOnlySource = sources?.some((source) => {
+  const missingVideo = sources?.find((source) => {
+    if (chatScope === 'active' && source.id !== activeSourceId) return false;
     const metadata = parseSourceProcessingMetadata(source.metadata);
     return source.type === 'youtube' && metadata.transcriptStatus === 'metadata_only';
-  }) || false;
+  });
+  const savedVideoId = parseSourceProcessingMetadata(missingVideo?.metadata).videoId;
+  const videoLink = missingVideo?.url || (typeof savedVideoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(savedVideoId)
+    ? 'https://www.youtube.com/watch?v=' + savedVideoId : '');
   const hasProcessingSource = sources?.some((source) => {
     const status = getSourceProcessingStatus(source);
     return status === 'pending' || status === 'uploading' || status === 'extracting' || status === 'processing' || status === 'indexing';
@@ -183,7 +198,13 @@ const ChatArea = ({
 
   const isChatDisabled = sourceCount === 0 || !hasReadySource || (chatScope === 'active' && !activeSourceUsable);
 
-  // Track when we send a message to show loading state
+  const recovery = isChatDisabled && notebookId && missingVideo && videoLink && (
+    <VideoChatRecovery
+      key={JSON.stringify([notebookId, missingVideo.id, videoLink])}
+      notebookId={notebookId}
+      video={{ id: missingVideo.id, title: formatDisplayTitle(missingVideo.title, 'YouTube video'), url: videoLink }}
+    />
+  );
 
   // Ref for auto-scrolling to the most recent message
   const latestMessageRef = useRef<HTMLDivElement>(null);
@@ -361,11 +382,11 @@ const ChatArea = ({
     return () => { retryHandlerRef.current = null; };
   }, [failedMessage, handleSendMessage, notebookId, usableReadingContext]);
 
-  const handleAudioListeningQuestion = useCallback((request: AudioListeningQuestionRequest) => {
-    if (!notebookId || request.notebookId !== notebookId) return;
+  const handleAudioListeningQuestion = useCallback((request: QueuedListeningQuestion) => {
+    if (!listener || request.listener !== listener || !notebookId || request.notebookId !== notebookId) return;
     const requestedSource = sources?.find((source) => source.id === request.sourceId);
     const questionMessage = buildAudioListeningQuestionMessage(request);
-    clearQueuedAudioListeningQuestion(notebookId);
+    clearQueuedAudioListeningQuestion(notebookId, listener);
     setChatMode('study');
     setChatScope('all');
     setHasExplicitAllScope(false);
@@ -380,23 +401,23 @@ const ChatArea = ({
     }
 
     void handleSendMessage(questionMessage, [request.sourceId]);
-  }, [handleSendMessage, notebookId, sources, toast]);
+  }, [listener, handleSendMessage, notebookId, sources, toast]);
 
   useEffect(() => {
     if (!notebookId) return;
 
-    const queued = consumeQueuedAudioListeningQuestion(notebookId);
+    const queued = consumeQueuedAudioListeningQuestion(notebookId, listener);
     if (queued) handleAudioListeningQuestion(queued);
 
     const onAudioQuestion = (event: Event) => {
-      const request = (event as CustomEvent<AudioListeningQuestionRequest>).detail;
+      const request = (event as CustomEvent<QueuedListeningQuestion>).detail;
       if (!request || request.notebookId !== notebookId) return;
       handleAudioListeningQuestion(request);
     };
 
     window.addEventListener(AUDIO_LISTENING_QUESTION_EVENT, onAudioQuestion);
     return () => window.removeEventListener(AUDIO_LISTENING_QUESTION_EVENT, onAudioQuestion);
-  }, [handleAudioListeningQuestion, notebookId]);
+  }, [listener, handleAudioListeningQuestion, notebookId]);
 
   const handleSourceLearningQuestion = useCallback((request: SourceLearningQuestionRequest) => {
     if (!notebookId || !claimSourceLearningQuestion(request, notebookId)) return;
@@ -513,8 +534,8 @@ const ChatArea = ({
         return "Sources are still processing...";
       } else if (hasFailedSource) {
         return "Source extraction failed. Add or retry a source to chat.";
-      } else if (hasMetadataOnlySource) {
-        return "This YouTube source has metadata only. Add a transcript-backed source to chat.";
+      } else if (missingVideo) {
+        return "Add a transcript to start chatting.";
       } else {
         return "Add a ready source to chat...";
       }
@@ -618,7 +639,7 @@ const ChatArea = ({
             </div>
           )}
           <ScrollArea className="notebook-chat-history flex-1 h-full bg-background dark:bg-background" ref={scrollAreaRef}>
-             {!hasConversation && showDescription && (
+             {!recovery && !hasConversation && showDescription && (
                <div className="mx-auto max-w-3xl px-5 pt-4 sm:px-8">
                  <div className="rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm leading-6 text-foreground">
                    {isGenerating ? (
@@ -632,7 +653,7 @@ const ChatArea = ({
                  </div>
                </div>
              )}
-             {!hasConversation && (
+             {!recovery && !hasConversation && (
                <SovereignChatIntro onPromptClick={handleExampleQuestionClick} />
              )}
 
@@ -704,7 +725,7 @@ const ChatArea = ({
 
           {notebookId && <StudioAudioCommandCard notebookId={notebookId} sources={sources || []} />}
           {/* Chat Input - Fixed at bottom */}
-          <ChatInput 
+          {recovery || <ChatInput
             message={message}
             onMessageChange={handleMessageChange}
             onSend={() => handleSendMessage()}
@@ -720,7 +741,7 @@ const ChatArea = ({
             onExampleQuestionClick={handleExampleQuestionClick}
             placeholder={getPlaceholderText()}
             remainingMessages={isGuest ? messagesRemaining : undefined}
-          />
+          />}
         </div> :
     // Empty State
     <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 overflow-hidden bg-background dark:bg-background">

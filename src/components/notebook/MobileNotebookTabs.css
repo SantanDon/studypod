@@ -5,7 +5,8 @@
 /* While reading a citation, keep the tab bar and return action in reach.
    Restore the notebook tools immediately when leaving the passage. */
 @media (max-width: 40rem), (max-height: 36rem) {
-  [data-notebook-view]:has(.mobile-notebook-tabs[data-reading-passage]) > :is(header, [data-guest-banner]) {
+  [data-notebook-view]:has(.mobile-notebook-tabs[data-reading-passage]) > header > [data-notebook-tools],
+  [data-notebook-view]:has(.mobile-notebook-tabs[data-reading-passage]) > [data-guest-banner] {
     display: none;
   }
 }

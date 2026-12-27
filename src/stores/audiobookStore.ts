@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { createStore } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type AudiobookJobStatus = 'processing' | 'paused' | 'completed' | 'failed' | 'cancelled';
@@ -75,7 +75,6 @@ interface AudiobookState {
   isGenerating: boolean;
   currentChapterId: string | null;
   currentBookId: string | null;
-  audioUrl: string | null;
   notebookId: string | null;
   jobs: Record<string, AudiobookJob>;
   pronunciationsByBook: Record<string, PronunciationEntry[]>;
@@ -90,7 +89,6 @@ interface AudiobookState {
   setGenerating: (isGenerating: boolean) => void;
   setCurrentChapterId: (id: string | null) => void;
   setCurrentBookId: (id: string | null) => void;
-  setAudioUrl: (url: string | null) => void;
   setNotebookId: (id: string | null) => void;
   setPronunciations: (bookId: string, entries: PronunciationEntry[]) => void;
   upsertJob: (job: AudiobookJob) => void;
@@ -98,7 +96,7 @@ interface AudiobookState {
   clearJob: (bookId: string, expectedJobId?: string) => void;
 }
 
-export const useAudiobookStore = create<AudiobookState>()(
+const createWorkspace = (name: string | null) => createStore<AudiobookState>()(
   persist(
     (set) => ({
       selectedVoice: 'immersive_narrator',
@@ -109,7 +107,6 @@ export const useAudiobookStore = create<AudiobookState>()(
       isGenerating: false,
       currentChapterId: null as string | null,
       currentBookId: null as string | null,
-      audioUrl: null as string | null,
       notebookId: null as string | null,
       jobs: {},
       pronunciationsByBook: {},
@@ -131,7 +128,6 @@ export const useAudiobookStore = create<AudiobookState>()(
       setCurrentBookId: (id) => set((state) =>
         state.currentBookId === id ? state : { currentBookId: id },
       ),
-      setAudioUrl: (url) => set({ audioUrl: url }),
       setNotebookId: (id) => set({ notebookId: id }),
       setPronunciations: (bookId, entries) => set((state) => ({
         pronunciationsByBook: { ...state.pronunciationsByBook, [bookId]: entries },
@@ -150,7 +146,8 @@ export const useAudiobookStore = create<AudiobookState>()(
       }),
     }),
     {
-      name: 'studypod:audiobook-workspace',
+      name: name ?? 'unresolved',
+      ...(name ? {} : { storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } }),
       version: 6,
       migrate: (persisted, version) => {
         const state = (persisted || {}) as Partial<AudiobookState>;
@@ -177,3 +174,18 @@ export const useAudiobookStore = create<AudiobookState>()(
     },
   ),
 );
+
+// A callback retains its original store even if another listener opens the same
+// notebook before the request finishes. Never claim the old ownerless record.
+const workspaces = new Map<string, ReturnType<typeof createWorkspace>>();
+
+export function audiobookWorkspace(listener: string | null) {
+  if (!listener || typeof window === 'undefined') return createWorkspace(null);
+  const name = 'studypod:audiobook-workspace:' + listener;
+  let store = workspaces.get(name);
+  if (!store) {
+    store = createWorkspace(name);
+    workspaces.set(name, store);
+  }
+  return store;
+}

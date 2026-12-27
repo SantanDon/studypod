@@ -47,7 +47,7 @@ describe('saved YouTube transcript', () => {
 
   it.each(['Cancel', 'Escape'])('returns focus without saving on %s', async (action) => {
     render(<SourcesSidebar notebookId="book" hasSource />);
-    expect(screen.getByText('Metadata only')).toBeVisible();
+    expect(screen.getByText('Needs transcript')).toBeVisible();
     expect(screen.getByText('1 video transcript ready')).toHaveAttribute('role', 'status');
     expect(screen.getByText('Timestamped')).toBeVisible();
     const button = screen.getByRole('button', { name: /Add transcript for/ });

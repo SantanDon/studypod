@@ -23,8 +23,7 @@ import RenameSourceDialog from "./RenameSourceDialog";
 import { useSources } from "@/hooks/useSources";
 import { useSourceDelete } from "@/hooks/useSourceDelete";
 import { useWebsiteProcessing } from "@/hooks/useWebsiteProcessing";
-import { useYoutubeProcessing } from "@/hooks/useYoutubeProcessing";
-import YouTubeUrlInput from "./YouTubeUrlInput";
+import { TranscriptRecoveryDialog, type SavedVideo } from "./TranscriptRecoveryDialog";
 import { Citation } from "@/types/message";
 import { LocalSource, localStorageService } from "@/services/localStorageService";
 import { useDocumentProcessing } from "@/hooks/useDocumentProcessing";
@@ -72,25 +71,6 @@ function parseSourceMetadata(source: Source): SourceMetadata {
 
 function needsTranscript(source: Source) {
   return source.type === "youtube" && parseSourceMetadata(source).transcriptStatus === "metadata_only";
-}
-
-type SavedVideo = { id: string; title: string; url: string; trigger: HTMLButtonElement };
-
-function TranscriptRecoveryDialog({ video, notebookId, onClose }: {
-  video: SavedVideo;
-  notebookId: string;
-  onClose: () => void;
-}) {
-  const { recoverYoutubeTranscript } = useYoutubeProcessing();
-  return (
-    <YouTubeUrlInput
-      open
-      savedVideo={video}
-      onOpenChange={open => { if (!open) onClose(); }}
-      onSubmit={(url, _language, text, localSpeech) =>
-        recoverYoutubeTranscript(video.id, notebookId, url, text ?? "", localSpeech)}
-    />
-  );
 }
 
 interface SourcesSidebarProps {
@@ -329,7 +309,7 @@ const SourcesSidebar = ({
             className="text-[10px] font-medium rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
             title={metadata.extractionWarning || "Add a transcript to use this video in Chat and Studio."}
           >
-            Metadata only
+            Needs transcript
           </span>
         );
       }

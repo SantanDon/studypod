@@ -3,14 +3,19 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ChatArea from '@/components/notebook/ChatArea';
 import { createSourceLearningQuestion, queueSourceLearningQuestion, SOURCE_LEARNING_QUESTION_EVENT } from '@/lib/sources/sourceLearningQuestion';
-import { AUDIO_LISTENING_QUESTION_EVENT } from '@/lib/audio/listeningQuestion';
-import { useAudiobookStore } from '@/stores/audiobookStore';
+import { AUDIO_LISTENING_QUESTION_EVENT, queueAudioListeningQuestion } from '@/lib/audio/listeningQuestion';
+import { audiobookWorkspace } from '@/stores/audiobookStore';
 
-type TestSource = { id: string; title: string; type: string; content: string; processing_status: string };
+const listener = JSON.stringify(['account', 'reader']);
+const draftKey = (book: string) => 'studypod:chat-draft:' + JSON.stringify([listener, book]);
+const readerWorkspace = audiobookWorkspace(listener);
+
+type TestSource = { metadata?: object; url?: string; id: string; title: string; type: string; content: string; processing_status: string };
 type TestInputProps = { message: string; onMessageChange: (message: string) => void; onSend: () => void };
-const state = vi.hoisted(() => ({ send: vi.fn(), toast: vi.fn(), retry: null as null | ((request: unknown) => void), sources: [] as TestSource[], busy: false }));
+const state = vi.hoisted(() => ({ reader: 'reader', send: vi.fn(), toast: vi.fn(), retry: null as null | ((request: unknown) => void), sources: [] as TestSource[], busy: false }));
 vi.mock('@/hooks/useChatMessages', () => ({ useChatMessages: (_notebookId: string, onRetry?: (request: unknown) => void) => { state.retry = onRetry ?? null; return { messages: [], sendMessageAsync: state.send, isSending: state.busy, deleteChatHistory: vi.fn(), isDeletingChatHistory: false }; } }));
 vi.mock('@/hooks/useSources', () => ({ useSources: () => ({ sources: state.sources, isLoading: false, isFetching: false, error: null, retrySources: vi.fn() }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: state.reader } }) }));
 vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ isGuest: false, incrementUsage: vi.fn(), showAuthPrompt: vi.fn() }), useNotebookLimits: () => ({ canSendMessage: true, messagesRemaining: 10 }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock('@/components/chat/ChatInput', () => ({ default: ({ message, onMessageChange, onSend }: TestInputProps) => <><textarea aria-label="Learning draft" value={message} onChange={e => onMessageChange(e.target.value)} /><button onClick={onSend}>Send draft</button></> }));
@@ -27,8 +32,9 @@ const makeRequest = (book: string) => createSourceLearningQuestion(book, { citat
 const view = (book: string, hasSource = true) => <ChatArea notebookId={book} hasSource={hasSource} notebook={{ id: book, title: 'Learning test' }} />;
 
 beforeEach(() => {
+  state.reader = 'reader';
   state.send.mockReset().mockResolvedValue({}); state.toast.mockReset(); state.retry = null; state.busy = false; state.sources = [readySource];
-  useAudiobookStore.setState({ readingContextByNotebook: {} });
+  readerWorkspace.setState({ readingContextByNotebook: {} });
   localStorage.clear(); sessionStorage.clear();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -37,6 +43,39 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('source learning chat delivery', () => {
+  it('offers repair for a link alone, keeping chat available if another source is ready', () => {
+    const video = { ...readySource, id: 'video', type: 'youtube', title: 'Field recording', content: 'Link only',
+      processing_status: 'degraded', metadata: { transcriptStatus: 'metadata_only', videoId: 'OQ0OOzOwsJY' } };
+    state.sources = [video];
+    const { rerender } = render(view('one'));
+    expect(screen.getByRole('button', { name: 'Add transcript to chat' })).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(screen.getByText(/Only the video link/)).toBeVisible();
+    state.sources = [video, readySource];
+    rerender(view('one'));
+    expect(screen.queryByText(/Only the video link/)).toBeNull();
+    expect(state.send).not.toHaveBeenCalled();
+  });
+  it('keeps a queued audio question, its draft and its event bound to the intended listener', async () => {
+    const book = 'book-shared';
+    const legacyKey = 'studypod:chat-draft:' + book;
+    localStorage.setItem(legacyKey, 'Owner unknown');
+    localStorage.setItem(draftKey(book), 'Private draft');
+    state.reader = 'other';
+    const { rerender } = render(view(book));
+    act(() => queueAudioListeningQuestion({
+      listener, notebookId: book, sourceId: 'source-a', sourceTitle: 'Private book',
+      chapterId: 'one', chapterIndex: 0, chapterTitle: 'Private chapter', timeSeconds: 30, question: 'Why?',
+    }));
+    expect(state.send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Learning draft')).toHaveValue('');
+    expect(localStorage.getItem(draftKey(book))).toBe('Private draft');
+    state.reader = 'reader';
+    rerender(view(book));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
+    expect(state.send.mock.calls[0][0].content).toContain('Private chapter');
+    expect(localStorage.getItem(legacyKey)).toBe('Owner unknown');
+  });
+
   it('hides the starter prompt after import and keeps a custom description', () => {
     const notebook = { id: 'book-ready', title: 'Reading' };
     const chat = (description: string) => <ChatArea notebookId={notebook.id} hasSource notebook={{ ...notebook, description }} />;
@@ -95,7 +134,7 @@ describe('source learning chat delivery', () => {
     render(view('book-audio-fail'));
     const question = 'Why is the cave important?';
     const request = {
-      notebookId: 'book-audio-fail', sourceId: 'source-a', sourceTitle: 'The Republic',
+      listener, notebookId: 'book-audio-fail', sourceId: 'source-a', sourceTitle: 'The Republic',
       chapterId: 'chapter-1', chapterIndex: 0, chapterTitle: 'Book I',
       timeSeconds: 754, question,
     };
@@ -112,12 +151,12 @@ describe('source learning chat delivery', () => {
     expect(state.send.mock.calls[1][0].content).toBe(failedRequest.content);
   });
   it('keeps ordinary follow-up questions scoped to the last audiobook chapter after leaving Studio', async () => {
-    useAudiobookStore.getState().setReadingContext('book-followup', {
+    readerWorkspace.getState().setReadingContext('book-followup', {
       audiobookId: 'render-1', sourceId: 'source-a', bookTitle: 'The Republic',
       chapterId: 'notes', chapterIndex: 1, chapterCount: 2,
       chapterTitle: 'Transcriber’s Notes', progressPercent: 42, isPlaying: false,
     });
-    render(view('book-followup'));
+    const { rerender } = render(view('book-followup'));
     fireEvent.change(screen.getByLabelText('Learning draft'), {
       target: { value: 'What do these notes say?' },
     });
@@ -126,6 +165,13 @@ describe('source learning chat delivery', () => {
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
     expect(state.send.mock.calls[0][0].sourceIds).toEqual(['source-a']);
     expect(state.send.mock.calls[0][0].content).toContain('Transcriber’s Notes');
+
+    state.reader = 'other';
+    rerender(view('book-followup'));
+    fireEvent.change(screen.getByLabelText('Learning draft'), { target: { value: 'Explain the notes?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(2));
+    expect(state.send.mock.calls[1][0].content).toBe('Explain the notes?');
   });
   it('clears the restored failure after a successful toast retry without erasing a newer draft', async () => {
     state.send.mockRejectedValueOnce(new Error('Provider unavailable')).mockResolvedValueOnce({});
@@ -146,7 +192,7 @@ describe('source learning chat delivery', () => {
     await waitFor(() => expect(screen.queryByText('Your draft was restored. Retry without retyping it.')).toBeNull());
     expect(state.send.mock.calls[1][0]).toEqual(failedRequest);
     expect((input as HTMLTextAreaElement).value).toBe('A newer question');
-    expect(localStorage.getItem('studypod:chat-draft:book-toast-retry')).toBe('A newer question');
+    expect(localStorage.getItem(draftKey('book-toast-retry'))).toBe('A newer question');
   });
   it('keeps a draft visible even if the notebook has lost all sources', () => {
     state.sources = [];
@@ -159,7 +205,7 @@ describe('source learning chat delivery', () => {
     state.busy = true;
     const first = render(view('book-remount'));
     act(() => queueSourceLearningQuestion(makeRequest('book-remount')));
-    expect(JSON.parse(localStorage.getItem('studypod:chat-draft:book-remount')!)).toMatchObject({ sourceId: 'source-a', notebookId: 'book-remount' });
+    expect(JSON.parse(localStorage.getItem(draftKey('book-remount'))!)).toMatchObject({ sourceId: 'source-a', notebookId: 'book-remount' });
     first.unmount();
     state.busy = false;
     render(view('book-remount'));
@@ -168,7 +214,7 @@ describe('source learning chat delivery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
     expect(state.send.mock.calls[0][0].sourceIds).toEqual(['source-a']);
-    await waitFor(() => expect(localStorage.getItem('studypod:chat-draft:book-remount')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem(draftKey('book-remount'))).toBeNull());
   });
   it('rechecks source availability on a failed draft restored after remount', async () => {
     state.send.mockRejectedValueOnce(new Error('Provider unavailable'));
@@ -191,10 +237,10 @@ describe('source learning chat delivery', () => {
     state.busy = true;
     const first = render(view('book-isolated-a'));
     act(() => queueSourceLearningQuestion(makeRequest('book-isolated-a')));
-    const saved = localStorage.getItem('studypod:chat-draft:book-isolated-a')!;
+    const saved = localStorage.getItem(draftKey('book-isolated-a'))!;
     first.unmount();
     // Even a misplaced envelope cannot hydrate another notebook's question or scope.
-    localStorage.setItem('studypod:chat-draft:book-isolated-b', saved);
+    localStorage.setItem(draftKey('book-isolated-b'), saved);
     const second = render(view('book-isolated-b'));
     expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toBe('');
     second.rerender(view('book-isolated-a'));
@@ -212,7 +258,7 @@ describe('source learning chat delivery', () => {
     const original = (input as HTMLTextAreaElement).value;
     fireEvent.change(input, { target: { value: 'A different question' } });
     fireEvent.change(input, { target: { value: original } });
-    expect(localStorage.getItem('studypod:chat-draft:book-edited')).toBe(original);
+    expect(localStorage.getItem(draftKey('book-edited'))).toBe(original);
     fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
     expect(state.send.mock.calls[0][0].sourceIds).toBeUndefined();
@@ -222,7 +268,7 @@ describe('source learning chat delivery', () => {
     const first = render(view('book-pending'));
     act(() => queueSourceLearningQuestion(makeRequest('book-pending')));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(localStorage.getItem('studypod:chat-draft:book-pending')!)).toMatchObject({ sourceId: 'source-a' });
+    expect(JSON.parse(localStorage.getItem(draftKey('book-pending'))!)).toMatchObject({ sourceId: 'source-a' });
     first.unmount();
     render(view('book-pending'));
     expect(state.send).toHaveBeenCalledTimes(1);
@@ -242,7 +288,7 @@ describe('source learning chat delivery', () => {
     act(() => queueSourceLearningQuestion(newer));
     await act(async () => { rejectFirst(new Error('Provider unavailable')); });
     expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toContain('Plants use light.');
-    expect(JSON.parse(localStorage.getItem('studypod:chat-draft:book-overlap')!)).toMatchObject({ sourceId: 'source-b' });
+    expect(JSON.parse(localStorage.getItem(draftKey('book-overlap'))!)).toMatchObject({ sourceId: 'source-b' });
     first.unmount();
     render(view('book-overlap'));
     fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
@@ -259,7 +305,7 @@ describe('source learning chat delivery', () => {
     act(() => queueSourceLearningQuestion(makeRequest('book-ordinary-overlap')));
     await act(async () => { rejectFirst(new Error('Provider unavailable')); });
     expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toContain('Cells use energy.');
-    expect(JSON.parse(localStorage.getItem('studypod:chat-draft:book-ordinary-overlap')!)).toMatchObject({ sourceId: 'source-a' });
+    expect(JSON.parse(localStorage.getItem(draftKey('book-ordinary-overlap'))!)).toMatchObject({ sourceId: 'source-a' });
     fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(2));
     expect(state.send.mock.calls[1][0].sourceIds).toEqual(['source-a']);
@@ -267,18 +313,18 @@ describe('source learning chat delivery', () => {
   it('does not restore an old failed passage into a different notebook draft', async () => {
     let rejectFirst!: (error: Error) => void;
     state.send.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }));
-    localStorage.setItem('studypod:chat-draft:book-next', 'My next notebook question');
+    localStorage.setItem(draftKey('book-next'), 'My next notebook question');
     const current = render(view('book-previous'));
     act(() => queueSourceLearningQuestion(makeRequest('book-previous')));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
     current.rerender(view('book-next'));
     await act(async () => { rejectFirst(new Error('Provider unavailable')); });
     expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toBe('My next notebook question');
-    expect(localStorage.getItem('studypod:chat-draft:book-next')).toBe('My next notebook question');
-    expect(JSON.parse(localStorage.getItem('studypod:chat-draft:book-previous')!)).toMatchObject({ sourceId: 'source-a', notebookId: 'book-previous' });
+    expect(localStorage.getItem(draftKey('book-next'))).toBe('My next notebook question');
+    expect(JSON.parse(localStorage.getItem(draftKey('book-previous'))!)).toMatchObject({ sourceId: 'source-a', notebookId: 'book-previous' });
   });
   it('continues to hydrate ordinary legacy text drafts without passage scope', async () => {
-    localStorage.setItem('studypod:chat-draft:book-legacy', 'What are cells?');
+    localStorage.setItem(draftKey('book-legacy'), 'What are cells?');
     render(view('book-legacy'));
     expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toBe('What are cells?');
     fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));

@@ -30,7 +30,9 @@ import { useNotebooks } from "@/hooks/useNotebooks";
 import { useNotebookUpdate } from "@/hooks/useNotebookUpdate";
 import { useAuth } from "@/hooks/useAuth";
 import { useGuest } from "@/hooks/useGuest";
-import { AudiobookJob, useAudiobookStore } from "@/stores/audiobookStore";
+import type { AudiobookJob } from "@/stores/audiobookStore";
+import { useStore } from "zustand";
+import { useAudiobookWorkspace } from "@/hooks/useAudiobookWorkspace";
 import { toast } from "sonner";
 import type { Source } from "@/types/domain/Source";
 import { API_BASE_URL } from "@/config/api";
@@ -304,17 +306,29 @@ export function triggerAudiobookDownload(
   }
 }
 
-export default function AudiobookView({
+export default function AudiobookView(props: AudiobookViewProps) {
+  const { listener, store } = useAudiobookWorkspace();
+  return <ListenerAudiobookView
+    key={JSON.stringify([listener, props.notebookId])}
+    {...props}
+    audiobookStore={store}
+    listener={listener}
+  />;
+}
+
+function ListenerAudiobookView({
   notebookId,
   onClose,
-}: AudiobookViewProps) {
+  audiobookStore,
+  listener,
+}: AudiobookViewProps & { audiobookStore: ReturnType<typeof useAudiobookWorkspace>["store"]; listener: string | null }) {
   const { sources, addSourceAsync, updateSourceAsync } = useSources(notebookId);
   const audioOptionsRef = useRef<HTMLDetailsElement>(null);
   const currentSourcesRef = useRef(sources);
   currentSourcesRef.current = sources;
   const { notebooks } = useNotebooks();
   const { updateNotebook } = useNotebookUpdate();
-  const { session, user } = useAuth();
+  const { session } = useAuth();
   const { guestId } = useGuest();
   const currentNotebook = notebooks.find(
     (notebook: { id: string }) => notebook.id === notebookId,
@@ -337,8 +351,6 @@ export default function AudiobookView({
     setCurrentChapterId,
     currentBookId,
     setCurrentBookId,
-    audioUrl,
-    setAudioUrl,
     setNotebookId,
     jobs,
     pronunciationsByBook,
@@ -346,7 +358,8 @@ export default function AudiobookView({
     upsertJob,
     updateJob,
     clearJob,
-  } = useAudiobookStore();
+  } = useStore(audiobookStore);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
 
   const [voices, setVoices] = useState<string[]>([]);
   const [voiceDetails, setVoiceDetails] = useState<Record<string, VoiceDetail>>(
@@ -473,10 +486,10 @@ export default function AudiobookView({
     [authHeaders],
   );
   // Keep local audio through session refreshes, but release it when the listener changes.
-  const audiobookScope = [user?.id ? "account" : "guest", user?.id || guestId, notebookId];
+  const audiobookScope = [listener, notebookId];
   const savedRender = useSavedAudiobookRender({
     identity: JSON.stringify([...audiobookScope, selectedBook?.id]),
-    fileName: selectedBookMetadata.fileName,
+    fileName: listener ? selectedBookMetadata.fileName : undefined,
     hasLocalJob: Boolean(selectedBookJob),
     authHeaders,
   });
@@ -623,7 +636,7 @@ export default function AudiobookView({
       try {
       await Promise.all(
         identities.map(async ([bookId, jobId]) => {
-          const job = useAudiobookStore.getState().jobs[bookId];
+          const job = audiobookStore.getState().jobs[bookId];
           if (!job || job.jobId !== jobId || job.notebookId !== notebookId ||
               (job.status !== "processing" && !job.workerActive)) return;
           try {
@@ -645,7 +658,7 @@ export default function AudiobookView({
             }
             const data = (await response.json()) as FullBookJobStatus;
             if (cancelled || !data.status) return;
-            const currentJob = useAudiobookStore.getState().jobs[job.bookId];
+            const currentJob = audiobookStore.getState().jobs[job.bookId];
             if (currentJob?.jobId !== job.jobId || currentJob.notebookId !== job.notebookId) return;
             // A local pause/cancel action supersedes an already pending snapshot.
             if (currentJob.status !== job.status || currentJob.cancelling !== job.cancelling) return;
@@ -732,7 +745,7 @@ export default function AudiobookView({
       controller.abort();
       window.clearInterval(interval);
     };
-  }, [authHeaders, clearJob, notebookId, pollingJobIds, updateJob]);
+  }, [audiobookStore, authHeaders, clearJob, notebookId, pollingJobIds, updateJob]);
 
   const updateNotebookTitleIfNeeded = (title: string) => {
     if (!currentNotebook) return;
@@ -1038,7 +1051,7 @@ export default function AudiobookView({
     }
     const title = formatDisplayTitle(book.title, "Imported book");
     const fileName = metadata.fileName || book.title || "book.epub";
-    const existingJob = useAudiobookStore.getState().jobs[book.id];
+    const existingJob = audiobookStore.getState().jobs[book.id];
     if (existingJob?.notebookId === notebookId && existingJob.status === 'processing') {
       toast.error('An audiobook is already generating for this book. Wait for it to finish before choosing another scope.');
       return false;
@@ -1047,7 +1060,7 @@ export default function AudiobookView({
       toast.error('Full narration needs the local audiobook runtime and an imported document with chapters.');
       return false;
     }
-    const startKey = notebookId + ':' + book.id;
+    const startKey = JSON.stringify([listener, notebookId, book.id]);
     if (pendingFullBookStarts.has(startKey)) return false;
     pendingFullBookStarts.add(startKey);
 
@@ -1133,7 +1146,7 @@ export default function AudiobookView({
     } finally {
       pendingFullBookStarts.delete(startKey);
     }
-  }, [notebookId, audiobookRuntimeAvailable, jsonHeaders, selectedVoice, selectedStyle, outputFormat, includeFraming, effectiveProvider, pronunciationsByBook, upsertJob]);
+  }, [audiobookStore, listener, notebookId, audiobookRuntimeAvailable, jsonHeaders, selectedVoice, selectedStyle, outputFormat, includeFraming, effectiveProvider, pronunciationsByBook, upsertJob]);
 
   useEffect(() => {
     if (audioCommand?.kind !== 'audiobook' || audioCommand.phase !== 'queued' || !sources) return;
@@ -1148,7 +1161,7 @@ export default function AudiobookView({
       // unambiguous current source/job never touches a different book.
       const targetBook = command.sourceIds.length === 1 ? ebooks.find((item) => item.id === command.sourceIds[0]) : undefined;
       if (!targetBook) { finish(false, 'To cancel, first select exactly one imported document from this notebook. Without an unambiguous source nothing is cancelled.'); return; }
-      const targetExisting = useAudiobookStore.getState().jobs[targetBook.id];
+      const targetExisting = audiobookStore.getState().jobs[targetBook.id];
       if (!targetExisting || targetExisting.notebookId !== notebookId || targetExisting.status !== 'processing') { finish(false, 'There is no active audiobook job for the selected source to cancel.'); return; }
       const targetJobId = targetExisting.jobId;
       const targetTitle = targetExisting.bookTitle;
@@ -1162,11 +1175,11 @@ export default function AudiobookView({
           let data = {} as FullBookJobStatus;
           try { data = JSON.parse(raw) as FullBookJobStatus; } catch { /* non-JSON error body */ }
           if (!response.ok) throw new Error(data.error || raw || `Cancel failed (${response.status})`);
-          if (useAudiobookStore.getState().jobs[targetBook.id]?.jobId !== targetJobId) {
+          if (audiobookStore.getState().jobs[targetBook.id]?.jobId !== targetJobId) {
             finish(true, 'The earlier cancellation request returned. A newer audiobook job was left unchanged.');
             return;
           }
-          useAudiobookStore.getState().updateJob(targetBook.id, {
+          audiobookStore.getState().updateJob(targetBook.id, {
             status: 'cancelled',
             phase: data.phase || 'cancelled',
             cancelling: data.cancelling,
@@ -1190,7 +1203,7 @@ export default function AudiobookView({
       (command.operation === 'generate' ? sources.find(item => item.id === command.sourceIds[0] && item.notebook_id === notebookId) as AudiobookSource | undefined : undefined) : undefined;
     if (!book) { finish(false, 'Choose one imported document from this notebook. A chat summary cannot stand in for the full book.'); return; }
     setCurrentBookId(book.id);
-    const existing = useAudiobookStore.getState().jobs[book.id];
+    const existing = audiobookStore.getState().jobs[book.id];
     if (command.operation === 'status') {
       finish(Boolean(existing && existing.notebookId === notebookId), existing?.notebookId === notebookId ? 'Last reported audiobook status: ' + existing.status + '. Studio is refreshing the job.' : 'No audiobook job exists for this source.');
       return;
@@ -1216,7 +1229,7 @@ export default function AudiobookView({
       return;
     }
     void generateFullBook(book).then((ok) => finish(ok, ok ? 'Audio request accepted. Follow the chapter progress in chat or Studio; a full download is available only after completion.' : 'The audiobook did not start. Check the local runtime, source and Studio error message.')).catch(() => finish(false, 'The audiobook request failed. No completion is claimed.'));
-  }, [audioCommand, ebooks, sources, notebookId, setCurrentBookId, generateFullBook, jsonHeaders, authHeaders, updateSourceAsync, runtimeCapabilities, audiobookRuntimeAvailable]);
+  }, [audiobookStore, audioCommand, ebooks, sources, notebookId, setCurrentBookId, generateFullBook, jsonHeaders, authHeaders, updateSourceAsync, runtimeCapabilities, audiobookRuntimeAvailable]);
 
   const downloadAudio = async (url: string, fileName: string) => {
     try {
@@ -1290,7 +1303,7 @@ export default function AudiobookView({
       let data = {} as FullBookJobStatus;
       try { data = JSON.parse(raw) as FullBookJobStatus; } catch { /* non-JSON error body */ }
       if (!response.ok) throw new Error(data.error || raw || `Cancel failed (${response.status})`);
-      if (useAudiobookStore.getState().jobs[job.bookId]?.jobId !== job.jobId) return;
+      if (audiobookStore.getState().jobs[job.bookId]?.jobId !== job.jobId) return;
       updateJob(job.bookId, {
         status: "cancelled",
         phase: data.phase || "cancelled",

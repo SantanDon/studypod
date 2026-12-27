@@ -1,11 +1,14 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAudiobookWorkspace } from "@/hooks/useAudiobookWorkspace";
+import type { AudiobookJob } from "@/stores/audiobookStore";
 import AudiobookView from "@/components/notebook/AudiobookView";
 import { generateBrowserChapter } from "@/lib/tts/browserChapter";
 
-const owner = vi.hoisted(() => ({ id: null as string | null, guestId: "guest", revision: 1 }));
+const owner = vi.hoisted(() => ({ id: null as string | null, guestId: "guest", loading: false, revision: 1 }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    loading: owner.loading,
     user: owner.id ? { id: owner.id } : null,
     session: owner.id ? { access_token: String(owner.revision) } : null,
   }),
@@ -30,6 +33,7 @@ describe("browser audiobook ownership", () => {
   beforeEach(() => {
     owner.id = "reader";
     owner.guestId = "guest";
+    owner.loading = false;
     owner.revision = 1;
     vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: true, json: async () => ({ capabilities: { enabled: false, fullGeneration: false } }),
@@ -41,6 +45,74 @@ describe("browser audiobook ownership", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("does not hydrate or change guest state until the session resolves", () => {
+    owner.id = null;
+    owner.guestId = "guest-restore";
+    const { result, rerender } = renderHook(useAudiobookWorkspace);
+    const guest = result.current.store;
+    guest.getState().setSelectedVoice("guest voice");
+    owner.loading = true;
+    rerender();
+    expect(result.current.listener).toBeNull();
+    const pending = result.current.store;
+    expect(pending.getState().selectedVoice).toBe("immersive_narrator");
+    pending.getState().setSelectedVoice("unknown voice");
+    owner.loading = false;
+    rerender();
+    expect(result.current.store.getState().selectedVoice).toBe("guest voice");
+    expect(localStorage.getItem("unresolved")).toBeNull();
+  });
+
+  it("isolates persisted jobs, context, pronunciations and late replies even with identical IDs", async () => {
+    const legacyKey = "studypod:audiobook-workspace";
+    const job: AudiobookJob = {
+      jobId: "same-job", notebookId: "same", bookId: "book", bookTitle: "Private",
+      bookFileName: "owned.txt", status: "processing", progress: 10, outputFormat: "mp3",
+      provider: "kokoro", voice: "narrator", style: "faithful",
+    };
+    const legacy = JSON.stringify({ state: { jobs: { book: job } }, version: 6 });
+    localStorage.setItem(legacyKey, legacy);
+    owner.id = "first-account";
+    const { result, rerender } = renderHook(useAudiobookWorkspace);
+    const first = result.current.store;
+    const callbacks = first.getState();
+    expect(callbacks.jobs).toEqual({});
+    callbacks.upsertJob(job);
+    callbacks.setReadingContext("same", { chapterTitle: "Private notes", chapterIndex: 0, isPlaying: false });
+    callbacks.setPronunciations("book", [{ term: "Private", pronunciation: "private" }]);
+    callbacks.setSelectedVoice("my narrator");
+    owner.revision++;
+    rerender();
+    expect(result.current.store).toBe(first);
+
+    owner.id = "second-account";
+    rerender();
+    const second = result.current.store;
+    expect(second.getState()).toMatchObject({
+      jobs: {}, pronunciationsByBook: {}, readingContextByNotebook: {}, selectedVoice: "immersive_narrator",
+    });
+    second.getState().upsertJob({ ...job, bookFileName: "second.txt", bookTitle: "Second" });
+    callbacks.updateJob("book", { bookTitle: "Late update" }, "same-job");
+    callbacks.setReadingContext("same", { chapterTitle: "Late notes", chapterIndex: 1, isPlaying: false });
+    callbacks.setPronunciations("book", [{ term: "Late", pronunciation: "late" }]);
+    await second.persist.rehydrate();
+    expect(second.getState().jobs.book.bookTitle).toBe("Second");
+    expect(second.getState().readingContextByNotebook).toEqual({});
+    expect(second.getState().pronunciationsByBook).toEqual({});
+
+    owner.id = null;
+    owner.guestId = "first-account";
+    rerender();
+    expect(result.current.store.getState().jobs).toEqual({});
+    owner.id = owner.guestId;
+    rerender();
+    await result.current.store.persist.rehydrate();
+    expect(result.current.store.getState().jobs.book.bookTitle).toBe("Late update");
+    expect(result.current.store.getState().readingContextByNotebook.same.chapterTitle).toBe("Late notes");
+    expect(result.current.store.getState().pronunciationsByBook.book[0].term).toBe("Late");
+    expect(localStorage.getItem(legacyKey)).toBe(legacy);
   });
 
   it("keeps playback and work through a refresh, then releases both on an account switch", async () => {

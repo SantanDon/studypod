@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button';
 import type { Source } from '@/types/domain/Source';
 import { isSourceUsableForGroundedWork } from '@/lib/sources/sourceProcessing';
 import { hasNarrationManifest, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
-import { useAudiobookStore } from '@/stores/audiobookStore';
+import { useStore } from 'zustand';
+import { useAudiobookWorkspace } from '@/hooks/useAudiobookWorkspace';
 import { usePodcastGenerationStore } from '@/stores/podcastGenerationStore';
 export default function StudioAudioCommandCard({ notebookId, sources }: {
     notebookId: string;
@@ -11,7 +12,7 @@ export default function StudioAudioCommandCard({ notebookId, sources }: {
 }) {
     const request = useStudioAudioCommands((state) => state.requests[notebookId]);
     const [selection, setSelection] = useState('');
-    const bookJob = useAudiobookStore((state) => request?.sourceIds[0] ? state.jobs[request.sourceIds[0]] : undefined);
+    const bookJob = useStore(useAudiobookWorkspace().store, (state) => request?.sourceIds[0] ? state.jobs[request.sourceIds[0]] : undefined);
     const podcast = usePodcastGenerationStore();
     const eligible = sources.filter((source) => request?.kind === 'audiobook' ? hasNarrationManifest(source) || (request.operation === 'generate' && isSourceUsableForGroundedWork(source) && Boolean(source.content?.trim())) : isSourceUsableForGroundedWork(source));
     const sourceSignature = eligible.map((source) => source.id).join('|');

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioAudioCommandCard from '@/components/notebook/StudioAudioCommandCard';
 import { parseStudioAudioIntent, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import type { Source } from '@/types/domain/Source';
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'reader' } }) }));
+vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ guestId: null }) }));
 vi.mock('@/lib/tts/streamingTTSGenerator', () => ({ getStreamingTTSGenerator: () => ({ cancel: vi.fn(), isRunning: () => false }) }));
 const source = (id: string, prepared = false): Source => ({
     id, notebook_id: 'notebook-a', title: `Source ${id}`, type: 'pdf',
