@@ -33,6 +33,43 @@ const abbreviation = /\b(?:Mr|Mrs|Dr|Ms|Prof|St|e\.g|i\.e|[A-Z])\.$/u;
 const colourValue = /\b(?:black|white|gr[ae]y|red|orange|yellow|green|blue|purple|pink|brown|cyan|magenta|violet|indigo|turquoise|teal|scarlet|crimson|maroon|navy|gold|golden|silver|beige|ivory|amber|transparent|colou?rless)\b|#[0-9a-f]{3,8}\b/iu;
 const placeValue = /\b(?:[Ii]n|[Aa]t|[Ff]rom|[Nn]ear|[Oo]utside|city of|town of|village of|country of|province of)\s+(?:the\s+)?\p{Lu}[\p{L}’-]+|^(?!The\b|This\b|That\b|It\b)\p{Lu}[\p{L}’-]+\s+(?:made|built|produced|founded|created|manufactured)\b/u;
 
+const outcomes = new Set(['won', 'win', 'wins', 'winner', 'winners', 'victorious']);
+const earnings = new Set('earn earns earned earnings wage wages salary salaries pay paid pays'.split(' '));
+const periods = ['hour hourly', 'day daily', 'week weekly', 'month monthly', 'year yearly annually'].map(group => group.split(' '));
+const amountWords = new Set('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million'.split(' '));
+const currencies = new Set('dollar dollars pound pounds euro euros rand cents usd gbp eur'.split(' '));
+
+function hasPay(text: string, cadence: string[] | undefined) {
+  const words = tokens(text.replace(cueMarks, ''));
+  if (!words.some(word => earnings.has(word))) return false;
+  if (cadence && !words.some(word => cadence.includes(word))) return false;
+  if (/\p{Sc}\s*\d/u.test(text)) return true;
+  return words.some((word, i) => (/^\d+$/u.test(word) || amountWords.has(word))
+    && (currencies.has(words[i + 1]) || (['per', 'a', 'an'].includes(words[i + 1])
+      && periods.some(period => period.includes(words[i + 2])))));
+}
+
+// Separate the requested fact from the subject. An announcement can match
+// every word of an event's name without identifying who won it. Likewise,
+// terms about money or a transcript timestamp cannot establish a wage.
+function requestedFact(question: string, phrase: string[]) {
+  if (/\b(?:who|which)\b/iu.test(question) && phrase.some(word => outcomes.has(word))) {
+    return {
+      subject: phrase.filter(word => !outcomes.has(word)),
+      accepts: (text: string) => !/[?？]|\b(?:no|not|never|unknown|undecided|unannounced|will|may|might|yet)\b/iu.test(text)
+        && /\b(?:won|wins|victorious|winners?)\b/iu.test(text),
+    };
+  }
+  if (/\bhow much\b/iu.test(question) && phrase.some(word => earnings.has(word))) {
+    const cadence = periods.find(period => period.some(word => phrase.includes(word)));
+    const omit = new Set(['much', 'money', 'per', 'each', 'every']);
+    return {
+      subject: phrase.filter(word => !earnings.has(word) && !cadence?.includes(word) && !omit.has(word)),
+      accepts: (text: string) => hasPay(text, cadence),
+    };
+  }
+}
+
 // Recognise numbered list requests independently of literal quantities in a
 // source. A list can name its members without repeating the category or count.
 const listCounts = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
@@ -186,8 +223,11 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
   const subject = counted ? terms(counted[1]) : [];
   const subjectQuestion = attribute ? question.trim().slice(attribute[0].length).replace(/['’]s\b/giu, '') : question;
   const rawPhrase = terms(topic || (counted ? counted[1] + ' ' + counted[2] : subjectQuestion));
-  const keywords = rawPhrase.filter(word => !modifiers.has(word));
-  const phrase = keywords.length >= (attribute ? 1 : 2) ? keywords : rawPhrase;
+  const fact = requestedFact(question, rawPhrase);
+  const meaning = rawPhrase.find(word => ['call', 'mean', 'define', 'label', 'describe'].includes(word));
+  const focus = meaning && rawPhrase.filter(word => word !== meaning).at(-1);
+  const keywords = (fact?.subject ?? rawPhrase).filter(word => !modifiers.has(word));
+  const phrase = fact || keywords.length >= (attribute ? 1 : 2) ? keywords : rawPhrase;
   const speaker = topic ? terms(question.split(/\b(?:say|says|said|write|writes|wrote) about /iu)[0]) : [];
   const query = [...new Set(phrase)];
   if (!query.length) return;
@@ -200,9 +240,13 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
   // A cue at [0:18] isn't evidence for "18 trays". Ignore cue numbers
   // during ranking and sentence selection unless the reader asks for that time.
   const requestedTimes = new Set(question.match(/\b(?:\d+:)?\d+:[0-5]\d\b/gu));
-  const matchTerms = numbers.length ? (text: string) => terms(
+  const passageTerms = numbers.length ? (text: string) => terms(
     text.replace(cueMarks, (cue, time: string) => requestedTimes.has(time) ? cue : ''),
   ) : terms;
+  // “What does X mean?” is commonly answered with “X means ...”.
+  const matchTerms = meaning ? (text: string) => passageTerms(text).map(
+    word => word === meaning + 's' ? meaning : word,
+  ) : passageTerms;
   let best: Citation | undefined;
   let highest = -Infinity;
   const identity = question.trim().match(/^who is (?:the )?([\p{L}\p{N}]+)/iu)?.[1].toLowerCase();
@@ -233,16 +277,20 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
       previousSpan = span;
       if (!current.length || !query.some(term => current.includes(term))) continue;
 
-      // PDF extraction wraps sentences. Only join spans when both contribute
-      // distinct search terms, and never cross a blank paragraph boundary.
+      // A definition often opens the next sentence by repeating the term.
+      // Keep the explanation together with the speaker's statement.
+      const definition = !!focus && !byLine && current[0] === focus && before.includes(focus)
+        && query.some(term => term !== focus && before.includes(term));
+      // Otherwise only combine adjacent spans if both contribute distinct
+      // terms. Require an outcome or wage in the subject's own sentence.
       const joinTerms = counted ? subject : query;
-      const joined = before.length > 0 && prior && span.end - prior.start <= 1200
-        && (!counted || !/[.!?。！？]["'”’)]*\s*$/u.test(lines[index - 1]))
-        // Adjacent sentences on the same topic often repeat a name or
-        // phrase. Don't swallow both when each already stands on its own.
+      const complementary = before.length > 0
         && (byLine || query.filter(term => current.includes(term) && before.includes(term)).length < 2)
         && joinTerms.some(term => before.includes(term) && !current.includes(term))
         && joinTerms.some(term => current.includes(term) && !before.includes(term));
+      const joined = !fact && before.length > 0 && prior && span.end - prior.start <= 1200
+        && (!counted || !/[.!?。！？]["'”’)]*\s*$/u.test(lines[index - 1]))
+        && (definition || complementary);
       const lineTerms = joined ? [...before, ...current] : current;
       const words = new Set(lineTerms);
       const matched = query.filter(term => words.has(term));
@@ -269,7 +317,7 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
         ['never', 'always', 'often', 'sometimes', 'has', 'had', 'will', 'must'].includes(lineTerms[phraseStart + phrase.length]);
       const mentionsSpeaker = speaker.some(term => words.has(term));
       const score = matched.reduce((sum, term) => sum + 2 + (weights.get(term) || 0), 0)
-        + Number(containsPhrase) + (statesIdentity ? 2 : 0)
+        + Number(containsPhrase) + Number(definition && joined) + (statesIdentity ? 2 : 0)
         + (mentionsSpeaker ? 2 : 0) + (explainsTopic ? 1 : 0)
         - (byLine ? 0 : 0.5 * Math.log(matchWidth(lineTerms, matched)))
         - (index < body ? 2 : 0);
@@ -281,6 +329,7 @@ export function findGuestPassage(question: string, sources: ReadonlyArray<{ id: 
       const quote = byLine ? quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, matched, matchTerms)
         : { excerpt, chunk_lines_from: first.from + 1, chunk_lines_to: index + 1 };
       if (evidence && !evidence.test(quote.excerpt)) continue;
+      if (fact && !fact.accepts(quote.excerpt)) continue;
       if (list && !hasList(quote.excerpt, list)) continue;
       highest = score;
       questionSpan = !byLine && !joined && /[?？]["'”’)]*$/u.test(excerpt) ? span : undefined;

@@ -173,7 +173,7 @@ const Notebook = () => {
                 </ErrorBoundary>
               </ResizablePanel>
 
-              <ResizableHandle withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
+              <ResizableHandle aria-label='Resize sources panel' withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
 
               <ResizablePanel
                 defaultSize={isSourceDocumentOpen ? 35 : 45}
@@ -197,7 +197,7 @@ const Notebook = () => {
                 </ErrorBoundary>
               </ResizablePanel>
 
-              <ResizableHandle withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
+              <ResizableHandle aria-label='Resize Studio panel' withHandle className="w-1.5 bg-gray-100/50 hover:bg-primary/30 transition-colors" />
 
               <ResizablePanel
                 defaultSize={30}

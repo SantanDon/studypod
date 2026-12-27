@@ -1,3 +1,5 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
@@ -59,6 +61,21 @@ const AudioPlayer = ({
   onRetry,
   onUrlRefresh,
 }: AudioPlayerProps) => {
+  const playerId = useId();
+  const playerRef = useRef<HTMLDivElement>(null);
+  const playRef = useRef<HTMLButtonElement>(null);
+  const [skipHost, setSkipHost] = useState<HTMLDivElement | null>(null);
+  const savedAudio = Boolean(notebookId && mediaId);
+  useEffect(() => {
+    if (!savedAudio) return;
+    // Place the shortcut before page navigation without moving or remounting audio.
+    // Never move focus automatically: loading or restoring audio must not steal it.
+    const host = document.createElement("div");
+    document.body.insertBefore(host, document.body.firstChild);
+    setSkipHost(host);
+    return () => { host.remove(); };
+  }, [savedAudio]);
+
   const { state, refs, handlers } = useAudioPlayer({
     audioUrl,
     takePlayRequest,
@@ -103,7 +120,16 @@ const AudioPlayer = ({
   const hasRecording = audioUrl !== "webspeech_fallback";
 
   return (
-    <Card className="min-w-0 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-card to-card p-4 shadow-sm hover:scale-100 dark:from-indigo-950/60">
+    <>
+    {savedAudio && skipHost && createPortal(
+      <a href={`#${playerId}`} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-background focus:p-3 focus:text-foreground focus:shadow-lg focus:ring-2 focus:ring-primary"
+        onClick={(event) => {
+          event.preventDefault();
+          const target = playRef.current?.disabled ? playerRef.current : playRef.current;
+          target?.focus();
+          target?.scrollIntoView?.({ block: "nearest" });
+        }}>Skip to audio: {title}</a>, skipHost)}
+    <Card id={playerId} ref={playerRef} tabIndex={-1} aria-label={`${title} audio player`} className="min-w-0 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-card to-card p-4 shadow-sm hover:scale-100 dark:from-indigo-950/60">
       <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload={takePlayRequest ? "auto" : "metadata"} />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -228,6 +254,7 @@ const AudioPlayer = ({
           <Button
             variant="default"
             size="sm"
+            ref={playRef}
             onClick={togglePlayPause}
             disabled={loading || !!audioError}
             className="h-12 w-12 rounded-full bg-indigo-700 text-white shadow-md hover:bg-indigo-800"
@@ -285,6 +312,7 @@ const AudioPlayer = ({
         )}
       </div>
     </Card>
+    </>
   );
 };
 

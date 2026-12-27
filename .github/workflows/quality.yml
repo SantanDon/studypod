@@ -36,6 +36,9 @@ jobs:
       - name: Install backend dependencies
         run: npm --prefix backend ci
 
+      - name: Verify offline MCP tools over loopback TCP
+        run: node scripts/mcp-offline-smoke.mjs
+
       - name: Typecheck
         run: npm run typecheck
 

@@ -189,6 +189,47 @@ it('distinguishes a named place of origin from a description of the same item', 
   }
 });
 
+it('requires a reported result for an event and keeps the winning sentence', () => {
+  const question = 'Who won the district relay?';
+  const announcement = 'The district relay begins on Friday.';
+  for (const line of [announcement, question, 'The district relay winner is unknown.', 'No one won the district relay.']) {
+    expect(search(question, line)).toBeUndefined();
+  }
+  for (const answer of ['Rosa won the district relay.', 'The winner of the district relay was Rosa.']) {
+    expect(search(question, announcement + '\r\n' + answer)).toMatchObject({
+      chunk_lines_from: 2, chunk_lines_to: 2, excerpt: answer,
+    });
+  }
+  expect(searchTranscript(question, '[0:01] ' + announcement + '\n[0:15] Hana won the hurdles.')).toBeUndefined();
+});
+
+it('requires an amount and the requested pay period, without borrowing from a different job or timestamp', () => {
+  const question = 'How much money do apprentices earn per day?';
+  const detail = 'Apprentices handle money every day.';
+  for (const line of [
+    detail, 'Apprentices are paid in dollars daily.', 'Apprentices earn $400 a week.',
+    'Apprentices work each day. Supervisors earn $190 a day.',
+  ]) {
+    expect(search(question, line)).toBeUndefined();
+  }
+  expect(searchTranscript(question, '[0:20] Apprentices are paid daily.')).toBeUndefined();
+  for (const answer of ['Apprentices are paid twenty dollars daily.', 'Apprentices earn $55 a day.', 'Apprentices earn 25 per day.']) {
+    expect(search(question, detail + '\n\n' + answer)).toMatchObject({ chunk_lines_from: 3, excerpt: answer });
+  }
+});
+
+it('includes a repeated term’s definition without crossing paragraphs or appending an unrelated sentence', () => {
+  const question = 'What does the inspector call acceptable?';
+  const opening = 'The inspector calls a finished sample acceptable or defective.';
+  const answer = opening + ' Acceptable means that the product\r\npasses all four tests.';
+  expect(search(question, 'Preamble.\r\n\r\n' + answer + ' Other notes follow.')).toMatchObject({
+    chunk_lines_from: 3, chunk_lines_to: 4, excerpt: answer,
+  });
+  expect(search(question, opening + '\n\nAcceptable means something else.')).toMatchObject({ excerpt: opening });
+  const term = 'Throughput means work completed per hour.';
+  expect(search('What does throughput mean?', term)).toMatchObject({ excerpt: term });
+});
+
 it('keeps complete PDF sentences with exact original line breaks', () => {
   const text = "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays. Each tray\r\ncontains three seedlings. More text.";
   const match = search('How many blue trays does the Cedar experiment use?', text);

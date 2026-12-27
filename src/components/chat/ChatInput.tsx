@@ -163,7 +163,6 @@ const ChatInput: React.FC<ChatInputProps> = ({
                 variant="outline"
                 size="sm"
                 aria-label={`Suggested question: ${getExampleQuestionLabel(question)}`}
-                title={question}
                 className="h-auto min-h-9 max-w-full whitespace-normal break-words rounded-full px-2.5 py-1.5 text-left text-[13px] font-medium leading-snug sm:px-3 sm:text-xs"
                 onClick={() => onExampleQuestionClick?.(question)}
               >
