@@ -59,6 +59,23 @@ describe('source learning passage and delivery', () => {
     ));
   });
 
+  it('searches the saved transcript from a citation and returns to the exact original passage', () => {
+    const text = ['Intro', '[0:18] Blue trays', ...Array(9).fill('Another line'), '[1:42] Juniper', 'Untimed juniper'].join('\n');
+    const video = { ...citation, source_type: 'youtube', chunk_lines_to: 2 };
+    render(<SourceContentViewer isVideoPassage sourceContent={text} citation={video} sourceUrl="https://youtu.be/ZZZZZZZZZZZ" />);
+    const search = screen.getByRole('searchbox', { name: 'Find words in transcript' });
+    fireEvent.change(search, { target: { value: 'JUNIPER' } });
+    expect(screen.getByRole('link', { name: /Juniper/ })).toHaveAttribute('href', 'https://youtu.be/ZZZZZZZZZZZ?t=102s');
+    expect(screen.getByText('Untimed juniper').closest('a')).toBeNull();
+    expect(screen.queryByText('Blue trays')).toBeNull();
+    fireEvent.change(search, { target: { value: 'never matched' } });
+    expect(screen.getByRole('status')).toHaveTextContent('No matching passages.');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to citation' }));
+    expect(search).toHaveFocus();
+    expect(screen.getByRole('link', { name: /Watch at 0:18/ })).toHaveAttribute('href', 'https://youtu.be/ZZZZZZZZZZZ?t=18s');
+    expect(screen.getByText('Blue trays').closest('[data-cited-line]')).toHaveAttribute('data-cited-line', '2');
+  });
+
   it('keeps one highlighted transcript with an exact keyboard-accessible video link and one return control', async () => {
     const onReturn = vi.fn();
     const onClose = vi.fn();

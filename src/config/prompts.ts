@@ -1,9 +1,10 @@
+import { ListFilter, Lightbulb, Columns2, NotebookPen, type LucideIcon } from 'lucide-react';
 
 export interface PromptCategory {
   id: string;
   label: string;
   description: string;
-  icon: string;
+  icon: LucideIcon;
   prompts: string[];
 }
 
@@ -16,7 +17,7 @@ export const IMMERSIVE_PROMPTS: PromptCategory[] = [
     id: 'summary',
     label: 'Summarize',
     description: 'Get the main argument, evidence, and key takeaways.',
-    icon: '✦',
+    icon: ListFilter,
     prompts: [
       'Summarize these sources in plain language. What are the main argument, strongest evidence, and key takeaways?',
       'Create a one-page study brief from these sources.',
@@ -27,7 +28,7 @@ export const IMMERSIVE_PROMPTS: PromptCategory[] = [
     id: 'explain',
     label: 'Explain',
     description: 'Break down difficult ideas without losing accuracy.',
-    icon: '🧩',
+    icon: Lightbulb,
     prompts: [
       'Explain the most difficult idea in these sources step by step, using a concrete example.',
       'Teach this material to me as if I am new to the topic.',
@@ -38,7 +39,7 @@ export const IMMERSIVE_PROMPTS: PromptCategory[] = [
     id: 'compare',
     label: 'Compare',
     description: 'Find agreements, conflicts, and missing evidence.',
-    icon: '⇄',
+    icon: Columns2,
     prompts: [
       'Compare the sources. Where do they agree, disagree, or rely on different assumptions?',
       'Which argument is best supported, and what evidence is still missing?',
@@ -49,7 +50,7 @@ export const IMMERSIVE_PROMPTS: PromptCategory[] = [
     id: 'create',
     label: 'Create',
     description: 'Turn research into useful notes, questions, or drafts.',
-    icon: '✎',
+    icon: NotebookPen,
     prompts: [
       'Turn these sources into a practical study guide with headings and review questions.',
       'Draft an executive brief from this research.',

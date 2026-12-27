@@ -53,7 +53,8 @@ const SourceContentViewer = ({
 }: SourceContentViewerProps) => {
   const [filter, setFilter] = useState('');
   const [shown, setShown] = useState(100);
-  useEffect(() => { setFilter(''); setShown(100); }, [citation?.source_id]);
+  useEffect(() => { setFilter(''); setShown(100); }, [citation?.source_id, citation?.citation_id, citation?.chunk_lines_from, isVideoPassage]);
+  const searchingPassage = isVideoPassage && !!filter.trim();
   const highlightedContentRef = useRef<HTMLDivElement>(null);
   const scrollAreaViewportRef = useRef<HTMLDivElement>(null);
   
@@ -69,7 +70,7 @@ const SourceContentViewer = ({
     citation.chunk_lines_from > 0;
 
   useEffect(() => {
-    if (!hasValidCitationLines || !sourceContent) return;
+    if (!hasValidCitationLines || !sourceContent || searchingPassage) return;
     const line = highlightedContentRef.current;
     const viewport = scrollAreaViewportRef.current?.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
     if (!line || !viewport) return;
@@ -98,7 +99,7 @@ const SourceContentViewer = ({
     };
     events.forEach(event => eventTarget.addEventListener(event, stop, { passive: true }));
     return stop;
-  }, [citation?.citation_id, citation?.chunk_lines_from, citation?.chunk_lines_to, citation?.source_id, hasValidCitationLines, sourceContent, accordionValue]);
+  }, [citation?.citation_id, citation?.chunk_lines_from, citation?.chunk_lines_to, citation?.source_id, hasValidCitationLines, sourceContent, accordionValue, searchingPassage]);
 
   // Close guide when a real citation is clicked (has valid line data)
   useEffect(() => {
@@ -222,6 +223,36 @@ const SourceContentViewer = ({
   };
   const moment = getCitedMoment();
 
+  // Match the stored text, including cues beyond the metadata preview.
+  // Never reuse the active citation's timestamp for a different line.
+  const renderPassageMatches = () => {
+    const results = lines.filter(line => line.toLowerCase().includes(needle));
+    return (
+      <>
+        <p role="status" className="mb-2 text-sm text-muted-foreground">
+          {results.length ? `${results.length} matching ${results.length === 1 ? 'passage' : 'passages'}` : 'No matching passages.'}
+        </p>
+        {results.slice(0, shown).map((line, index) => {
+          const match = line.match(/^\s*\[(?:(\d{1,2}):)?(\d{1,4}):([0-5]\d)\]\s*/);
+          const href = match && sourceMetadata?.providerCapabilities?.seekableCitations !== false
+            ? youtubeMomentUrl((Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000)
+            : undefined;
+          return href ? (
+            <a key={index} href={href} target="_blank" rel="noopener noreferrer"
+              className="block min-h-11 rounded-md px-2 py-3 text-base text-violet-800 underline underline-offset-4 [overflow-wrap:anywhere] hover:bg-violet-50 dark:text-violet-200 dark:hover:bg-violet-950">
+              {line}<span className="sr-only"> (opens YouTube in a new tab)</span>
+            </a>
+          ) : <p key={index} className="py-2 [overflow-wrap:anywhere]">{line}</p>;
+        })}
+        {results.length > shown && (
+          <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => setShown(n => n + 100)}>
+            Show more ({results.length - shown} left)
+          </Button>
+        )}
+      </>
+    );
+  };
+
   const renderHighlightedContent = () => {
     return lines.map((line, index) => {
       const lineNumber = index + 1;
@@ -291,7 +322,7 @@ const SourceContentViewer = ({
             </a>
           )}
         </div>}
-        {!isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain') && (
+        {!searchingPassage && !isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain') && (
           <div className={isVideoPassage ? "space-y-2" : "mt-3 space-y-2"} aria-label="Learn from this passage">
             <p className={isVideoPassage ? "text-sm text-muted-foreground" : "text-xs text-slate-500"}>{isVideoPassage ? transcriptLabel : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
             <div className="flex flex-wrap gap-2">
@@ -306,8 +337,20 @@ const SourceContentViewer = ({
             </div>
           </div>
         )}
+        {isVideoPassage && lines.length > 10 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <input type="search" aria-label="Find words in transcript" placeholder="Find words in transcript"
+              className="min-h-11 min-w-0 flex-[1_1_12rem] rounded-md border border-input bg-background px-3 text-base text-foreground"
+              value={filter} onChange={e => { setFilter(e.target.value); setShown(100); }} />
+            {searchingPassage && (
+              <Button type="button" variant="outline" className="min-h-11" onClick={event => {
+                event.currentTarget.parentElement?.querySelector('input')?.focus();
+                setFilter('');
+              }}>Back to citation</Button>
+            )}
+          </div>
+        )}
       </div>
-
 
       {!isVideoPassage && citation.source_type === 'youtube' && sourceMetadata?.providerCapabilities?.seekableCitations && timestampSegments.length > 0 && (
         <div className="border-b border-gray-200 bg-red-50/60 px-4 py-3 dark:border-border dark:bg-red-950/10" data-testid="youtube-transcript-timeline">
@@ -399,7 +442,7 @@ const SourceContentViewer = ({
       <ScrollArea className="notebook-source-passage flex-1 h-full" ref={scrollAreaViewportRef}>
         <div className="p-4 pb-24" role="region" aria-label="Source passage" tabIndex={0}>
           <div className={isVideoPassage ? "space-y-1" : "prose prose-gray max-w-none space-y-1"}>
-            {renderHighlightedContent()}
+            {searchingPassage ? renderPassageMatches() : renderHighlightedContent()}
           </div>
         </div>
       </ScrollArea>
