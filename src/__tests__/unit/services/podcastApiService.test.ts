@@ -89,10 +89,32 @@ describe('podcastApi audio download', () => {
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  const downloaded = await podcastApi(notebookId).audio(id);
+  const onProgress = vi.fn();
+  const downloaded = await podcastApi(notebookId).audio(id, {onProgress});
+  const increments = completionOrder.map(index => index === 2 ? 44 : 1024 * 1024);
+  expect(onProgress.mock.calls).toEqual([[0, bytes.length], ...increments.map((_, index) => [increments.slice(0, index + 1).reduce((sum, n) => sum + n, 0), bytes.length])]);
   expect(maxActive).toBe(3);
   expect(completionOrder).not.toEqual([0, 1, 2]);
   expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(bytes);
+ });
+
+ it('cancels every active request without retries or a partial player', async () => {
+  const controller = new AbortController();
+  const active: AbortSignal[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+   if (!String(input).includes('/chunks/')) return response({ podcast: { id, byte_length: 6 * 1024 * 1024, audio_sha256: 'a'.repeat(64) } });
+   active.push(init!.signal!);
+   if (active.length === 3) controller.abort();
+   return new Promise<Response>(() => {});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const onProgress = vi.fn();
+  await expect(podcastApi(notebookId).audio(id, {signal: controller.signal, onProgress})).rejects.toMatchObject({ name: 'AbortError' });
+  expect(active).toHaveLength(3);
+  expect(active.every(signal => signal.aborted)).toBe(true);
+  expect(onProgress.mock.calls).toEqual([[0, 6 * 1024 * 1024]]);
+  await expect(podcastApi(notebookId).audio(id, {signal: controller.signal})).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetchMock).toHaveBeenCalledTimes(4);
  });
 
  it('rejects a chunk whose body length differs from its expected range', async () => {

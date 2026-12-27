@@ -115,7 +115,7 @@ interface ChatAreaProps {
 
 const ChatArea = (props: ChatAreaProps) => {
   const workspace = useAudiobookWorkspace();
-  return <ListenerChat key={workspace.listener} {...props} workspace={workspace} />;
+  return <ListenerChat key={JSON.stringify([workspace.listener, props.notebookId])} {...props} workspace={workspace} />;
 };
 
 const ListenerChat = ({
@@ -168,6 +168,7 @@ const ListenerChat = ({
     retrySources
   } = useSources(notebookId);
 
+  const sourcesSettled = !sourcesLoading && !sourcesFetching && !sourcesError && Array.isArray(sources);
   const readingSourceUsable = Boolean(readingContext?.sourceId && sources?.some((source) =>
     source.id === readingContext.sourceId && isSourceUsableForGroundedChat(source)));
   const usableReadingContext = resolveUsableAudiobookReadingContext(readingContext, readingSourceUsable);
@@ -211,22 +212,26 @@ const ListenerChat = ({
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (hydratedDraftKey === draftStorageKey) return;
     learningDraftRef.current = null;
-    if (!draftStorageKey) {
+    if (!draftStorageKey || !listener || !notebookId) {
       setMessage('');
       setHydratedDraftKey(null);
       return;
     }
     try {
-      const restored = restoreSourceLearningDraft(localStorage.getItem(draftStorageKey) || '', notebookId!);
-      learningDraftRef.current = restored.draft;
-      setMessage(restored.content);
+      const restored = restoreSourceLearningDraft(localStorage.getItem(draftStorageKey) || '', notebookId, listener);
+      if (restored.draft && !sourcesSettled) return;
+      if (!restored.draft || sources.some(source => source.id === restored.draft?.sourceId)) {
+        learningDraftRef.current = restored.draft;
+        setMessage(restored.content);
+      }
     } catch {
       setMessage('');
     }
     setFailedMessage(null);
     setHydratedDraftKey(draftStorageKey);
-  }, [draftStorageKey, notebookId]);
+  }, [draftStorageKey, hydratedDraftKey, listener, notebookId, sources, sourcesSettled]);
 
   useEffect(() => {
     if (!draftStorageKey || hydratedDraftKey !== draftStorageKey) return;
@@ -241,11 +246,22 @@ const ListenerChat = ({
     }
   }, [draftStorageKey, hydratedDraftKey, message, notebookId, pendingUserMessage]);
 
+  useEffect(() => {
+    const draft = learningDraftRef.current;
+    if (!draft || !sourcesSettled || sources.some(source => source.id === draft.sourceId)) return;
+    // A removed source cannot be retried or silently turned into a general question.
+    learningDraftRef.current = null;
+    setMessage(current => current === draft.content ? '' : current);
+    setFailedMessage(current => current === draft.content ? null : current);
+    try { if (draftStorageKey) localStorage.removeItem(draftStorageKey); } catch { /* Storage is optional. */ }
+  }, [draftStorageKey, sources, sourcesSettled]);
+
   const handleMessageChange = useCallback((content: string) => {
     // Editing creates an ordinary draft; never attach a previous passage's scope.
     learningDraftRef.current = null;
+    setHydratedDraftKey(draftStorageKey);
     setMessage(content);
-  }, []);
+  }, [draftStorageKey]);
 
   useEffect(() => {
     if (chatScope === 'active' && !activeSourceUsable) {
@@ -280,7 +296,9 @@ const ListenerChat = ({
       const learningDraft = learningDraftRef.current;
       const isLearningDraft = learningDraft?.notebookId === notebookId && learningDraft.content === textToSend;
       const scopedSourceIds = sourceIdsOverride ?? (isLearningDraft ? [learningDraft.sourceId] : undefined);
+      if (scopedSourceIds?.some(id => !sources?.some(source => source.id === id))) return;
       if (isLearningDraft) {
+        if (!sourcesSettled) return;
         const source = sources?.find((item) => item.id === learningDraft.sourceId);
         if (!source || !isSourceUsableForGroundedChat(source) || isSending || showAiLoading) {
           setMessage(textToSend);
@@ -370,6 +388,7 @@ const ListenerChat = ({
     showAuthPrompt,
     showAiLoading,
     sources,
+    sourcesSettled,
     toast,
   ]);
 
@@ -420,33 +439,39 @@ const ListenerChat = ({
   }, [listener, handleAudioListeningQuestion, notebookId]);
 
   const handleSourceLearningQuestion = useCallback((request: SourceLearningQuestionRequest) => {
-    if (!notebookId || !claimSourceLearningQuestion(request, notebookId)) return;
+    if (!listener || !notebookId || !sourcesSettled) return;
+    const source = sources.find(item => item.id === request.sourceId);
+    if (!source || !claimSourceLearningQuestion(request, notebookId, listener)) return;
     const question = buildSourceLearningQuestionMessage(request);
-    learningDraftRef.current = { notebookId, content: question, sourceId: request.sourceId };
+    learningDraftRef.current = { listener, notebookId, content: question, sourceId: request.sourceId };
     setChatMode('study');
     setChatScope('all');
     setHasExplicitAllScope(false);
-    const source = sources?.find((item) => item.id === request.sourceId);
-    if (!source || !isSourceUsableForGroundedChat(source) || isSending || showAiLoading || learningRequestInFlight.current || (isGuest && !canSendMessage)) {
+    if (!isSourceUsableForGroundedChat(source) || isSending || showAiLoading || learningRequestInFlight.current || (isGuest && !canSendMessage)) {
       setMessage(question);
       toast({ title: 'Passage question saved as a draft', description: 'Your selected passage is kept here. Send it when the source and chat are ready.' });
       return;
     }
     learningRequestInFlight.current = true;
     void handleSendMessage(question, [request.sourceId]).finally(() => { learningRequestInFlight.current = false; });
-  }, [canSendMessage, handleSendMessage, isGuest, isSending, notebookId, showAiLoading, sources, toast]);
+  }, [canSendMessage, handleSendMessage, isGuest, isSending, listener, notebookId, showAiLoading, sources, sourcesSettled, toast]);
 
   useEffect(() => {
-    if (!notebookId) return;
+    if (!notebookId || !listener || !sourcesSettled) return;
+    // Treat events only as wake-ups. Read the current listener's own queue once,
+    // after the source list resolves, even when the mobile chat mounted late.
+    const deliver = () => {
+      const queued = consumeQueuedSourceLearningQuestion(notebookId, listener);
+      if (queued) handleSourceLearningQuestion(queued);
+    };
     const onLearningQuestion = (event: Event) => {
       const request = (event as CustomEvent<SourceLearningQuestionRequest>).detail;
-      if (request) handleSourceLearningQuestion(request);
+      if (request?.listener === listener && request.notebookId === notebookId) deliver();
     };
     window.addEventListener(SOURCE_LEARNING_QUESTION_EVENT, onLearningQuestion);
-    const queued = consumeQueuedSourceLearningQuestion(notebookId);
-    if (queued) handleSourceLearningQuestion(queued);
+    deliver();
     return () => window.removeEventListener(SOURCE_LEARNING_QUESTION_EVENT, onLearningQuestion);
-  }, [handleSourceLearningQuestion, notebookId]);
+  }, [handleSourceLearningQuestion, listener, notebookId, sourcesSettled]);
 
   const handleRefreshChat = () => {
     if (notebookId) {

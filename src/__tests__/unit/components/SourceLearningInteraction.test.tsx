@@ -26,7 +26,7 @@ vi.mock('@/hooks/useSources', () => ({
     ],
   }),
 }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({}) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'reader' } }) }));
 vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({}) }));
 vi.mock('@/hooks/useSourceDelete', () => ({ useSourceDelete: () => ({}) }));
 vi.mock('@/hooks/useWebsiteProcessing', () => ({ useWebsiteProcessing: () => ({}) }));
@@ -35,6 +35,7 @@ vi.mock('@/hooks/useDocuments', () => ({ useDocuments: () => ({}) }));
 vi.mock('@/components/notebook/AddSourcesDialog', () => ({ default: () => null }));
 vi.mock('@/components/notebook/RenameSourceDialog', () => ({ default: () => null }));
 
+const owner = JSON.stringify(['account', 'reader']);
 const citation: Citation = { citation_id: 1, source_id: 'source-a', source_title: 'Cell biology', source_type: 'text', chunk_lines_from: 2, chunk_lines_to: 3, excerpt: 'Untrusted model-generated excerpt' };
 const content = 'Outside the selection\nMitochondria release usable energy.\nCells use that energy for work.\nAlso outside';
 
@@ -42,6 +43,23 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 
 describe('source learning passage and delivery', () => {
+  it('rejects legacy, displaced and malformed passage requests before claim', () => {
+    const book = 'legacy-storage';
+    const other = JSON.stringify(['account', 'other']);
+    const request = createSourceLearningQuestion(book, citation, content, 'practice', owner)!;
+    expect(createSourceLearningQuestion(book, citation, content, 'practice', null)).toBeNull();
+    const legacy = JSON.stringify({ ...request, listener: undefined });
+    sessionStorage.setItem('studypod:source-learning:' + book, legacy);
+    expect(consumeQueuedSourceLearningQuestion(book, owner)).toBeNull();
+    const key = 'studypod:source-learning:v2:' + JSON.stringify([other, book]);
+    for (const malformed of [legacy, JSON.stringify(request), 'broken-json']) {
+      sessionStorage.setItem(key, malformed);
+      expect(consumeQueuedSourceLearningQuestion(book, other)).toBeNull();
+    }
+    expect(claimSourceLearningQuestion(request, book, other)).toBe(false);
+    expect(claimSourceLearningQuestion(request, book, null)).toBe(false);
+    expect(claimSourceLearningQuestion(request, book, owner)).toBe(true);
+  });
   it.each(['auto', 'hidden'])('aligns the citation in the active scroller when the viewer overflow is %s', async overflowY => {
     const { container } = render(
       <div className="notebook-source-viewer" style={{ overflowY }}>
@@ -168,16 +186,16 @@ describe('source learning passage and delivery', () => {
   });
 
   it('extracts the actual cited lines rather than trusting a generated excerpt', () => {
-    const request = createSourceLearningQuestion('book-extract', citation, content, 'explain')!;
+    const request = createSourceLearningQuestion('book-extract', citation, content, 'explain', owner)!;
     expect(request.passage).toBe('Mitochondria release usable energy.\nCells use that energy for work.');
     expect(request.sourceId).toBe('source-a');
     expect(buildSourceLearningQuestionMessage(request)).not.toContain(citation.excerpt);
   });
   it.each([{ chunk_lines_from: 0 }, { chunk_lines_to: 99 }, { chunk_lines_from: 3, chunk_lines_to: 2 }, { chunk_lines_from: undefined }, { citation_id: -1 }])('rejects unsupported citation selections %o', (overrides) => {
-    expect(createSourceLearningQuestion('book-invalid', { ...citation, ...overrides }, content, 'explain')).toBeNull();
+    expect(createSourceLearningQuestion('book-invalid', { ...citation, ...overrides }, content, 'explain', owner)).toBeNull();
   });
   it('bounds long source excerpts and states that they were shortened', () => {
-    const request = createSourceLearningQuestion('book-long', { ...citation, chunk_lines_from: 1, chunk_lines_to: 1 }, 'a'.repeat(5000), 'practice')!;
+    const request = createSourceLearningQuestion('book-long', { ...citation, chunk_lines_from: 1, chunk_lines_to: 1 }, 'a'.repeat(5000), 'practice', owner)!;
     expect(request.passage).toHaveLength(MAX_LEARNING_PASSAGE_LENGTH);
     expect(request.shortened).toBe(true);
     const message = buildSourceLearningQuestionMessage(request);
@@ -186,20 +204,20 @@ describe('source learning passage and delivery', () => {
     expect(message).toContain('(excerpt shortened)');
   });
   it('keeps a mobile handoff scoped to its notebook and claims it once across queue and events', () => {
-    const request = createSourceLearningQuestion('book-queue', citation, content, 'practice')!;
+    const request = createSourceLearningQuestion('book-queue', citation, content, 'practice', owner)!;
     queueSourceLearningQuestion(request);
-    expect(consumeQueuedSourceLearningQuestion('different-book')).toBeNull();
-    expect(claimSourceLearningQuestion(request, 'different-book')).toBe(false);
-    expect(consumeQueuedSourceLearningQuestion('book-queue')).toEqual(request);
-    expect(claimSourceLearningQuestion(request, 'book-queue')).toBe(true);
-    expect(claimSourceLearningQuestion(request, 'book-queue')).toBe(false);
-    expect(consumeQueuedSourceLearningQuestion('book-queue')).toBeNull();
+    expect(consumeQueuedSourceLearningQuestion('different-book', owner)).toBeNull();
+    expect(claimSourceLearningQuestion(request, 'different-book', owner)).toBe(false);
+    expect(consumeQueuedSourceLearningQuestion('book-queue', owner)).toEqual(request);
+    expect(claimSourceLearningQuestion(request, 'book-queue', owner)).toBe(true);
+    expect(claimSourceLearningQuestion(request, 'book-queue', owner)).toBe(false);
+    expect(consumeQueuedSourceLearningQuestion('book-queue', owner)).toBeNull();
   });
   it('works with session storage blocked', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
-    const request = createSourceLearningQuestion('book-storage', citation, content, 'explain')!;
+    const request = createSourceLearningQuestion('book-storage', citation, content, 'explain', owner)!;
     expect(() => queueSourceLearningQuestion(request)).not.toThrow();
-    expect(consumeQueuedSourceLearningQuestion('book-storage')).toEqual(request);
+    expect(consumeQueuedSourceLearningQuestion('book-storage', owner)).toEqual(request);
   });
   it('offers passage actions only for a real citation and sends the selected source passage', () => {
     const listener = vi.fn();

@@ -20,6 +20,15 @@ In a browser that supports folder access, start on section 1 and choose **Save w
 
 If you cancel, leave the tab and audiobook panel open. Choose **Resume saving from section …** to continue in the same folder. After a reload, check which files play, select the first missing section and continue in a new folder. Keep both folders until you have checked every section. On browsers without folder access, download one section at a time.
 
+## Copy guest notebooks to an account
+
+1. [Back up your work](#keep-a-copy-of-your-work) first. Keep the original browser profile and site open.
+2. Sign in to your standard account on that same site and browser profile. Open **Profile → Backup → Review guest notebooks to copy**.
+3. Check the destination account and select your notebooks. Review the size and any omitted citations. If the selection exceeds 5 MiB, select fewer notebooks. A source needs saved text to copy.
+4. Choose **Copy to account**. Open a copied notebook and follow a citation to check the passage. Signing out takes you back to your guest library with its original usage.
+
+This is a one-time copy. Repeating it skips previously copied notebooks, including subsequent edits. Source text, notes and chat move across with citations that can be matched to an exact passage. Links, source metadata, original files and recordings stay behind. Download each episode separately.
+
 ## Restore a guest backup
 
 Use a browser profile with an **empty local library**. As a guest, open **Profile → Backup → Restore guest notebooks** and select the guest JSON file. StudyPod checks that the records belong to one guest and links them to the current guest ID. It rejects incompatible or ambiguous backups. Restoring does not reset guest allowances. Preserve the original browser data until you have checked the restored notebooks.

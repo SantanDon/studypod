@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
+import { useAudiobookWorkspace } from '@/hooks/useAudiobookWorkspace';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Citation } from '@/types/message';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,7 @@ const SourceContentViewer = ({
   isOpenedFromSourceList = false,
   isVideoPassage = false,
 }: SourceContentViewerProps) => {
+  const { listener } = useAudiobookWorkspace();
   const [filter, setFilter] = useState('');
   const [shown, setShown] = useState(100);
   useEffect(() => { setFilter(''); setShown(100); }, [citation?.source_id, citation?.citation_id, citation?.chunk_lines_from, isVideoPassage]);
@@ -322,13 +324,13 @@ const SourceContentViewer = ({
             </a>
           )}
         </div>}
-        {!searchingPassage && !isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain') && (
+        {!searchingPassage && !isOpenedFromSourceList && notebookId && createSourceLearningQuestion(notebookId, citation, sourceContent, 'explain', listener) && (
           <div className={isVideoPassage ? "space-y-2" : "mt-3 space-y-2"} aria-label="Learn from this passage">
             <p className={isVideoPassage ? "text-sm text-muted-foreground" : "text-xs text-slate-500"}>{isVideoPassage ? transcriptLabel : 'Highlighted passage'} · {citation.chunk_lines_from === citation.chunk_lines_to ? `Line ${citation.chunk_lines_from}` : `Lines ${citation.chunk_lines_from}–${citation.chunk_lines_to}`}</p>
             <div className="flex flex-wrap gap-2">
               {(['explain', 'practice'] as SourceLearningAction[]).map((action) => (
                 <Button key={action} variant="outline" size="sm" className={isVideoPassage ? 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm' : 'h-auto min-h-9 whitespace-normal border-blue-200 text-blue-700 hover:bg-blue-50'} onClick={() => {
-                  const request = createSourceLearningQuestion(notebookId, citation, sourceContent, action);
+                  const request = createSourceLearningQuestion(notebookId, citation, sourceContent, action, listener);
                   if (request) queueSourceLearningQuestion(request);
                 }}>
                   {action === 'explain' ? 'Explain this passage' : 'Test my understanding'}

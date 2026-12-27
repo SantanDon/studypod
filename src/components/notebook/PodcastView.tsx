@@ -1,3 +1,5 @@
+import { useEpisodeTransfer } from "@/hooks/useEpisodeTransfer";
+import { EpisodeTransferProgress } from "./EpisodeTransferProgress";
 import { useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -202,6 +204,8 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const [host2Voice, setHost2Voice] = useState("af_nova");
 
   const { savePodcast, podcasts, loadAudio, scopeKey, assertCurrent } = usePodcastHistory(safeNotebookId);
+  const { transfer, start: startTransfer, cancel: cancelTransfer } = useEpisodeTransfer(scopeKey);
+  const dismissedTransfer = useRef<{ scope: string; id: string } | null>(null);
   const currentRecord = podcasts?.find(item => item.id === currentPodcastId);
   const episodeIds = currentRecord?.source_ids;
   const activeScript = currentRecord?.script ?? script;
@@ -357,14 +361,17 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
       )[0]?.podcast;
 
     if (!resumable) return;
+    if (dismissedTransfer.current?.scope === scopeKey && dismissedTransfer.current.id === resumable.id) return;
+    dismissedTransfer.current = null;
 
     let cancelled = false;
     let loaded = false;
     if (requested) requestedPodcastRef.current = requested.id;
     restoredPodcastRef.current = resumable.id;
-    void loadAudio(resumable)
+    const operation = startTransfer(resumable.id, "listen");
+    void loadAudio(resumable, operation)
       .then((blob) => {
-        if (cancelled || !blob) return;
+        if (cancelled || operation.signal.aborted || !blob) return;
         const url = URL.createObjectURL(blob);
         if (restoredAudioUrlRef.current && restoredAudioUrlRef.current !== url) {
           URL.revokeObjectURL(restoredAudioUrlRef.current);
@@ -375,7 +382,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         setFinalAudio(url, safeNotebookId, resumable.title, resumable.id);
       })
       .catch((error) => {
-        if (cancelled) return;
+        if (cancelled || operation.signal.aborted) return;
         restoredPodcastRef.current = null;
         if (requested) requestedPodcastRef.current = null;
         if (requested) {
@@ -387,16 +394,17 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         } else {
           console.warn("[PodcastView] Could not restore saved episode:", error);
         }
-      });
+      }).finally(operation.finish);
 
     return () => {
       cancelled = true;
+      operation.abort();
       if (!loaded) {
         if (restoredPodcastRef.current === resumable.id) restoredPodcastRef.current = null;
         if (requested && requestedPodcastRef.current === requested.id) requestedPodcastRef.current = null;
       }
     };
-  }, [finalAudioUrl, isGenerating, podcasts, safeNotebookId, setFinalAudio, loadAudio, requestedPodcastId, toast, progress?.phase]);
+  }, [finalAudioUrl, isGenerating, podcasts, safeNotebookId, setFinalAudio, loadAudio, startTransfer, scopeKey, requestedPodcastId, toast, progress?.phase]);
 
   // Handle progress updates
   const handleProgress = useCallback(
@@ -917,6 +925,17 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
             style={{ width: `${progress?.percentage || 0}%` }}
           />
         </div>
+      </div>
+    );
+  }
+
+  if (transfer && !isGenerating && !isStarting) {
+    return (
+      <div className="podcast-card studypod-audio-card">
+        <EpisodeTransferProgress transfer={transfer} cancel={() => {
+          dismissedTransfer.current = { scope: scopeKey, id: transfer.episodeId };
+          cancelTransfer();
+        }} />
       </div>
     );
   }

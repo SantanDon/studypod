@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PodcastHistory } from "@/components/notebook/PodcastHistory";
 
 const mocked = vi.hoisted(() => ({
@@ -59,6 +59,36 @@ describe("saved podcast download", () => {
     expect(screen.getByRole("button", { name: "Play Earlier" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show latest only", expanded: true }));
     expect(screen.queryByRole("button", { name: "Play Earlier" })).toBeNull();
+  });
+
+  it("shows real progress and ignores a cancelled play that resolves during a download", async () => {
+    mocked.podcasts = [{
+      id: "episode-1", notebook_id: "book-1", title: "Field notes",
+      created_at: "2026-11-01T10:00:00Z", duration: 60, source_ids: [],
+    }];
+    let finish!: (blob: Blob) => void;
+    mocked.loadAudio.mockImplementationOnce((_, options) => {
+      options.onProgress(5, 20);
+      return new Promise<Blob>(resolve => { finish = resolve; });
+    }).mockImplementationOnce((_, options) => {
+      options.onProgress(7, 10);
+      return new Promise<Blob>(() => {});
+    });
+    const play = vi.fn();
+    const { unmount } = render(<PodcastHistory notebookId="book-1" onPlay={play} sources={[]} sourcesLoading={false}
+      sourcesFetching={false} sourcesError={null} retrySources={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play Field notes" }));
+    expect(screen.getByRole("progressbar", { name: "Opening saved episode" })).toHaveValue(5);
+    expect(screen.getByText("25%")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocked.loadAudio.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Prepare download for Field notes" }));
+    await act(async () => finish(new Blob(["ignored"])));
+    expect(play).not.toHaveBeenCalled();
+    expect(screen.getByRole("progressbar", { name: "Preparing download" })).toHaveValue(7);
+    unmount();
+    expect(mocked.loadAudio.mock.calls[1][1].signal.aborted).toBe(true);
   });
 
   it("prepares audio first and starts the download only on a fresh follow-up click", async () => {

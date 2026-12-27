@@ -3,6 +3,10 @@ import type { LocalPodcast } from './localStorageService';
 import type { PodcastScript } from '@/lib/podcastGenerator';
 import { StudioApiError } from './studioApiService';
 export interface PodcastRecord extends LocalPodcast { script: PodcastScript; source_ids: string[]; persistence: 'account' | 'guest'; audio_sha256?: string; byte_length?: number }
+export interface AudioLoadOptions {
+ signal?: AbortSignal;
+ onProgress?: (received: number, total: number) => void;
+}
 export interface PodcastSave { id?: string; title: string; blob: Blob; duration?: number; script: PodcastScript; sourceIds: string[] }
 export type RecentPodcast = Pick<PodcastRecord, 'id' | 'notebook_id' | 'title' | 'created_at' | 'duration' | 'persistence'>;
 const CHUNK_BYTES = 1024 * 1024;
@@ -113,8 +117,12 @@ export function podcastApi(notebookId: string, token?: string) {
     return saved;
    }
   },
-  audio: async (id: string): Promise<Blob> => {
+  audio: async (id: string, options: AudioLoadOptions = {}): Promise<Blob> => {
+   const {signal, onProgress} = options;
+   signal?.throwIfAborted();
    const downloadController = new AbortController();
+   const cancel = () => downloadController.abort();
+   signal?.addEventListener('abort', cancel, {once: true});
    let downloadTimedOut = false;
    const downloadTimer = setTimeout(() => {
     downloadTimedOut = true;
@@ -127,6 +135,8 @@ export function podcastApi(notebookId: string, token?: string) {
    if (!Number.isSafeInteger(length) || length! < 44 || length! > MAX_BYTES || !/^[0-9a-f]{64}$/i.test(podcast.audio_sha256 || '')) throw invalidTransfer();
    const bytes = new Uint8Array(length!);
    const chunkCount = Math.ceil(length! / CHUNK_BYTES);
+   let received = 0;
+   onProgress?.(received, length!);
    let nextIndex = 0;
    let downloadFailure: unknown;
    const downloadWorker = async () => {
@@ -139,7 +149,10 @@ export function podcastApi(notebookId: string, token?: string) {
       if (advertised !== null && Number(advertised) !== expected) { await response.body?.cancel(); throw invalidTransfer(); }
       const chunk = await response.arrayBuffer();
       if (chunk.byteLength !== expected) throw invalidTransfer();
+      signal?.throwIfAborted();
       bytes.set(new Uint8Array(chunk), index * CHUNK_BYTES);
+      received += chunk.byteLength;
+      onProgress?.(received, length!);
      } catch (error) {
       if (!downloadController.signal.aborted) {
        downloadFailure = error;
@@ -151,13 +164,18 @@ export function podcastApi(notebookId: string, token?: string) {
    };
    try { await Promise.all(Array.from({length: Math.min(DOWNLOAD_CONCURRENCY, chunkCount)}, downloadWorker)); }
    catch (error) { downloadController.abort(); throw downloadTimedOut ? new StudioApiError('Audio took too long to load. Please try again.', 408, 'PODCAST_DOWNLOAD_TIMEOUT') : downloadFailure ?? error; }
+   signal?.throwIfAborted();
    if (await sha256(bytes.buffer) !== podcast.audio_sha256!.toLowerCase()) throw invalidTransfer();
+   signal?.throwIfAborted();
    if (downloadTimedOut) throw new StudioApiError('Audio took too long to load. Please try again.', 408, 'PODCAST_DOWNLOAD_TIMEOUT');
    return new Blob([bytes], {type:'audio/wav'});
    } catch (error) {
     if (downloadTimedOut) throw new StudioApiError('Audio took too long to load. Please try again.', 408, 'PODCAST_DOWNLOAD_TIMEOUT');
     throw error;
-   } finally { clearTimeout(downloadTimer); }
+   } finally {
+    clearTimeout(downloadTimer);
+    signal?.removeEventListener('abort', cancel);
+   }
   },
   remove: async (id: string) => { await request(`/${encodeURIComponent(id)}`, {method:'DELETE'}); },
  };

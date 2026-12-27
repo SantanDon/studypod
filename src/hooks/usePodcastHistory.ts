@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { indexedDBService } from '@/services/indexedDBService';
 import { clearPlaybackCheckpoint } from '@/lib/audio/playbackProgress';
 import { useStudioIdentity, readGuestStudio, writeGuestStudio } from '@/services/studioApiService';
-import { podcastApi, latestSavedPodcast, type PodcastRecord, type PodcastSave, type RecentPodcast } from '@/services/podcastApiService';
+import { podcastApi, latestSavedPodcast, type AudioLoadOptions, type PodcastRecord, type PodcastSave, type RecentPodcast } from '@/services/podcastApiService';
 
 export function useRecentSavedPodcast(notebookIds: string[]) {
  const identity = useStudioIdentity();
@@ -45,6 +45,16 @@ export function usePodcastHistory(notebookId: string) {
   identity.assertCurrent(); await queryClient.invalidateQueries({queryKey}); await queryClient.invalidateQueries({queryKey:['recentPodcast',identity.owner]}); return record;
  }});
  const remove = useMutation({mutationFn:async (record:PodcastRecord) => { identity.assertCurrent(); if(identity.authenticated) await api.remove(record.id); else { await indexedDBService.deleteAudio(record.audio_blob_id); identity.assertCurrent(); writeGuestStudio(identity.owner,'podcasts',readGuestStudio<PodcastRecord>(identity.owner,'podcasts').filter(p=>p.id!==record.id)); } identity.assertCurrent(); clearPlaybackCheckpoint(record.id); await queryClient.invalidateQueries({queryKey}); await queryClient.invalidateQueries({queryKey:['recentPodcast',identity.owner]}); }});
- const loadAudio = useCallback(async (record:PodcastRecord) => { assertCurrent(); const blob = authenticated ? await podcastApi(notebookId,token).audio(record.id) : await indexedDBService.getAudio(record.audio_blob_id); assertCurrent(); if(!blob) throw new Error('The saved audio is missing. Remove this episode and generate it again.'); return blob; },[assertCurrent,authenticated,token,notebookId]);
+ const loadAudio = useCallback(async (record: PodcastRecord, options?: AudioLoadOptions) => {
+  assertCurrent();
+  options?.signal?.throwIfAborted();
+  const blob = authenticated
+   ? await podcastApi(notebookId, token).audio(record.id, options)
+   : await indexedDBService.getAudio(record.audio_blob_id);
+  options?.signal?.throwIfAborted();
+  assertCurrent();
+  if (!blob) throw new Error('The saved audio is missing. Remove this episode and generate it again.');
+  return blob;
+ }, [assertCurrent, authenticated, token, notebookId]);
  return {podcasts:query.data,isLoading:query.isLoading,loadError:query.error,mutationError:save.error||remove.error,retryHistory:query.refetch,isRefreshing:query.isFetching,savePodcast:save.mutateAsync,isSaving:save.isPending,deletePodcast:remove.mutateAsync,isDeleting:remove.isPending,loadAudio,scopeKey:identity.key,ready:identity.ready,authenticated:identity.authenticated,assertCurrent:identity.assertCurrent};
 }

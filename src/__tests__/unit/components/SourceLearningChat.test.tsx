@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import SourceContentViewer from '@/components/chat/SourceContentViewer';
 import ChatArea from '@/components/notebook/ChatArea';
 import { createSourceLearningQuestion, queueSourceLearningQuestion, SOURCE_LEARNING_QUESTION_EVENT } from '@/lib/sources/sourceLearningQuestion';
 import { AUDIO_LISTENING_QUESTION_EVENT, queueAudioListeningQuestion } from '@/lib/audio/listeningQuestion';
@@ -12,9 +13,9 @@ const readerWorkspace = audiobookWorkspace(listener);
 
 type TestSource = { metadata?: object; url?: string; id: string; title: string; type: string; content: string; processing_status: string };
 type TestInputProps = { message: string; onMessageChange: (message: string) => void; onSend: () => void };
-const state = vi.hoisted(() => ({ reader: 'reader', send: vi.fn(), toast: vi.fn(), retry: null as null | ((request: unknown) => void), sources: [] as TestSource[], busy: false }));
+const state = vi.hoisted(() => ({ reader: 'reader', send: vi.fn(), toast: vi.fn(), retry: null as null | ((request: unknown) => void), sources: [] as TestSource[], busy: false, loading: false }));
 vi.mock('@/hooks/useChatMessages', () => ({ useChatMessages: (_notebookId: string, onRetry?: (request: unknown) => void) => { state.retry = onRetry ?? null; return { messages: [], sendMessageAsync: state.send, isSending: state.busy, deleteChatHistory: vi.fn(), isDeletingChatHistory: false }; } }));
-vi.mock('@/hooks/useSources', () => ({ useSources: () => ({ sources: state.sources, isLoading: false, isFetching: false, error: null, retrySources: vi.fn() }) }));
+vi.mock('@/hooks/useSources', () => ({ useSources: () => ({ sources: state.sources, isLoading: state.loading, isFetching: state.loading, error: null, retrySources: vi.fn() }) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: state.reader } }) }));
 vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ isGuest: false, incrementUsage: vi.fn(), showAuthPrompt: vi.fn() }), useNotebookLimits: () => ({ canSendMessage: true, messagesRemaining: 10 }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
@@ -28,11 +29,11 @@ vi.mock('@/components/notebook/AddSourcesDialog', () => ({ default: () => null }
 vi.mock('@/lib/audio/studioAudioCommands', () => ({ parseStudioAudioIntent: () => null, useStudioAudioCommands: { getState: () => ({ draft: vi.fn() }) } }));
 
 const readySource = { id: 'source-a', title: 'Cells', type: 'text', content: 'Cells use energy.', processing_status: 'completed' };
-const makeRequest = (book: string) => createSourceLearningQuestion(book, { citation_id: 1, source_id: 'source-a', source_title: 'Cells', source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }, readySource.content, 'practice')!;
+const makeRequest = (book: string) => createSourceLearningQuestion(book, { citation_id: 1, source_id: 'source-a', source_title: 'Cells', source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }, readySource.content, 'practice', listener)!;
 const view = (book: string, hasSource = true) => <ChatArea notebookId={book} hasSource={hasSource} notebook={{ id: book, title: 'Learning test' }} />;
 
 beforeEach(() => {
-  state.reader = 'reader';
+  state.reader = 'reader'; state.loading = false;
   state.send.mockReset().mockResolvedValue({}); state.toast.mockReset(); state.retry = null; state.busy = false; state.sources = [readySource];
   readerWorkspace.setState({ readingContextByNotebook: {} });
   localStorage.clear(); sessionStorage.clear();
@@ -86,6 +87,83 @@ describe('source learning chat delivery', () => {
     expect(screen.getByText('Read Part I')).toBeTruthy();
   });
 
+  it('passes a selected citation from the viewer to a single scoped chat send', async () => {
+    const book = 'viewer-send';
+    render(<>{view(book)}<SourceContentViewer notebookId={book} citation={{ citation_id: 1, source_id: readySource.id, source_title: readySource.title, source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }} sourceContent={readySource.content} /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Explain this passage' }));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
+    expect(state.send.mock.calls[0][0]).toMatchObject({ notebookId: book, sourceIds: [readySource.id], content: expect.stringContaining(readySource.content) });
+  });
+  it('keeps queued passages separate for two listeners with identical book, source and request IDs', async () => {
+    const book = 'shared-ids';
+    const request = makeRequest(book);
+    state.reader = 'other';
+    const { rerender } = render(view(book));
+    act(() => queueSourceLearningQuestion(request));
+    expect(state.send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Learning draft')).toHaveValue('');
+    act(() => queueSourceLearningQuestion({ ...request, listener: JSON.stringify(['account', 'other']), passage: 'My other question' }));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
+    expect(state.send.mock.calls[0][0].content).toContain('My other question');
+    state.reader = 'reader';
+    rerender(view(book));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(2));
+    expect(state.send.mock.calls[1][0].content).toContain(readySource.content);
+  });
+  it('waits for the source list before consuming a queued passage', async () => {
+    state.loading = true;
+    state.sources = [];
+    const book = 'loading-sources';
+    const { rerender } = render(view(book));
+    act(() => queueSourceLearningQuestion(makeRequest(book)));
+    expect(state.send).not.toHaveBeenCalled();
+    expect(localStorage.getItem(draftKey(book))).toBeNull();
+    state.loading = false;
+    state.sources = [readySource];
+    rerender(view(book));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
+  });
+  it('discards a queued draft when its source is removed during chat', () => {
+    state.busy = true;
+    const book = 'deleted-draft';
+    const { rerender } = render(view(book));
+    act(() => queueSourceLearningQuestion(makeRequest(book)));
+    expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toContain(readySource.content);
+    state.busy = false;
+    state.sources = [{ ...readySource, id: 'new' }];
+    rerender(view(book));
+    expect(screen.getByLabelText('Learning draft')).toHaveValue('');
+    expect(localStorage.getItem(draftKey(book))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
+    expect(state.send).not.toHaveBeenCalled();
+  });
+  it.each([
+    { version: 1 },
+    { version: 2, listener: JSON.stringify(['account', 'elsewhere']) },
+  ])('rejects a stale or displaced passage draft %o', envelope => {
+    const book = 'stale-envelope';
+    localStorage.setItem(draftKey(book), JSON.stringify({
+      kind: 'source-learning-draft', notebookId: book, sourceId: readySource.id, content: readySource.content, ...envelope,
+    }));
+    render(view(book));
+    expect(screen.getByLabelText('Learning draft')).toHaveValue('');
+    expect(state.send).not.toHaveBeenCalled();
+  });
+  it('does not restore a late failure after the passage source was deleted', async () => {
+    let rejectSend!: (error: Error) => void;
+    state.send.mockImplementationOnce(() => new Promise((_, reject) => { rejectSend = reject; }));
+    const book = 'late-failure';
+    const { rerender } = render(view(book));
+    act(() => queueSourceLearningQuestion(makeRequest(book)));
+    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
+    state.sources = [{ ...readySource, id: 'other' }];
+    rerender(view(book));
+    await act(async () => { rejectSend(new Error('Failed')); });
+    expect(screen.getByLabelText('Learning draft')).toHaveValue('');
+    expect(localStorage.getItem(draftKey(book))).toBeNull();
+    act(() => state.retry?.(state.send.mock.calls[0][0]));
+    expect(state.send).toHaveBeenCalledTimes(1);
+  });
   it('submits once, scopes evidence to the passage source, and ignores other notebooks', async () => {
     render(view('book-once'));
     const request = makeRequest('book-once');
@@ -101,8 +179,8 @@ describe('source learning chat delivery', () => {
     render(view('book-mobile'));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
   });
-  it('keeps an unavailable-source question visible, and retries only against that source when restored', async () => {
-    state.sources = [{ ...readySource, id: 'other-source' }];
+  it('keeps a processing source question visible until the source is ready', async () => {
+    state.sources = [{ ...readySource, processing_status: 'processing', content: '' }];
     const { rerender } = render(view('book-unavailable'));
     act(() => queueSourceLearningQuestion(makeRequest('book-unavailable')));
     expect(state.send).not.toHaveBeenCalled();
@@ -194,11 +272,12 @@ describe('source learning chat delivery', () => {
     expect((input as HTMLTextAreaElement).value).toBe('A newer question');
     expect(localStorage.getItem(draftKey('book-toast-retry'))).toBe('A newer question');
   });
-  it('keeps a draft visible even if the notebook has lost all sources', () => {
+  it('ignores passage requests after the notebook has lost all sources', () => {
     state.sources = [];
     render(view('book-empty', false));
     act(() => queueSourceLearningQuestion(makeRequest('book-empty')));
-    expect((screen.getByRole('textbox', { name: 'Learning draft' }) as HTMLTextAreaElement).value).toContain('Cells use energy.');
+    expect(screen.queryByLabelText('Learning draft')).toBeNull();
+    expect(localStorage.getItem(draftKey('book-empty'))).toBeNull();
     expect(state.send).not.toHaveBeenCalled();
   });
   it('restores a blocked passage draft after remount and retries with its original source', async () => {
@@ -224,14 +303,12 @@ describe('source learning chat delivery', () => {
     first.unmount();
     state.sources = [{ ...readySource, id: 'other-source' }];
     const restored = render(view('book-retry-remount'));
-    fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
-    expect(state.send).toHaveBeenCalledTimes(1);
-    expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toContain('Cells use energy.');
+    expect(screen.getByLabelText('Learning draft')).toHaveValue('');
+    expect(localStorage.getItem(draftKey('book-retry-remount'))).toBeNull();
     state.sources = [readySource];
     restored.rerender(view('book-retry-remount'));
     fireEvent.click(screen.getByRole('button', { name: 'Send draft' }));
-    await waitFor(() => expect(state.send).toHaveBeenCalledTimes(2));
-    expect(state.send.mock.calls[1][0].sourceIds).toEqual(['source-a']);
+    expect(state.send).toHaveBeenCalledTimes(1);
   });
   it('keeps saved passage scope isolated between notebooks', () => {
     state.busy = true;
@@ -284,7 +361,7 @@ describe('source learning chat delivery', () => {
     const first = render(view('book-overlap'));
     act(() => queueSourceLearningQuestion(makeRequest('book-overlap')));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
-    const newer = createSourceLearningQuestion('book-overlap', { citation_id: 2, source_id: 'source-b', source_title: 'Plants', source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }, 'Plants use light.', 'practice')!;
+    const newer = createSourceLearningQuestion('book-overlap', { citation_id: 2, source_id: 'source-b', source_title: 'Plants', source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }, 'Plants use light.', 'practice', listener)!;
     act(() => queueSourceLearningQuestion(newer));
     await act(async () => { rejectFirst(new Error('Provider unavailable')); });
     expect((screen.getByLabelText('Learning draft') as HTMLTextAreaElement).value).toContain('Plants use light.');

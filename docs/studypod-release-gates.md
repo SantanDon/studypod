@@ -63,6 +63,7 @@ Check **Profile → Backup** with synthetic records in disposable browser profil
 1. With an email account, verify **Download account notebooks** saves only that account's notebooks, sources, notes and chat from `/api/user/export`. Inspect the downloaded JSON for exclusion of profile, preferences and audio. Confirm there is no account import or PIN-only account export.
 2. Verify **Download guest notebooks** includes only the active guest's records. Use **Restore guest notebooks** in an empty local library with a different guest ID. Reload and verify ownership, linked records and unchanged guest allowances.
 3. Check that a nonempty library, mixed or unclear ownership, incompatible files and account exports prevent restoration without changing existing records. Verify [audio downloads separately in Studio](GUEST_MODE.md#keep-a-copy-of-your-work).
+4. In the original guest profile, create a notebook with a note and a cited answer to a question about a distinctive line of text. Export it and record the remaining allowance. Sign in on the same site, [copy it to the account](GUEST_MODE.md#copy-guest-notebooks-to-an-account) and reload. Follow the citation and check the precise line. Repeat the copy and confirm that only one copy exists. Sign out, verify the original allowance and compare a second guest export with the first, ignoring only the export time.
 
 ## Required real audio acceptance
 

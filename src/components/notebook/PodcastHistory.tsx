@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEpisodeTransfer } from "@/hooks/useEpisodeTransfer";
+import { EpisodeTransferProgress } from "./EpisodeTransferProgress";
+import React, { useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlay,
@@ -52,29 +54,21 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   retrySources,
   onOpenSource,
 }) => {
-  const { podcasts, isLoading, deletePodcast, isDeleting, loadAudio, loadError, mutationError, retryHistory, isRefreshing } =
+  const { podcasts, scopeKey, isLoading, deletePodcast, isDeleting, loadAudio, loadError, mutationError, retryHistory, isRefreshing } =
     usePodcastHistory(notebookId);
   const { toast } = useToast();
-  const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
-  const [preparingDownloadId, setPreparingDownloadId] = useState<string | null>(null);
+  const { transfer, start, cancel } = useEpisodeTransfer(scopeKey);
+  const loadingAudioId = transfer?.purpose === "listen" ? transfer.episodeId : null;
+  const preparingDownloadId = transfer?.purpose === "download" ? transfer.episodeId : null;
   const [preparedDownload, setPreparedDownload] = useState<{ podcastId: string; blob: Blob } | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const downloadRequestRef = useRef(0);
-
-  useEffect(() => () => {
-    downloadRequestRef.current += 1;
-  }, []);
 
   const handlePlay = async (podcast: PodcastRecord) => {
-    // Playing another saved episode changes the active history selection.
-    // Ignore any outstanding prepare request and discard its prepared blob.
-    downloadRequestRef.current += 1;
+    const operation = start(podcast.id, "listen");
     setPreparedDownload(null);
-    setPreparingDownloadId(null);
     try {
-      setLoadingAudioId(podcast.id);
-      const blob = await loadAudio(podcast);
-
+      const blob = await loadAudio(podcast, operation);
+      if (operation.signal.aborted) return;
       if (blob) {
         const url = URL.createObjectURL(blob);
         onPlay(url, podcast.title, podcast.id);
@@ -87,14 +81,14 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
         });
       }
     } catch (error) {
-      console.error("Error loading audio:", error);
+      if (operation.signal.aborted) return;
       toast({
         title: "Could not open episode",
         description: "StudyPod could not load this saved audio file.",
         variant: "destructive",
       });
     } finally {
-      setLoadingAudioId(null);
+      operation.finish();
     }
   };
 
@@ -107,26 +101,27 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
     }
     if (preparingDownloadId === podcast.id) return;
 
-    const requestId = ++downloadRequestRef.current;
+    const operation = start(podcast.id, "download");
     setPreparedDownload(null);
-    setPreparingDownloadId(podcast.id);
     try {
-      const blob = await loadAudio(podcast);
-      if (requestId === downloadRequestRef.current && blob) {
+      const blob = await loadAudio(podcast, operation);
+      if (operation.signal.aborted) return;
+      if (blob) {
         setPreparedDownload({ podcastId: podcast.id, blob });
-      } else if (requestId === downloadRequestRef.current) {
+      } else {
         toast({ title: 'Episode unavailable', description: 'The saved audio file is missing. You can remove this history entry and generate it again.', variant: 'destructive' });
       }
     } catch (error) {
-      console.error("Error downloading audio:", error);
+      if (operation.signal.aborted) return;
       toast({ title: 'Could not download episode', description: error instanceof Error ? error.message : 'Please retry.', variant: 'destructive' });
     } finally {
-      if (requestId === downloadRequestRef.current) setPreparingDownloadId(null);
+      operation.finish();
     }
   };
 
   const handleDelete = async (podcast: PodcastRecord) => {
     if (confirm("Are you sure you want to delete this podcast?")) {
+      if (transfer?.episodeId === podcast.id) cancel();
       try { await deletePodcast(podcast); onDeleted?.(podcast.id); } catch (error) { toast({ title: 'Could not delete episode', description: error instanceof Error ? error.message : 'Please retry.', variant: 'destructive' }); }
     }
   };
@@ -184,6 +179,7 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
                     : "border-slate-200 bg-white hover:bg-slate-50 dark:border-border dark:bg-card dark:hover:bg-muted"
               }`}
             >
+              {transfer?.episodeId === podcast.id && <EpisodeTransferProgress transfer={transfer} cancel={cancel} />}
               <div className="flex items-center gap-3">
                 <div className="min-h-11 min-w-11 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 flex items-center justify-center flex-shrink-0">
                   {loadingAudioId === podcast.id ? (
