@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -77,6 +78,23 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
   const { status, canExtract, refreshStatus } = useUsageLimits();
+
+  // During the portal mount the trigger can still hold focus. Radix handles
+  // Escape once focus moves into the dialog.
+  React.useLayoutEffect(() => {
+    if (!open || !savedVideo || isLoading) return;
+    const { trigger } = savedVideo;
+    const doc = trigger.ownerDocument;
+    const beforeFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+          !trigger.isConnected || (doc.activeElement !== trigger && doc.activeElement !== doc.body)) return;
+      event.preventDefault();
+      onOpenChange(false);
+      trigger.focus();
+    };
+    doc.addEventListener('keydown', beforeFocus, true);
+    return () => doc.removeEventListener('keydown', beforeFocus, true);
+  }, [open, savedVideo, isLoading, onOpenChange]);
   const videoId = extractVideoId(url.trim());
   const isValidYoutubeUrl = Boolean(videoId);
   const showCaptionHelp = !expanded && isValidYoutubeUrl && (needsHelp || !!savedVideo);
@@ -185,6 +203,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   return (
     <Dialog open={open} onOpenChange={next => { if (!savedVideo || !isLoading) onOpenChange(next); }}>
       <DialogContent
+        onEscapeKeyDown={event => { if (event.isComposing) event.preventDefault(); }}
         onCloseAutoFocus={event => {
           if (savedVideo?.trigger.isConnected) {
             event.preventDefault();
@@ -201,6 +220,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
               {savedVideo ? 'Add transcript' : 'Add YouTube video'}
             </span>
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {savedVideo ? "Add captions or a recording to the saved video." : "Enter a video link and choose how to add its transcript."}
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">

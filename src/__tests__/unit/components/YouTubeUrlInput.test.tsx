@@ -19,6 +19,34 @@ describe('YouTube URL dialog', () => {
     await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'fr'));
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   });
+  it('cancels recovery while focus is still on its trigger and removes the early listener', () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    const close = vi.fn();
+    const video = { url: 'https://youtu.be/dQw4w9WgXcQ', title: 'Lecture', trigger };
+    trigger.focus();
+    const EarlyEscape = () => {
+      React.useLayoutEffect(() => {
+        fireEvent.keyDown(trigger, { key: 'Escape', isComposing: true });
+        expect(close).not.toHaveBeenCalled();
+        fireEvent.keyDown(trigger, { key: 'Escape' });
+        expect(trigger).toHaveFocus();
+      }, []);
+      return null;
+    };
+    const { unmount } = render(<>
+      <YouTubeUrlInput open savedVideo={video} onOpenChange={close} onSubmit={vi.fn()} />
+      <EarlyEscape />
+    </>);
+    try {
+      expect(close).toHaveBeenCalledExactlyOnceWith(false);
+    } finally {
+      unmount();
+      fireEvent.keyDown(trigger, { key: 'Escape' });
+      trigger.remove();
+    }
+    expect(close).toHaveBeenCalledTimes(1);
+  });
   it('offers immediate recovery with the saved link intact', async () => {
     const url = 'https://youtu.be/dQw4w9WgXcQ';
     const close = vi.fn();

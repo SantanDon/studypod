@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { NotebookBackups } from '../profile/NotebookBackups';
 import { SecurityLogs } from './SecurityLogs';
+import { useAuthState } from '@/hooks/useAuthState';
 import { MfaSettings } from './MfaSettings';
 import { DeveloperSettings } from '../settings/DeveloperSettings';
 import { ChatGPTSettings } from '../settings/ChatGPTSettings';
@@ -18,6 +19,8 @@ const sections = [
 ];
 
 export function EncryptionSettings() {
+  const { user, authMethod, isGuest } = useAuthState();
+  const accountId = !isGuest && authMethod === 'legacy' && user?.id !== 'unknown' ? user?.id : null;
   return (
     <main className="container mx-auto max-w-4xl space-y-6 px-4 py-6 sm:py-10">
       <header>
@@ -55,7 +58,17 @@ export function EncryptionSettings() {
         <TabsContent value="security">
           <h2 className="sr-only">Account security</h2>
           <div className="space-y-6">
-            <MfaSettings />
+            {accountId ? <MfaSettings key={accountId} /> : (
+              <Card>
+                <CardHeader>
+                  <h3 className="font-semibold">Two-factor authentication</h3>
+                  <CardDescription>Sign in to protect your StudyPod account with an authenticator app. Notebooks saved in this browser stay on this device.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <a href="/auth?mode=cloud-login" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">Sign in to manage security</a>
+                </CardContent>
+              </Card>
+            )}
             <details className="rounded-lg border p-4">
               <summary className="cursor-pointer font-medium">Security history on this device</summary>
               <p className="my-3 text-sm text-muted-foreground">Shows only events previously saved in this browser. This history may be incomplete.</p>

@@ -181,14 +181,14 @@ const ListenerChat = ({
     : null;
 
   const hasReadySource = sources?.some(isSourceUsableForGroundedChat) || false;
-  const missingVideo = sources?.find((source) => {
-    if (chatScope === 'active' && source.id !== activeSourceId) return false;
-    const metadata = parseSourceProcessingMetadata(source.metadata);
-    return source.type === 'youtube' && metadata.transcriptStatus === 'metadata_only';
+  const missingVideos = (sources ?? []).flatMap(source => {
+    if (source.type !== 'youtube' || (chatScope === 'active' && source.id !== activeSourceId)) return [];
+    const { transcriptStatus, videoId } = parseSourceProcessingMetadata(source.metadata);
+    if (transcriptStatus !== 'metadata_only') return [];
+    const url = source.url || (typeof videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(videoId)
+      ? 'https://www.youtube.com/watch?v=' + videoId : '');
+    return url ? [{ id: source.id, title: formatDisplayTitle(source.title, 'YouTube video'), url }] : [];
   });
-  const savedVideoId = parseSourceProcessingMetadata(missingVideo?.metadata).videoId;
-  const videoLink = missingVideo?.url || (typeof savedVideoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(savedVideoId)
-    ? 'https://www.youtube.com/watch?v=' + savedVideoId : '');
   const hasProcessingSource = sources?.some((source) => {
     const status = getSourceProcessingStatus(source);
     return status === 'pending' || status === 'uploading' || status === 'extracting' || status === 'processing' || status === 'indexing';
@@ -199,13 +199,15 @@ const ListenerChat = ({
 
   const isChatDisabled = sourceCount === 0 || !hasReadySource || (chatScope === 'active' && !activeSourceUsable);
 
-  const recovery = isChatDisabled && notebookId && missingVideo && videoLink && (
+  const recovery = notebookId && missingVideos.length > 0 && (
     <VideoChatRecovery
-      key={JSON.stringify([notebookId, missingVideo.id, videoLink])}
+      key={JSON.stringify(missingVideos.map(video => [video.id, video.url]))}
       notebookId={notebookId}
-      video={{ id: missingVideo.id, title: formatDisplayTitle(missingVideo.title, 'YouTube video'), url: videoLink }}
+      videos={missingVideos}
+      compact={!isChatDisabled}
     />
   );
+  const needsTranscript = isChatDisabled && !!recovery;
 
   // Ref for auto-scrolling to the most recent message
   const latestMessageRef = useRef<HTMLDivElement>(null);
@@ -559,7 +561,7 @@ const ListenerChat = ({
         return "Sources are still processing...";
       } else if (hasFailedSource) {
         return "Source extraction failed. Add or retry a source to chat.";
-      } else if (missingVideo) {
+      } else if (missingVideos.length) {
         return "Add a transcript to start chatting.";
       } else {
         return "Add a ready source to chat...";
@@ -664,7 +666,8 @@ const ListenerChat = ({
             </div>
           )}
           <ScrollArea className="notebook-chat-history flex-1 h-full bg-background dark:bg-background" ref={scrollAreaRef}>
-             {!recovery && !hasConversation && showDescription && (
+             {!hasConversation && recovery}
+             {!needsTranscript && !hasConversation && showDescription && (
                <div className="mx-auto max-w-3xl px-5 pt-4 sm:px-8">
                  <div className="rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm leading-6 text-foreground">
                    {isGenerating ? (
@@ -678,7 +681,7 @@ const ListenerChat = ({
                  </div>
                </div>
              )}
-             {!recovery && !hasConversation && (
+             {!needsTranscript && !hasConversation && (
                <SovereignChatIntro onPromptClick={handleExampleQuestionClick} />
              )}
 
@@ -746,11 +749,12 @@ const ListenerChat = ({
                     {!showAiLoading && shouldShowScrollTarget() && <div ref={latestMessageRef} />}
                   </div>}
              </div>
+             {hasConversation && recovery}
           </ScrollArea>
 
           {notebookId && <StudioAudioCommandCard notebookId={notebookId} sources={sources || []} />}
           {/* Chat Input - Fixed at bottom */}
-          {recovery || <ChatInput
+          {!needsTranscript && <ChatInput
             message={message}
             onMessageChange={handleMessageChange}
             onSend={() => handleSendMessage()}

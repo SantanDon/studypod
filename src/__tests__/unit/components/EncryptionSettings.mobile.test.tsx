@@ -6,7 +6,7 @@ import { EncryptionSettings } from "@/components/encryption/EncryptionSettings";
 const auth = vi.hoisted(() => ({ isGuest: true, authMethod: "guest" }));
 vi.mock("@/hooks/useAuthState", () => ({ useAuthState: () => auth }));
 vi.mock("@/components/encryption/SecurityLogs", () => ({ SecurityLogs: () => null }));
-vi.mock("@/components/encryption/MfaSettings", () => ({ MfaSettings: () => null }));
+vi.mock("@/components/encryption/MfaSettings", () => ({ MfaSettings: () => <button>Setup 2FA</button> }));
 vi.mock("@/components/settings/DeveloperSettings", () => ({ DeveloperSettings: () => null }));
 vi.mock("@/components/settings/ChatGPTSettings", () => ({ ChatGPTSettings: () => null }));
 vi.mock("@/components/settings/LocalInferenceSettings", () => ({ LocalInferenceSettings: () => null }));
@@ -15,7 +15,7 @@ vi.mock("@/components/settings/PersonalProviderConnection", () => ({ PersonalPro
 
 afterEach(() => {
   cleanup();
-  Object.assign(auth, { isGuest: true, authMethod: "guest" });
+  Object.assign(auth, { isGuest: true, authMethod: "guest", user: null });
 });
 
 describe("settings tabs on small screens", () => {
@@ -52,6 +52,23 @@ describe("settings tabs on small screens", () => {
       expect(tab.querySelector("span")?.textContent).toBe(label);
       expect(tab.querySelector("span")?.className).not.toContain("hidden");
     }
+  });
+
+  it("keeps account setup out of guest and device-only sessions and clears it on logout", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<EncryptionSettings />);
+    await user.click(screen.getByRole("tab", { name: "Security" }));
+    expect(screen.getByRole("link", { name: "Sign in to manage security" })).toHaveAttribute("href", "/auth?mode=cloud-login");
+    expect(screen.queryByRole("button", { name: "Setup 2FA" })).toBeNull();
+    Object.assign(auth, { isGuest: false, authMethod: "encryption", user: { id: "local" } });
+    rerender(<EncryptionSettings />);
+    expect(screen.queryByRole("button", { name: "Setup 2FA" })).toBeNull();
+    Object.assign(auth, { authMethod: "legacy", user: { id: "signed-in" } });
+    rerender(<EncryptionSettings />);
+    expect(screen.getByRole("button", { name: "Setup 2FA" })).toBeVisible();
+    Object.assign(auth, { isGuest: true, authMethod: "none", user: null });
+    rerender(<EncryptionSettings />);
+    expect(screen.queryByRole("button", { name: "Setup 2FA" })).toBeNull();
   });
 
   it("limits guest restore to the notebook backup picker", () => {

@@ -54,6 +54,17 @@ describe('source learning chat delivery', () => {
     state.sources = [video, readySource];
     rerender(view('one'));
     expect(screen.queryByText(/Only the video link/)).toBeNull();
+    expect(screen.getByText("1 video needs a transcript")).toBeVisible();
+    state.sources = [video, { ...video, id: "video-2", title: "Second recording", metadata: {
+      transcriptStatus: "metadata_only", videoId: "I8t4ZL7ZL64",
+    } }, readySource];
+    rerender(view('one'));
+    fireEvent.click(screen.getByText("2 videos need a transcript"));
+    const chooser = screen.getByRole("combobox", { name: /Choose a video/ });
+    fireEvent.change(chooser, { target: { value: "video-2" } });
+    expect(chooser).toHaveValue("video-2");
+    expect(screen.getByText(/Chat uses the ready sources/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add transcript to chat" })).toBeVisible();
     expect(state.send).not.toHaveBeenCalled();
   });
   it('keeps a queued audio question, its draft and its event bound to the intended listener', async () => {
