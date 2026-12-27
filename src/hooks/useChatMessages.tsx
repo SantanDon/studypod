@@ -18,10 +18,36 @@ import { findGuestPassage, passageForStorage } from "@/lib/chat/guestPassage";
 import { mapPersistedMessage } from "@/lib/chat/persistedMessage";
 import { buildLocalConversation, isObviouslyIncompleteLocalAnswer, isPracticeContext, localLearningSystemPrompt } from "@/lib/chat/localLearningGuidance";
 import { getPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
+import { API_BASE_URL } from "@/config/api";
 import { isOllamaEnabled } from "@/config/ollamaConfig";
 import { getLocalModelSettings, isCompatibleLocalModelSelected } from "@/config/localModelConfig";
 import { chatCompletion } from "@/lib/ai/ollamaService";
 import { getQuoteGroundingIssue } from "@/lib/chat/quoteGrounding";
+
+// These /chat commands can perform notebook actions even without a model.
+const serverChatActions = [
+  "closed-loop synthesis", "synthesize bookmarks and align", "mine bookmarks", "mine replies",
+  "extract github", "extract repositories", "draft social media updates", "stage to signal queue", "draft updates",
+];
+
+async function isServerChatDisabled(token: string): Promise<boolean> {
+  const response = await fetch(`${API_BASE_URL}/health/provider`, {
+    credentials: "include",
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok) return false;
+  const health = await response.json();
+  // The server can still use loopback Ollama when server-held keys are disabled.
+  // Never infer a missing provider from a partial response or transient downtime.
+  return health?.status === "ok" && health.serverProvidersAllowed === false
+    && !!health.providers?.OLLAMA && Object.values(health.providers).every(provider =>
+      !!provider && typeof provider === "object"
+      && "configured" in provider && provider.configured === false
+      && "available" in provider && provider.available === false);
+}
+
+class NoMatchingPassage extends Error {}
 
 export type ChatMessageRequest = {
   localPassageOnly?: boolean;
@@ -503,23 +529,7 @@ ${evidence}` },
             : null;
           return { response: answer, notebookId: messageData.notebookId };
         }
-        try {
-          const result = await ApiService.sendChatMessage(
-            messageData.notebookId,
-            {
-              message: messageData.content,
-              saveAsNote: messageData.saveAsNote,
-              responseStyle: messageData.responseStyle,
-              sourceIds: messageData.sourceIds,
-            },
-            session.access_token
-          );
-          return { response: result.answer, notebookId: messageData.notebookId };
-        } catch (error) {
-          // A missing hosted model must not make a signed-in reader lose passage search.
-          const failure = error as { status?: number; code?: string };
-          if (failure?.status !== 503 || failure.code !== 'PROVIDER_UNAVAILABLE' ||
-              messageData.saveAsNote || getPersonalProviderConnection()) throw error;
+        const searchPassages = async (error: unknown) => {
           const context = await ApiService.getLocalChatContext(
             messageData.notebookId, messageData.sourceIds, session.access_token, messageData.content
           );
@@ -544,6 +554,43 @@ ${evidence}` },
           await ApiService.saveLocalChatTurn(messageData.notebookId, payload, session.access_token);
           pendingLocalTurn.current = null;
           return { response: payload.answer, notebookId: messageData.notebookId };
+        };
+
+        const personal = getPersonalProviderConnection();
+        const question = messageData.content.toLowerCase();
+        if (user?.id && !personal && !messageData.saveAsNote && !serverChatActions.some(action => question.includes(action))) {
+          // Cache only the decision briefly. Unknown status keeps normal /chat behavior.
+          const searchOnly = await queryClient.fetchQuery({
+            queryKey: ["server-chat-disabled", user.id],
+            queryFn: () => isServerChatDisabled(session.access_token),
+            staleTime: 30_000,
+            gcTime: 60_000,
+            retry: false,
+          }).catch(() => false);
+          if (getPersonalProviderConnection() || isOllamaEnabled() || isCompatibleLocalModelSelected()) {
+            throw new Error("Your chat provider changed. Send your question again to use it.");
+          }
+          if (searchOnly) return searchPassages(new NoMatchingPassage(
+            "I couldn't find a matching passage. Try a phrase from the selected sources."
+          ));
+        }
+        try {
+          const result = await ApiService.sendChatMessage(
+            messageData.notebookId,
+            {
+              message: messageData.content,
+              saveAsNote: messageData.saveAsNote,
+              responseStyle: messageData.responseStyle,
+              sourceIds: messageData.sourceIds,
+            },
+            session.access_token
+          );
+          return { response: result.answer, notebookId: messageData.notebookId };
+        } catch (error) {
+          const failure = error as { status?: number; code?: string };
+          if (failure?.status !== 503 || failure.code !== 'PROVIDER_UNAVAILABLE' ||
+              messageData.saveAsNote || personal || getPersonalProviderConnection()) throw error;
+          return searchPassages(error);
         }
       }
 
@@ -607,6 +654,10 @@ ${evidence}` },
       queryClient.invalidateQueries({ queryKey: ["chat-messages", data.notebookId] });
     },
     onError: (error, variables) => {
+      if (error instanceof NoMatchingPassage) {
+        toast({ title: "No matching passage", description: error.message });
+        return;
+      }
       console.error("❌ Chat message error:", error);
       const msg = error instanceof Error ? error.message : "Failed to send message";
       const { status: httpStatus, code: errorCode } = error as Error & { status?: number; code?: string };

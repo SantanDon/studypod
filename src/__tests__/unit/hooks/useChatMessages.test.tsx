@@ -3,8 +3,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateAIResponse, validateCitations } from '@/lib/extraction/contentValidator';
-import { buildLocalConversation, isPracticeContext, isPracticeRequest, localLearningSystemPrompt } from '@/lib/chat/localLearningGuidance';
+import { isPracticeContext, isPracticeRequest, localLearningSystemPrompt } from '@/lib/chat/localLearningGuidance';
 import type { EnhancedChatMessage } from '@/types/message';
+import { clearPersonalProviderConnection, connectPersonalProvider } from '@/lib/ai/personalProviderContext';
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), send: vi.fn(), getMessages: vi.fn(), localContext: vi.fn(), saveLocalTurn: vi.fn(), localCompletion: vi.fn(), localEnabled: false }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: { id: 'qa-owner' } }) }));
@@ -40,10 +41,93 @@ beforeEach(() => {
   vi.mocked(validateCitations).mockReset().mockResolvedValue({ isValid: true, issues: [], verifiedCitations: [], confidenceScore: 1 });
   vi.mocked(validateAIResponse).mockReset().mockResolvedValue({ isGrounded: true, hallucinationRisk: 'low', issues: [], confidenceScore: 1 });
   mocks.getMessages.mockReset().mockResolvedValue([]);
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Health unknown'));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
 });
-afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); clearPersonalProviderConnection(); vi.restoreAllMocks(); });
+
+describe('signed-in passage search without a model', () => {
+  const disabled = { configured: false, available: false };
+  const health = { status: 'ok', serverProvidersAllowed: false, providers: { OLLAMA: disabled, GROQ: disabled } };
+  const request = { ...draft, content: 'How many blue trays does the Cedar experiment use?' };
+  const excerpt = 'The Cedar experiment uses 17 blue trays.';
+  const source = { id: 'owned-source', title: 'Cedar', type: 'pdf', content: excerpt };
+  const other = { ...source, id: 'other', content: 'The Cedar experiment uses 95 blue trays.' };
+
+  it('goes directly to authenticated, scoped context and saves the exact passage without a failing chat call', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(health));
+    mocks.localContext.mockResolvedValue({ notebookId: draft.notebookId, sources: [other, source] });
+    const view = setup();
+    await act(async () => {
+      await view.result.current.sendMessageAsync(request);
+      await view.result.current.sendMessageAsync({ ...request, content: 'How many blue trays?' });
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/health\/provider$/), expect.objectContaining({
+      credentials: 'include', headers: { Authorization: 'Bearer test-session' }
+    }));
+    expect(mocks.localContext).toHaveBeenCalledWith(draft.notebookId, draft.sourceIds, 'test-session', request.content);
+    expect(mocks.saveLocalTurn).toHaveBeenCalledWith(draft.notebookId, expect.objectContaining({
+      question: request.content, answer: 'Matching passage [1]\n\n' + excerpt, sourceIds: draft.sourceIds,
+      citationMap: [{ citationId: 1, sourceId: 'owned-source', excerpt }],
+    }), 'test-session');
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.localCompletion).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { notebookId: 'wrong-notebook', sources: [source] },
+    { notebookId: draft.notebookId, sources: [other] },
+    { notebookId: draft.notebookId, sectionScope: { matched: false }, sources: [source] },
+  ])('abstains on missing or out-of-scope evidence %#', async context => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(health));
+    mocks.localContext.mockResolvedValue(context);
+    const view = setup();
+    await act(async () => { await expect(view.result.current.sendMessageAsync(request)).rejects.toThrow('matching passage'); });
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No matching passage' }));
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.saveLocalTurn).not.toHaveBeenCalled();
+  });
+
+  it('surfaces authentication errors from the scoped context without switching routes', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(health));
+    mocks.localContext.mockRejectedValue(failure(401, 'UNAUTHORIZED', 'Sign in'));
+    const view = setup();
+    await act(async () => { await expect(view.result.current.sendMessageAsync(request)).rejects.toThrow('Sign in'); });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.saveLocalTurn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...health, status: 'error' }, { ...health, serverProvidersAllowed: true },
+    { ...health, providers: {} }, { ...health, providers: { GROQ: disabled } },
+    { ...health, providers: { OLLAMA: { configured: true, available: false } } },
+    { ...health, providers: { OLLAMA: disabled, GROQ: { configured: true, available: true } } },
+  ])('preserves chat refusals for unknown, busy or configured providers %#', async status => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(status));
+    mocks.send.mockRejectedValue(failure(422, 'GROUNDING_UNAVAILABLE', 'Cannot verify'));
+    const view = setup();
+    await act(async () => { await expect(view.result.current.sendMessageAsync(request)).rejects.toThrow('Cannot verify'); });
+    expect(mocks.localContext).not.toHaveBeenCalled();
+    expect(mocks.saveLocalTurn).not.toHaveBeenCalled();
+  });
+
+  it('leaves notes, server actions and personal providers on chat', async () => {
+    mocks.send.mockResolvedValue({ answer: 'Saved' });
+    const view = setup();
+    await act(async () => {
+      await view.result.current.sendMessageAsync({ ...request, saveAsNote: true });
+      await view.result.current.sendMessageAsync({ ...request, content: 'Mine bookmarks and replies' });
+      connectPersonalProvider('gemini', 'test-only');
+      mocks.send.mockRejectedValueOnce(failure(503, 'PROVIDER_UNAVAILABLE', 'Personal provider unavailable'));
+      await expect(view.result.current.sendMessageAsync(request)).rejects.toThrow('Personal provider unavailable');
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.send).toHaveBeenCalledTimes(3);
+    expect(mocks.localContext).not.toHaveBeenCalled();
+  });
+});
 
 describe('signed-in chat failure and retry', () => {
   it('quotes the selected PDF with an exact citation and retries only the failed save', async () => {

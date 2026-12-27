@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {
   Toast, ToastAction, ToastClose, ToastDescription,
   ToastProvider, ToastTitle, ToastViewport,
@@ -78,6 +79,50 @@ describe('Retry notification', () => {
     fireEvent.keyDown(retry, { key: 'Escape' });
     expect(item).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it('keeps hidden guards out of the tab sequence each time a notification appears', async () => {
+    const user = userEvent.setup();
+    const viewportRef = React.createRef<HTMLOListElement>();
+    const fixture = (open: boolean) => (
+      <>
+        <button>Before</button>
+        <ToastProvider>
+          {open && (
+            <Toast duration={Infinity}>
+              <ToastTitle>Saved</ToastTitle>
+              <ToastClose />
+            </Toast>
+          )}
+          <ToastViewport ref={viewportRef} />
+        </ToastProvider>
+        <button>After</button>
+      </>
+    );
+    const { rerender } = render(fixture(false));
+    expect(viewportRef.current).toBe(screen.getByRole('list'));
+    for (let cycle = 0; cycle < 2; cycle++) {
+      rerender(fixture(true));
+      const item = await screen.findByRole('listitem');
+      const close = screen.getByRole('button', { name: 'Dismiss notification' });
+      await waitFor(() => {
+        expect(screen.getByRole('region').querySelector('[aria-hidden="true"][tabindex="0"]')).toBeNull();
+      });
+      await user.click(screen.getByText('Before'));
+      await user.tab();
+      expect(item).toHaveFocus();
+      await user.tab();
+      expect(close).toHaveFocus();
+      await user.tab();
+      expect(screen.getByText('After')).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(close).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(item).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(screen.getByText('Before')).toHaveFocus();
+      rerender(fixture(false));
+    }
   });
 
   it('lets the user dismiss a failure notification without retrying', () => {

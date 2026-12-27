@@ -10,16 +10,42 @@ const ToastProvider = ToastPrimitives.Provider
 const ToastViewport = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Viewport>,
   React.ComponentPropsWithoutRef<typeof ToastPrimitives.Viewport>
->(({ className, ...props }, ref) => (
-  <ToastPrimitives.Viewport
-    ref={ref}
-    className={cn(
-      "fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px] pointer-events-none",
-      className
-    )}
-    {...props}
-  />
-))
+>(({ className, ...props }, ref) => {
+  const viewport = React.useRef<HTMLOListElement>(null)
+  React.useImperativeHandle(ref, () => viewport.current!, [])
+
+  React.useLayoutEffect(() => {
+    const list = viewport.current
+    const region = list?.parentElement
+    if (!list || !region) return
+
+    // Radix mounts hidden focus proxies beside the list only while a toast
+    // is open. Our single toast already has native tab order. Keep the
+    // proxies focusable by Radix on exit, but never Tab into a hidden span.
+    const updateProxies = () => {
+      for (const proxy of [list.previousElementSibling, list.nextElementSibling]) {
+        if (proxy instanceof HTMLSpanElement && proxy.matches('[aria-hidden="true"][tabindex="0"]')) {
+          proxy.tabIndex = -1
+        }
+      }
+    }
+    updateProxies()
+    const observer = new MutationObserver(updateProxies)
+    observer.observe(region, { childList: true })
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <ToastPrimitives.Viewport
+      ref={viewport}
+      className={cn(
+        "fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px] pointer-events-none",
+        className
+      )}
+      {...props}
+    />
+  )
+})
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName
 
 const toastVariants = cva(
