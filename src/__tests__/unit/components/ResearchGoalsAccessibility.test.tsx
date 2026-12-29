@@ -20,11 +20,13 @@ import ResearchGoalsPanel from '@/components/notebook/ResearchGoalsPanel';
 import SuggestedGoalsForSource from '@/components/notebook/SuggestedGoalsForSource';
 
 function assertDecorativeIcon(button: HTMLElement) {
-  const icon = button.querySelector('i');
+  const icon = button.querySelector('svg');
   expect(icon).not.toBeNull();
   expect(icon?.getAttribute('aria-hidden')).toBe('true');
-  // Simulate an icon font glyph without relying on jsdom's CSS pseudo-elements.
-  if (icon) icon.textContent = '\ue001';
+  // Even an SVG with a title must leave the button's accessible name intact.
+  const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+  title.textContent = 'Decorative icon';
+  icon?.appendChild(title);
 }
 
 beforeEach(() => {

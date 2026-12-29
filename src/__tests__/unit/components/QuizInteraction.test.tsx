@@ -53,7 +53,7 @@ it('keeps feedback visible, visits every question once, and saves the full score
     const nextLabel = number === 3 ? 'See Results' : 'Next Question';
     const next = screen.getByRole('button', { name: nextLabel, exact: true });
     expect(next).toHaveAttribute('aria-label', nextLabel);
-    expect(next.querySelector('i')).toHaveAttribute('aria-hidden', 'true');
+    expect(next.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     fireEvent.click(next);
   }
   await waitFor(() => expect(screen.getByText('Final score: 100')).toBeVisible());
