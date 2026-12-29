@@ -132,60 +132,22 @@ const AudioPlayer = ({
     <Card id={playerId} ref={playerRef} tabIndex={-1} aria-label={`${title} audio player`} className="min-w-0 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-card to-card p-4 shadow-sm hover:scale-100 dark:from-indigo-950/60">
       <audio ref={audioRef} src={hasRecording ? audioUrl : undefined} preload={takePlayRequest ? "auto" : "metadata"} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-[min(100%,12rem)] flex-1 items-center gap-3">
-          <div className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-900 text-white shadow-sm ring-1 ring-inset ring-white/20" aria-hidden="true">
-            <Artwork className="h-6 w-6" strokeWidth={1.6} />
-          </div>
-          <div className="min-w-0">
-            <p title={sourceLabel} className="mb-0.5 truncate text-sm font-semibold text-indigo-700 dark:text-indigo-300">
-              {mediaKind === "audiobook" ? "Audiobook" : sourceLabel || "Podcast"}
-            </p>
-            <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
-            {recordingDetails && <p className="mt-1 break-words text-sm leading-5 text-foreground/80">{recordingDetails}</p>}
-            {resumedFrom > 0 && (
-              <p className="mt-1 text-sm text-muted-foreground" role="status">
-                Resumed at {formatTime(resumedFrom)}
-              </p>
-            )}
-          </div>
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-900 text-white shadow-sm ring-1 ring-inset ring-white/20" aria-hidden="true">
+          <Artwork className="h-6 w-6" strokeWidth={1.6} />
         </div>
-        {hasRecording && (
-          <div className={onChangeVoice ? "ml-auto flex flex-col gap-1" : "ml-auto flex items-center gap-1"}>
-            <Button variant="outline" size="sm" className="min-h-11 gap-2 rounded-xl shadow-none" onClick={downloadAudio} disabled={loading || !!audioError || isDownloading}>
-              {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              {isDownloading ? "Downloading..." : "Download"}
-            </Button>
-            {onChangeVoice && (
-              <Button variant="ghost" size="sm" className="min-h-11 rounded-xl text-primary" onClick={onChangeVoice}>
-                Change voice
-              </Button>
-            )}
-            {allowDelete && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="min-h-11 min-w-11" disabled={isDeleting} aria-label={`${title} audio options`}>
-                    {isDeleting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <MoreVertical className="h-4 w-4" />
-                    )}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={deleteAudio}
-                    className="min-h-11 text-red-600 focus:text-red-600"
-                    disabled={isDeleting}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        )}
+        <div className="min-w-0">
+          <p title={sourceLabel} className="mb-0.5 truncate text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+            {mediaKind === "audiobook" ? "Audiobook" : sourceLabel || "Podcast"}
+          </p>
+          <h4 className="break-words text-lg font-semibold leading-snug text-foreground">{title}</h4>
+          {recordingDetails && <p className="mt-1 break-words text-sm leading-5 text-foreground/80">{recordingDetails}</p>}
+          {resumedFrom > 0 && (
+            <p className="mt-1 text-sm text-muted-foreground" role="status">
+              Resumed at {formatTime(resumedFrom)}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Auto-refresh indicator */}
@@ -311,6 +273,42 @@ const AudioPlayer = ({
           </div>
         )}
       </div>
+      {hasRecording && (
+        <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-3">
+          <Button variant="outline" size="sm" className="min-h-11 flex-1 gap-2 rounded-xl shadow-none" onClick={downloadAudio} disabled={loading || !!audioError || isDownloading}>
+            {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {isDownloading ? "Downloading..." : "Download"}
+          </Button>
+          {onChangeVoice && (
+            <Button variant="ghost" size="sm" className="min-h-11 flex-1 rounded-xl text-primary" onClick={onChangeVoice}>
+              Change voice
+            </Button>
+          )}
+          {allowDelete && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="min-h-11 min-w-11" disabled={isDeleting} aria-label={`${title} audio options`}>
+                  {isDeleting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <MoreVertical className="h-4 w-4" />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={deleteAudio}
+                  className="min-h-11 text-red-600 focus:text-red-600"
+                  disabled={isDeleting}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
     </Card>
     </>
   );

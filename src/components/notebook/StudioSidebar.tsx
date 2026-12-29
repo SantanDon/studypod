@@ -331,16 +331,16 @@ const StudioSidebar = ({
           {notebookId && (
             <section className="studypod-audio-studio space-y-3" aria-label="Audio studio">
               <div className="space-y-1 md:space-y-3" data-testid="audio-overview-studio-card">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-foreground">
+                <div className={hasOnlyTweets ? "" : "grid grid-cols-2 gap-1 rounded-xl border bg-muted/60 p-1"}>
+                  <h3 className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-background px-1 text-sm font-semibold text-foreground shadow-sm">
                     <StudyIcon kind="podcast" decorative />
                     Podcast
                   </h3>
                   {!hasOnlyTweets && (
                     <Button
                       type="button"
-                      variant="outline"
-                      className="min-h-11 gap-2 rounded-xl px-3 text-sm"
+                      variant="ghost"
+                      className="h-auto min-h-11 gap-2 whitespace-normal rounded-lg px-1 text-sm text-foreground hover:bg-background/80"
                       onClick={() => setActiveWorkspace('audiobook')}
                       data-testid="audiobook-studio-card"
                       title="Narrate a book on this device, chapter by chapter"

@@ -236,7 +236,9 @@ it.each([
     removeAttribute() {}
   });
   vi.stubGlobal('OfflineAudioContext', class {
-    async decodeAudioData() { return { length: 2, numberOfChannels: 1, getChannelData: () => new Float32Array(2) }; }
+    async decodeAudioData() {
+      return { length: duration * 16000, sampleRate: 16000, numberOfChannels: 1, getChannelData: () => new Float32Array(2) };
+    }
   });
   vi.stubGlobal('Worker', class {
     terminate = terminate;

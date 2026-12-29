@@ -2,7 +2,8 @@ import { PlayIcon } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 import { pastedCaptions, subtitlePreview, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
-import { alignRecordingCaptions, clipEndLimit, clipStartSeconds, clipTime } from '@/lib/extraction/recordingClip';
+import { alignRecordingCaptions, clipStartSeconds, clipTime } from '@/lib/extraction/recordingClip';
+import { prepareRecordingAudio, RecordingAudioError } from '@/lib/extraction/recordingAudio';
 import React, { useState } from 'react';
 import {
   Dialog,
@@ -16,27 +17,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUsageLimits } from '@/hooks/useUsageLimits';
 import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
-
-// Check metadata before allocating decoded PCM for a compressed recording.
-function recordingDuration(file: File): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const media = new Audio();
-    const url = URL.createObjectURL(file);
-    const finish = (duration?: number) => {
-      clearTimeout(timer);
-      media.onloadedmetadata = media.onerror = null;
-      media.removeAttribute('src');
-      URL.revokeObjectURL(url);
-      if (duration && Number.isFinite(duration) && duration > 0) resolve(duration);
-      else reject(new Error('Recording duration unavailable'));
-    };
-    const timer = setTimeout(() => finish(), 10000);
-    media.onloadedmetadata = () => finish(media.duration);
-    media.onerror = () => finish();
-    media.preload = 'metadata';
-    media.src = url;
-  });
-}
 
 interface YouTubeUrlInputProps {
   open: boolean;
@@ -59,22 +39,24 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const reader = React.useRef<FileReader | null>(null);
   React.useEffect(() => () => reader.current?.abort(), [open]);
   const worker = React.useRef<Worker | null>(null);
+  const preparing = React.useRef<AbortController | null>(null);
   const generation = React.useRef(0);
   const [progress, setProgress] = useState('');
   const [recording, setRecording] = useState<{ excerpt?: string } | null>(null);
   const [clipStart, setClipStart] = useState('');
   const startSeconds = clipStartSeconds(clipStart);
-  const stopSpeech = React.useCallback(() => {
+  const cancelSpeech = React.useCallback(() => {
     generation.current++;
+    preparing.current?.abort();
+    preparing.current = null;
     worker.current?.terminate();
     worker.current = null;
-    setProgress('');
   }, []);
-  React.useEffect(() => () => {
-    generation.current++;
-    worker.current?.terminate();
-    worker.current = null;
-  }, [open]);
+  const stopSpeech = () => {
+    cancelSpeech();
+    setProgress('');
+  };
+  React.useEffect(() => cancelSpeech, [open, cancelSpeech]);
   const [importIssue, setIssue] = useState('');
   React.useEffect(() => {
     if (!open) { setNeedsHelp(false); setResetNotice(false); setExpanded(false); setReading(false); setProgress(''); setRecording(null); setClipStart(''); setText(''); setIssue(''); setManual(true); setUrl(''); }
@@ -130,34 +112,19 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
       return;
     }
     const run = ++generation.current;
-    const fail = () => {
+    const fail = (error?: unknown) => {
       if (run !== generation.current) return;
       stopSpeech();
-      setIssue('Could not transcribe this recording. Check your connection for the model download, try a WAV file or paste the transcript.');
+      setIssue(error instanceof RecordingAudioError ? error.message :
+        'Could not transcribe this recording. Check your connection for the model download, try a WAV file or paste the transcript.');
     };
     try {
       setProgress('Reading audio on this device…');
-      const duration = await recordingDuration(file);
+      const controller = new AbortController();
+      preparing.current = controller;
+      const { duration, samples } = await prepareRecordingAudio(file, startSeconds, controller.signal);
       if (run !== generation.current) return;
-      if (duration > 1800) {
-        stopSpeech();
-        setIssue('Choose a recording up to 30 minutes or import a transcript for longer videos.');
-        return;
-      }
-      if (startSeconds + duration > clipEndLimit) {
-        stopSpeech();
-        setIssue('Choose a clip that ends by 16:40:00.');
-        return;
-      }
-      const context = new OfflineAudioContext(1, 1, 16000);
-      const audio = await context.decodeAudioData(await file.arrayBuffer());
-      if (run !== generation.current) return;
-      if (audio.length > 1800 * 16000) return fail();
-      const samples = new Float32Array(audio.length);
-      for (let channel = 0; channel < audio.numberOfChannels; channel++) {
-        const track = audio.getChannelData(channel);
-        for (let i = 0; i < track.length; i++) samples[i] += track[i] / audio.numberOfChannels;
-      }
+      preparing.current = null;
       setProgress('Preparing local transcription…');
       const job = new Worker(new URL('../../lib/extraction/captionWorker.ts', import.meta.url), { type: 'module' });
       worker.current = job;
@@ -179,7 +146,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
         } catch (error) { setIssue((error as Error).message); }
       };
       job.postMessage(samples, [samples.buffer]);
-    } catch { fail(); }
+    } catch (error) { fail(error); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

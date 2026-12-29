@@ -599,7 +599,7 @@ const ListenerChat = ({
                 <h2 className="sr-only">
                   {chatMode === 'agent' ? 'Explore your sources' : 'Study Chat'}
                 </h2>
-                {searchOnly ? <span className="text-sm font-semibold">Study</span> : <div className="flex shrink-0 bg-muted p-0.5 rounded-lg">
+                {searchOnly ? <span className="text-base font-semibold tracking-tight">Chat</span> : <div className="flex shrink-0 bg-muted p-0.5 rounded-lg">
                   <button 
                     onClick={() => setChatMode('study')}
                     aria-pressed={chatMode === 'study'}
