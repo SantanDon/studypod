@@ -13,6 +13,7 @@ const { createPodcastRouter } = await import('../routes/podcasts.js');
 const bytes = Buffer.from('0123456789');
 const hash = createHash('sha256').update(bytes).digest('hex');
 const etag = `"${hash}"`;
+const chunkRead = vi.fn(async () => ({bytes, hash, chunkHash: hash}));
 const audio = vi.fn(async (_book, _user, _id, selectRange) => {
   const range = selectRange?.(bytes.length, hash);
   const body = range?.unsatisfied ? Buffer.alloc(0) : range ? bytes.subarray(range.start, range.end + 1) : bytes;
@@ -29,7 +30,7 @@ beforeAll(async () => {
   vi.stubEnv('JWT_SECRET', secret);
   authorization = 'Bearer ' + jwt.sign({ userId: 'owner' }, secret, { algorithm: 'HS256' });
   const app = express();
-  app.use(createPodcastRouter({ assertOwner }, { audio }));
+  app.use(createPodcastRouter({ assertOwner }, { audio, read: chunkRead }));
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
 });
@@ -38,11 +39,11 @@ afterAll(async () => {
   await new Promise(resolve => server.close(resolve));
 });
 
-function read(range, headers = {}, method = 'GET', book = 'book') {
+function read(range, headers = {}, method = 'GET', book = 'book', suffix = '') {
   return new Promise((resolve, reject) => {
     request({
       host: '127.0.0.1', port: server.address().port, method,
-      path: '/' + book + '/studio/podcasts/episode/audio',
+      path: '/' + book + '/studio/podcasts/episode/audio' + suffix,
       headers: { authorization, range, connection: 'close', ...headers },
     }, res => {
       const chunks = [];
@@ -54,6 +55,28 @@ function read(range, headers = {}, method = 'GET', book = 'book') {
 }
 
 describe('authorized WAV audio over HTTP', () => {
+  it('reveals a verified chunk and its identity only after session and ownership checks', async () => {
+    const chunk = (book, headers = {}) => read('bytes=0-', headers, 'GET', book, '/chunks/0');
+    for (const result of [await chunk('book', {authorization: ''}), await chunk('other')]) {
+      expect([401, 404]).toContain(result.status);
+      expect(result.headers).not.toHaveProperty('x-studypod-chunk-sha256');
+      expect(result.headers).not.toHaveProperty('x-studypod-chunk-index');
+    }
+    expect(chunkRead).not.toHaveBeenCalled();
+    expect(await chunk('book')).toMatchObject({
+      status: 200, body: bytes.toString(), headers: {
+        etag, 'x-studypod-chunk-sha256': hash, 'x-studypod-chunk-index': '0',
+        'access-control-expose-headers': 'ETag, X-StudyPod-Chunk-SHA256, X-StudyPod-Chunk-Index',
+        'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+      },
+    });
+    expect(chunkRead).toHaveBeenCalledWith('book', 'owner', 'episode', '0');
+    chunkRead.mockResolvedValueOnce({bytes, hash});
+    const legacy = await chunk('book');
+    expect(legacy.headers).not.toHaveProperty('x-studypod-chunk-sha256');
+    expect(legacy.headers).not.toHaveProperty('x-studypod-chunk-index');
+  });
+
   it.each([
     ['bytes=1-4', '1-4', '1234'],
     ['BYTES=0002-02', '2-2', '2'],

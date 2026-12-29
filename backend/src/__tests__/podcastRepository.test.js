@@ -70,7 +70,10 @@ describe('atomic account podcast persistence', () => {
     const tail = await read('2');
     expect(execute).toHaveBeenCalledTimes(1);
     execute.mockRestore();
-    expect(tail).toEqual({ bytes: bytes.subarray(2 * chunkSize), hash: sha256 });
+    expect(tail).toEqual({
+      bytes: bytes.subarray(2 * chunkSize), hash: sha256,
+      chunkHash: createHash('sha256').update(bytes.subarray(2 * chunkSize)).digest('hex'),
+    });
     expect((await read(1)).bytes.equals(bytes.subarray(chunkSize, 2 * chunkSize))).toBe(true);
     for (const index of ['01', -1, 3, 50]) {
       await expect(read(index)).rejects.toMatchObject({ code: 'PODCAST_INVALID_PAYLOAD' });

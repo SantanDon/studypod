@@ -119,20 +119,22 @@ const MarkdownRenderer = ({ content, question, className = '', onCitationClick, 
     const excerpt = citation?.excerpt;
     if (!isUserMessage && citation && typeof excerpt === 'string' && excerpt.length <= 1200) {
       const raw = content.segments.map(part => part.text).join('');
-      const match = raw.match(/^Matching passage \[(\d+)\]\s+([\s\S]+)$/);
+      const match = raw.match(/^(?:Matching|Related) passage \[(\d+)\]\s+([\s\S]+)$/);
+      const related = raw.startsWith('Related passage ');
       const quote = match?.[2].replace(/\s+/g, ' ').trim();
       if (match && String(citation.citation_id) === match[1] &&
           (quote === excerpt.replace(/\s+/g, ' ').trim() || quote === passageForStorage(excerpt).trim())) {
-        const focus = question && findGuestPassage(question, [{
+        const focus = !related && question && findGuestPassage(question, [{
           id: citation.source_id, title: citation.source_title, type: citation.source_type, content: excerpt,
         }])?.excerpt;
         return (
           <div className="space-y-2 break-words">
+            {related && <p className="text-sm font-medium text-foreground">I couldn’t confirm that detail in your sources. This passage may help.</p>}
             <p className="text-base leading-7 text-foreground [overflow-wrap:anywhere]">
               <PassageText text={focus || excerpt} sourceType={citation.source_type} />
             </p>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span>Matching passage</span>
+              <span>{related ? 'Related passage' : 'Matching passage'}</span>
               <LiquidCitation index={Number(match[1])} citation={citation} onCitationClick={onCitationClick} showSource />
             </div>
           </div>

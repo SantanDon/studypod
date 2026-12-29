@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { indexedDBService } from '@/services/indexedDBService';
-import { clearPlaybackCheckpoint } from '@/lib/audio/playbackProgress';
+import { clearPlaybackCheckpoint, loadPlaybackCheckpoint } from '@/lib/audio/playbackProgress';
 import { useStudioIdentity, readGuestStudio, writeGuestStudio } from '@/services/studioApiService';
 import { podcastApi, latestSavedPodcast, type AudioLoadOptions, type PodcastRecord, type PodcastSave, type RecentPodcast } from '@/services/podcastApiService';
 
@@ -49,7 +49,15 @@ export function usePodcastHistory(notebookId: string) {
   assertCurrent();
   options?.signal?.throwIfAborted();
   const blob = authenticated
-   ? await podcastApi(notebookId, token).audio(record.id, options)
+   ? await podcastApi(notebookId, token).audio(record.id, {
+      ...options,
+      expected: record,
+      onBeginning: options?.onBeginning && !loadPlaybackCheckpoint(record.id) ? (blob, seconds) => {
+       assertCurrent();
+       options.signal?.throwIfAborted();
+       options.onBeginning?.(blob, seconds);
+      } : undefined,
+     })
    : await indexedDBService.getAudio(record.audio_blob_id);
   options?.signal?.throwIfAborted();
   assertCurrent();

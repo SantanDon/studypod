@@ -13,7 +13,7 @@ import {
 
 interface UseAudioPlayerProps {
   audioUrl: string;
-  takePlayRequest?: (url: string) => boolean;
+  takePlayRequest?: (url: string) => boolean | import("@/hooks/useEpisodeTransfer").BeginningResume;
   title?: string;
   notebookId?: string;
   mediaId?: string;
@@ -244,7 +244,17 @@ export function useAudioPlayer({
           setResumedFrom(time);
         }
       }
-      if (takePlayRequest?.(audioUrl)) {
+      const request = takePlayRequest?.(audioUrl);
+      if (typeof request === "object") {
+        audio.currentTime = request.currentTime;
+        audio.volume = request.volume;
+        setVolume(request.volume);
+        audio.playbackRate = request.playbackRate;
+        playbackRateRef.current = request.playbackRate;
+        setPlaybackRate(request.playbackRate);
+        updateTime();
+      }
+      if (typeof request === "object" ? request.playing : request) {
         // A browser may require a fresh gesture after the async download.
         // In that case leave the enabled Play control available.
         void audio.play().catch(() => {});

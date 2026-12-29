@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findGuestPassage, findGuestPassages, revisionGuide } from '@/lib/chat/guestPassage';
+import { findGuestMatch, findGuestPassage, findGuestPassages, revisionGuide } from '@/lib/chat/guestPassage';
 import type { LocalSource } from '@/services/localStorageService';
 
 function search(question: string, content: string) {
@@ -9,6 +9,131 @@ function search(question: string, content: string) {
 function searchTranscript(question: string, content: string) {
   return findGuestPassage(question, [{ id: 'video', title: 'Transcript', type: 'youtube', content }]);
 }
+
+it('distinguishes exact related evidence from an answer and an unrelated notebook', () => {
+  const question = 'How long is the coastal walk?';
+  const intro = '[0:13] Bring a water bottle.';
+  const mention = '[0:45] The coastal walk starts at 9:30.';
+  const source = { id: 'trip', title: 'Itinerary', type: 'youtube', content: intro + '\n' + mention };
+  expect(findGuestMatch(question, [])).toEqual({ kind: 'absent' });
+  expect(findGuestMatch(question, [{ ...source, content: intro }])).toEqual({ kind: 'absent' });
+  expect(findGuestMatch(question, [source])).toEqual({ kind: 'related', citation: {
+    source_id: 'trip', source_title: 'Itinerary', source_type: 'youtube', citation_id: 1,
+    excerpt: mention, chunk_lines_from: 2, chunk_lines_to: 2,
+  } });
+  expect(findGuestPassage(question, [source])).toBeUndefined();
+  expect(findGuestPassages(question, [source])).toEqual([]);
+  const answer = '[2:45] The coastal walk runs from 9:30 to 11:30.';
+  const full = [{ ...source, content: source.content + '\n' + answer }];
+  expect(findGuestMatch(question, full)).toEqual({ kind: 'match', citation: findGuestPassage(question, full) });
+  expect(findGuestPassage(question, full)).toMatchObject({ excerpt: answer, chunk_lines_from: 3, chunk_lines_to: 3 });
+});
+
+it('binds a duration to the requested event rather than an adjacent activity or a start delay', () => {
+  const question = 'How many minutes does the safety briefing last?';
+  for (const mention of [
+    'The safety briefing starts in twenty five minutes.',
+    'The safety briefing starts at noon and the tour lasts 30 minutes.',
+    'The safety briefing starts at noon. The tour lasts 30 minutes.',
+    'The safety briefing is on Wednesday. Arrive 10 minutes early.',
+  ]) expect(search(question, mention)).toBeUndefined();
+  for (const answer of ['The safety briefing takes half an hour.', 'The safety briefing is 25 minutes long.']) {
+    expect(search(question, answer)?.excerpt).toBe(answer);
+  }
+});
+
+it('distinguishes a fee from a duration, booking code or neighbouring price', () => {
+  const question = 'How much does the club charge for a two-hour tennis lesson?';
+  const mention = 'A tennis lesson lasts two hours.';
+  const source = { id: 'club', title: 'Club', type: 'text', content: mention };
+  expect(findGuestMatch(question, [source])).toMatchObject({ kind: 'related', citation: { excerpt: mention } });
+  expect(search(question, mention + ' Book a court for $20.')).toBeUndefined();
+  expect(search(question, 'The two-hour tennis lesson has code 312 and equipment costs $8.')).toBeUndefined();
+  expect(search(question, 'The two-hour tennis lesson includes a $10 voucher.')).toBeUndefined();
+  for (const answer of ['The two-hour tennis lesson costs $30.', 'The two-hour tennis lesson is free.']) {
+    expect(search(question, answer)?.excerpt).toBe(answer);
+  }
+});
+
+it('requires a method when a device and its effect are already in the question', () => {
+  const question = 'How did Mira use the mirror to signal the boat?';
+  const description = 'Mira had a mirror that could signal the boat.';
+  expect(search(question, description)).toBeUndefined();
+  const answer = 'By tilting the mirror, she signalled the boat.';
+  expect(search(question, 'Mira climbed the rocks. ' + answer)?.excerpt).toBe(answer);
+  expect(search(question, 'Leo climbed the rocks. ' + answer)).toBeUndefined();
+});
+
+it('recognises ordinal elapsed time only when the starting event and outcome are linked', () => {
+  const question = 'How many days after the storm did Nora return home?';
+  const answer = 'On the third day she returned home.';
+  expect(search(question, 'Nora was away during the storm. ' + answer)?.excerpt).toBe(answer);
+  expect(search(question, 'Nora was away during the festival. ' + answer)).toBeUndefined();
+  expect(search(question, 'Nora was away during the storm. On the third day she called home.')).toBeUndefined();
+});
+
+it('keeps a missing item distinct from a routine instruction about that item', () => {
+  const question = 'What should I do if a parcel has a missing label?';
+  const routine = 'Read the label on the parcel.';
+  const answer = 'If the label fell off, take the parcel to the counter.';
+  expect(search(question, routine)).toBeUndefined();
+  expect(search(question, routine + ' ' + answer)?.excerpt).toBe(answer);
+});
+
+it('resolves a completed item within its document and a changed venue within its cue', () => {
+  const question = 'Where should we submit the completed consent slips?';
+  const answer = 'Submit paper slips at reception.';
+  expect(search(question, 'Consent procedures\n' + answer)?.excerpt).toContain(answer);
+  expect(search(question, 'Payment procedures\n' + answer)).toBeUndefined();
+  const venue = 'Where are we training on Wednesday instead of the gym?';
+  const update = '[2:30] Lee: Wednesday training will be at the park.';
+  expect(searchTranscript(venue, '[1:00] Training on Wednesday is in the gym.')).toBeUndefined();
+  expect(searchTranscript(venue, update)?.excerpt).toBe(update);
+});
+
+it('recognises a named speaker offering an action without attributing requests to them', () => {
+  const question = 'Who offered to pick up the spare keys?';
+  const request = '[0:23] Nia: Can you collect the spare keys?';
+  const answer = '[0:32] Tom: I will fetch the spare keys.';
+  expect(searchTranscript(question, request)).toBeUndefined();
+  expect(searchTranscript(question, '[0:30] Nia: I can return the spare keys.')).toBeUndefined();
+  expect(searchTranscript(question, request + '\n' + answer)?.excerpt).toBe(answer);
+});
+
+it('requires the requested activity, object and place in the same instruction', () => {
+  const question = 'Where can I buy spare filters?';
+  const related = 'Replace spare filters in the garage.';
+  const source = { id: 'bike', title: 'Bike care', type: 'text', content: related };
+  expect(findGuestMatch(question, [source])).toMatchObject({ kind: 'related', citation: { excerpt: related } });
+  expect(findGuestMatch('Where can I buy helmets?', [source])).toEqual({ kind: 'absent' });
+  for (const line of [
+    'Buy spare filters at noon.', 'Buy spare filters on Friday.', 'Buy spare filters in bulk.',
+    'Buy spare filters and install them at the garage.', 'Buy oil at the garage and replace spare filters.',
+    'Do not buy spare filters at the garage.',
+  ]) expect(search(question, line)).toBeUndefined();
+  const answer = 'Spare filters are sold at the repair desk.';
+  expect(search(question, related + '\n\n' + answer)?.excerpt).toBe(answer);
+  expect(search('Where can I rent skates?', 'Rent skates near the rink.')?.excerpt).toBe('Rent skates near the rink.');
+});
+
+it('keeps an unanswered quantity out of the supported pool while preserving the referenced item', () => {
+  const content = 'The rescue boat carries life jackets and two flares.';
+  const sources = [{ id: 'boat', title: 'Safety', type: 'pdf', content }];
+  const question = 'How many life jackets does the rescue boat carry?';
+  expect(findGuestMatch(question, sources)).toMatchObject({ kind: 'related', citation: { excerpt: content } });
+  expect(findGuestPassages(question, sources)).toHaveLength(0);
+});
+
+it('starts a contrasting demonstration at its own cue and keeps the explanation', () => {
+  const first = '[0:14] For tiles, always use a coarse brush.';
+  const second = '[0:45] Wipe delicate glass with cotton instead.';
+  const reason = '[1:02] A brush can scratch the glass.';
+  const content = [first, second, reason].join('\n');
+  expect(searchTranscript('What brush should we use when wiping tiles?', content)?.excerpt).toBe(first);
+  expect(searchTranscript("Why don't we use a brush for delicate glass?", content)).toMatchObject({
+    excerpt: second + '\n' + reason, chunk_lines_from: 2, chunk_lines_to: 3,
+  });
+});
 
 it('links a singular short noun and present verb to the plural and irregular past', () => {
   const answer = 'Volunteers built the huts.';
@@ -475,6 +600,60 @@ it('checks a condition in the same instruction and ignores other contingencies',
     .toMatchObject({ excerpt: alternative });
 });
 
+it('pairs an imperative with the immediately preceding condition and preserves its lines', () => {
+  const question = 'What should I attach to the form if I request reimbursement?';
+  const condition = 'Use the blue form to request reimbursement.';
+  const step = 'Attach all original receipts.';
+  expect(search(question, condition + '\r\n' + step)).toMatchObject({
+    excerpt: condition + '\r\n' + step, chunk_lines_from: 1, chunk_lines_to: 2,
+  });
+  expect(search(question, condition + ' Keep your receipts.')).toBeUndefined();
+  expect(search(question, condition + '\n\n' + step)).toBeUndefined();
+  expect(search(question, condition + ' Attach an ID if you request leave.')).toBeUndefined();
+});
+
+it('recognises a change of plan anchored in the same narrative', () => {
+  const question = 'How did the orchestra ultimately reach the festival?';
+  const setup = 'The festival was a long way away. Our bus broke down.';
+  const answer = 'The orchestra took a train instead.';
+  expect(search(question, setup + '\n' + answer)).toMatchObject({
+    chunk_lines_from: 2, chunk_lines_to: 2, excerpt: answer,
+  });
+  expect(search(question, setup + ' The conductor took a train instead.')).toBeUndefined();
+  expect(search(question, setup + '\n\n' + answer)).toBeUndefined();
+  expect(search(question, 'The orchestra performed a different concerto instead.')).toBeUndefined();
+});
+
+it('requires evidence of contents tied to the requested object', () => {
+  const question = 'What was inside the silver case the curator received?';
+  for (const unrelated of [
+    'The curator received the silver case on Monday.',
+    'An oak chest contained the silver case.',
+    'The curator looked inside the silver case.',
+    'The silver case was inside an oak chest.',
+    'The silver case was locked. The brass case held a medal.',
+  ]) expect(search(question, unrelated)).toBeUndefined();
+  for (const answer of [
+    'The silver case held an ivory key.',
+    'Inside the silver case was a medal.',
+    'A map was in the silver case.',
+  ]) expect(search(question, answer)).toMatchObject({ excerpt: answer });
+});
+
+it('requires a clock reading for the requested activity and ignores transcript cues', () => {
+  const question = 'What time does the ferry depart on Fridays?';
+  for (const unrelated of [
+    '[8:10] The ferry departs on Fridays.',
+    '[0:14] The ferry returns at noon on Fridays.',
+    '[1:22] The ferry departs on Fridays. The coach departs at 11:45.',
+    '[3:12] The ferry departs at 7 am on Mondays.',
+  ]) expect(searchTranscript(question, unrelated)).toBeUndefined();
+  for (const time of ['10:45', '8 am', 'noon', 'nine']) {
+    const answer = '[2:15] The ferry departs at ' + time + ' on Fridays.';
+    expect(searchTranscript(question, answer)).toMatchObject({ excerpt: answer });
+  }
+});
+
 it('distinguishes adjacency from a transition to the next topic in captions', () => {
   const answer = '[2:07] Keep the wrench beside the spare tyre.';
   expect(searchTranscript('What do we keep next to the spare tyre?', '[1:55] Next we check the tyre pressure.\n' + answer))
@@ -491,6 +670,37 @@ it('includes a repeated term’s definition without crossing paragraphs or appen
   expect(search(question, opening + '\n\nAcceptable means something else.')).toMatchObject({ excerpt: opening });
   const term = 'Throughput means work completed per hour.';
   expect(search('What does throughput mean?', term)).toMatchObject({ excerpt: term });
+});
+
+it('follows a short clarification back to the person introduced by role', () => {
+  const question = 'Which engineer inspects the bearings and seals?';
+  const first = 'Mara, the shift engineer, has two checks.';
+  const answer = 'She inspects the bearings and seals.';
+  for (const prompt of ['What are they?', '“Which are they?” she asked.']) {
+    const exchange = [first, prompt, answer].join('\r\n\r\n');
+    expect(search(question, 'Maintenance.\r\n\r\n' + exchange + ' Other notes follow.')).toMatchObject({
+      chunk_lines_from: 3, chunk_lines_to: 7, excerpt: exchange,
+    });
+  }
+  for (const prompt of ['What time does the train leave?', 'A different topic.', 'Which are they?\n\n\n']) {
+    expect(search(question, [first, prompt, answer].join('\n\n'))).toMatchObject({ excerpt: answer });
+  }
+});
+
+it('ranks the direct action ahead of commentary that repeats a title', () => {
+  const opening = 'The account of Harbor Bay describes the rescue. It mentions divers.';
+  const passage = 'The divers move the injured swimmers to the raft.';
+  const content = [opening, 'CHAPTER 1', passage].join('\n\n');
+  expect(search('Where do divers move injured swimmers in the account of Harbor Bay?', content))
+    .toMatchObject({ chunk_lines_from: 5, chunk_lines_to: 5, excerpt: passage });
+});
+
+it('prefers the topic over intensity words and keeps an adjacent justification', () => {
+  const distraction = 'Gardeners are warned against too much sunlight.';
+  const answer = 'Gardeners should limit watering. For excess watering starves roots of air.';
+  expect(search('Why should gardeners avoid too much watering?', distraction + '\n\n' + answer))
+    .toMatchObject({ chunk_lines_from: 3, chunk_lines_to: 3, excerpt: answer });
+  expect(search('How much does a ticket for the market tour cost?', 'The market tour starts at noon.')).toBeUndefined();
 });
 
 it('keeps complete PDF sentences with exact original line breaks', () => {

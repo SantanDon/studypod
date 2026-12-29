@@ -1,6 +1,6 @@
 import StudioAudioCommandCard from './StudioAudioCommandCard';
 import { parseStudioAudioIntent, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
-import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Bot, List, Ellipsis, MessageSquare, Trash2, Search, Share2 } from 'lucide-react';
 import {
@@ -14,6 +14,10 @@ import { useGuest, useNotebookLimits } from '@/hooks/useGuest';
 import MarkdownRenderer from '@/components/chat/MarkdownRenderer';
 import ChatInput from '@/components/chat/ChatInput';
 import SovereignChatIntro from '@/components/chat/SovereignChatIntro';
+import PassageIntro from '@/components/chat/PassageIntro';
+import { isOllamaEnabled } from '@/config/ollamaConfig';
+import { isCompatibleLocalModelSelected } from '@/config/localModelConfig';
+import { getPersonalProviderConnection } from '@/lib/ai/personalProviderContext';
 import CaptureButtons from './CaptureButtons';
 import ChatEvidenceScope, { ChatEvidenceScopeValue } from './ChatEvidenceScope';
 import { Citation, EnhancedChatMessage } from '@/types/message';
@@ -167,7 +171,13 @@ const ListenerChat = ({
     return status === 'pending' || status === 'uploading' || status === 'extracting' || status === 'processing' || status === 'indexing';
   }) || false;
   const hasFailedSource = sources?.some((source) => getSourceProcessingStatus(source) === 'failed') || false;
-  const showDescription = isGenerating || !sourceCount || notebook?.description?.trim() !== 'Add sources and start exploring';
+  const searchOnly = !isOllamaEnabled() && !isCompatibleLocalModelSelected() && !getPersonalProviderConnection();
+  const description = notebook?.description?.trim();
+  const showDescription = isGenerating || (description && description !== 'Add sources and start exploring'
+    && !/^Study material imported from a .* source\.$/.test(description)
+    && !sources?.some(source => source.content?.slice(0, 1024).replace(/\s+/g, ' ').trim().slice(0, 240) === description));
+  const introSources = useMemo(() => (chatScope === 'active' ? (activeSource ? [activeSource] : []) : sources ?? [])
+    .filter(isSourceUsableForGroundedChat), [activeSource, chatScope, sources]);
   const hasConversation = messages.length > 0 || !!pendingUserMessage || showAiLoading || !!failedMessage;
 
   const isChatDisabled = sourceCount === 0 || !hasReadySource || (chatScope === 'active' && !activeSourceUsable);
@@ -566,7 +576,7 @@ const ListenerChat = ({
                 <h2 className="sr-only">
                   {chatMode === 'agent' ? 'Explore your sources' : 'Study Chat'}
                 </h2>
-                <div className="flex shrink-0 bg-muted p-0.5 rounded-lg">
+                {searchOnly ? <span className="text-sm font-semibold">Study</span> : <div className="flex shrink-0 bg-muted p-0.5 rounded-lg">
                   <button 
                     onClick={() => setChatMode('study')}
                     aria-pressed={chatMode === 'study'}
@@ -583,7 +593,7 @@ const ListenerChat = ({
                     <Bot className="hidden h-3.5 w-3.5 min-[360px]:block" aria-hidden="true" />
                     <span>Explore<span className="sr-only sm:not-sr-only"> ideas</span></span>
                   </button>
-                </div>
+                </div>}
               </div>
               
             <div className="studypod-chat-scope min-w-0 max-sm:!order-none">
@@ -647,15 +657,16 @@ const ListenerChat = ({
                      <p>StudyPod is reading your source and preparing an overview.</p>
                    ) : (
                      <MarkdownRenderer
-                       content={notebook?.description || 'Ask a question or choose a starting point below.'}
+                       content={description || ''}
                        className="prose prose-sm max-w-none dark:prose-invert"
                      />
                    )}
                  </div>
                </div>
              )}
-             {!needsTranscript && !hasConversation && (
-               <SovereignChatIntro onPromptClick={handleExampleQuestionClick} />
+             {!isChatDisabled && !hasConversation && (
+               searchOnly ? <PassageIntro sources={introSources} onOpen={onCitationClick} />
+                 : <SovereignChatIntro onPromptClick={handleExampleQuestionClick} />
              )}
 
              <div className="mx-auto max-w-4xl px-5 py-6 sm:px-8">
@@ -739,7 +750,7 @@ const ListenerChat = ({
             disabled={isChatDisabled}
             isLoading={isSending || !!pendingUserMessage}
             sourceCount={sourceCount}
-            exampleQuestions={hasConversation ? followUpQuestions : exampleQuestions}
+            exampleQuestions={searchOnly ? [] : hasConversation ? followUpQuestions : exampleQuestions.slice(0, 2)}
             onExampleQuestionClick={handleExampleQuestionClick}
             placeholder={getPlaceholderText()}
             remainingMessages={isGuest ? messagesRemaining : undefined}

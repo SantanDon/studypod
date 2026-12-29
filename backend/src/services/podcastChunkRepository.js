@@ -148,7 +148,7 @@ export function createPodcastChunkRepository({ repository = podcastRepository, g
       if (row.state === 'complete' && (row.upload_length !== size || row.upload_hash !== row.audio_sha256 ||
           hash(bytes) !== row.chunk_sha256)) invalid();
       if (size === bytes.length && hash(bytes) !== row.audio_sha256) invalid();
-      return { bytes, hash: row.audio_sha256 };
+      return { bytes, hash: row.audio_sha256, ...(row.state === 'complete' ? { chunkHash: row.chunk_sha256 } : {}) };
     },
     async audio(book, user, id, selectRange) {
       const recording = await openRecording(book, user, id);

@@ -5,6 +5,17 @@ import MarkdownRenderer, { normalizeAssistantMarkdown } from '@/components/chat/
 import { Citation } from '@/types/message';
 
 describe('MarkdownRenderer answer readability', () => {
+  it('keeps weak matches explicitly unconfirmed while preserving the exact evidence link', () => {
+    const excerpt = 'The party brought a garland to the city.';
+    const citation = { citation_id: 1, source_id: 'book', source_title: 'Book', source_type: 'text', excerpt } as Citation;
+    const content = { segments: [{ text: 'Related passage [1]\n\n' + excerpt }], citations: [citation] };
+    const open = vi.fn();
+    render(<MarkdownRenderer content={content} question="What color was the garland?" onCitationClick={open} />);
+    expect(screen.getByText(/couldn’t confirm/i)).toBeTruthy();
+    expect(screen.queryByText('Matching passage')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Citation 1' }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ excerpt, source_id: 'book' }));
+  });
   it.each([
     ['7:58', 'like use a discounted cash flow analysis', 'What type of cash flow analysis is mentioned?', '.'],
     ['0:10', 'sending out obviously AI generated prose, huge red flag.', 'What kind of prose is a huge red flag?', ''],

@@ -63,6 +63,98 @@ describe('podcastApi save completion reconciliation', () => {
  });
 });
 
+describe('verified beginning of a saved recording', () => {
+ const MiB = 1024 * 1024;
+ async function setup(mode: 'normal' | 'legacy' | 'unsupported' | 'badChunk' | 'badTag' | 'badIndex' | 'badTail' = 'normal') {
+  const bytes = new Uint8Array(4 * MiB);
+  bytes.fill(37, 44, MiB);
+  bytes.fill(73, MiB, 2 * MiB);
+  const header = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('RIFF'));
+  bytes.set(new TextEncoder().encode('WAVEfmt '), 8);
+  bytes.set(new TextEncoder().encode('data'), 36);
+  for (const [offset, value] of [[4, bytes.length - 8], [16, 16], [24, 24000], [28, 48000], [40, bytes.length - 44]]) {
+   header.setUint32(offset, value, true);
+  }
+  for (const [offset, value] of [[20, mode === 'unsupported' ? 3 : 1], [22, 1], [32, 2], [34, 16]]) {
+   header.setUint16(offset, value, true);
+  }
+  const expected = {id, notebook_id: notebookId, byte_length: bytes.length, audio_sha256: await digest(new Blob([bytes]))};
+  const onBeginning = vi.fn<(blob: Blob, seconds: number) => void>();
+  const requested: number[] = [];
+  let release!: () => void;
+  const tail = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+   if (String(input).endsWith('/' + id)) return response({podcast:expected});
+   const index = Number(String(input).split('/').pop());
+   requested.push(index);
+   if (index >= 2) await tail;
+   const chunk = bytes.slice(index * MiB, (index + 1) * MiB);
+   const headers = new Headers();
+   if (mode !== 'legacy') {
+    headers.set('ETag', mode === 'badTag' ? '"wrong"' : '"' + expected.audio_sha256 + '"');
+    headers.set('X-StudyPod-Chunk-SHA256', await digest(new Blob([chunk])));
+    headers.set('X-StudyPod-Chunk-Index', String(mode === 'badIndex' ? index + 1 : index));
+   }
+   if ((mode === 'badChunk' && index === 1) || (mode === 'badTail' && index === 3)) chunk[100]++;
+   return new Response(chunk, { headers });
+  }));
+  return {expected, onBeginning, release, requested};
+ }
+
+ it('offers only verified whole frames before the tail arrives, then returns the unchanged full recording', async () => {
+  const {expected, onBeginning, release, requested} = await setup();
+  const download = podcastApi(notebookId).audio(id, {expected, onBeginning});
+  try {
+   await vi.waitFor(() => expect(onBeginning).toHaveBeenCalledOnce());
+   const [blob, seconds] = onBeginning.mock.calls[0];
+   const prefix = new DataView(await blob.arrayBuffer());
+   expect(seconds).toBe(43);
+   expect(blob.type).toBe('audio/wav');
+   expect(blob.size).toBe(2 * MiB);
+   expect(prefix.getUint32(4, true)).toBe(blob.size - 8);
+   expect(prefix.getUint32(40, true)).toBe(blob.size - 44);
+   expect(prefix.getUint8(44)).toBe(37);
+   expect(prefix.getUint8(MiB)).toBe(73);
+  } finally { release(); }
+  expect(await digest(await download)).toBe(expected.audio_sha256);
+  expect(requested).toEqual([0, 1, 2, 3]);
+  expect(onBeginning).toHaveBeenCalledOnce();
+ });
+
+ it.each(['badChunk', 'badTag', 'badIndex'] as const)('rejects %s before allowing any playback', async mode => {
+  const {expected, onBeginning, release} = await setup(mode);
+  try {
+   await expect(podcastApi(notebookId).audio(id, {expected, onBeginning})).rejects.toMatchObject({code:'PODCAST_INVALID_TRANSFER'});
+   expect(onBeginning).not.toHaveBeenCalled();
+  } finally { release(); }
+ });
+
+ it.each(['legacy', 'unsupported'] as const)('uses the complete recording only for %s', async mode => {
+  const {expected, onBeginning, release} = await setup(mode);
+  release();
+  const audio = await podcastApi(notebookId).audio(id, {expected, onBeginning});
+  expect(await digest(audio)).toBe(expected.audio_sha256);
+  expect(onBeginning).not.toHaveBeenCalled();
+ });
+
+ it('rejects a changed history entry before requesting any chunks', async () => {
+  const {expected, onBeginning, requested} = await setup();
+  await expect(podcastApi(notebookId).audio(id, {expected:{...expected, audio_sha256:'0'.repeat(64)}, onBeginning}))
+   .rejects.toMatchObject({code:'PODCAST_INVALID_TRANSFER'});
+  expect(requested).toHaveLength(0);
+  expect(onBeginning).not.toHaveBeenCalled();
+ });
+
+ it('still rejects a corrupted tail after offering the beginning', async () => {
+  const {expected, onBeginning, release} = await setup('badTail');
+  const download = podcastApi(notebookId).audio(id, {expected, onBeginning});
+  try { await vi.waitFor(() => expect(onBeginning).toHaveBeenCalledOnce()); }
+  finally { release(); }
+  await expect(download).rejects.toMatchObject({code:'PODCAST_INVALID_TRANSFER'});
+ });
+});
+
 describe('podcastApi audio download', () => {
  it('downloads at most three chunks concurrently and restores their original order', async () => {
   const bytes = new Uint8Array(2 * 1024 * 1024 + 44);

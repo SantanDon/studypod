@@ -227,6 +227,10 @@ const SourceContentViewer = ({
   };
 
   const renderHighlightedContent = () => {
+    const last = Math.min(lines.length, endLine);
+    const description = startLine > 0
+      ? lines.slice(startLine - 1, last).map((_, i) => `${citedTextId}-${startLine + i}`).join(' ')
+      : undefined;
     return lines.map((line, index) => {
       const lineNumber = index + 1;
       const isHighlighted = startLine > 0 && lineNumber >= startLine && lineNumber <= endLine;
@@ -240,21 +244,15 @@ const SourceContentViewer = ({
           data-cited-line={isHighlighted ? lineNumber : undefined}
           tabIndex={isFirstHighlightedLine ? -1 : undefined}
           role={isFirstHighlightedLine ? 'group' : undefined}
-          aria-label={isFirstHighlightedLine ? `${citation.source_title}, line ${lineNumber}` : undefined}
-          aria-describedby={isFirstHighlightedLine ? citedTextId : undefined}
+          aria-label={isFirstHighlightedLine ? `${citation.source_title}, ${last > lineNumber ? `lines ${lineNumber}–${last}` : `line ${lineNumber}`}` : undefined}
+          aria-describedby={isFirstHighlightedLine ? description : undefined}
           className={isVideoPassage ? `rounded-lg border-l-4 px-3 py-3 text-base leading-7 [overflow-wrap:anywhere] ${
             isHighlighted
               ? 'border-violet-600 bg-violet-100 text-slate-950 dark:border-violet-400 dark:bg-violet-950 dark:text-violet-50'
               : 'border-transparent text-foreground'
-          }` : `py-2 px-3 rounded leading-relaxed ${
-            isHighlighted 
-              ? 'border-l-4' 
-              : 'hover:bg-gray-50'
-          }`}
-          style={isHighlighted && !isVideoPassage ? {
-            backgroundColor: '#eadef9', 
-            borderLeftColor: '#9333ea' 
-          } : {}}
+          }` : `px-3 border-l-4 leading-relaxed [overflow-wrap:anywhere] ${isHighlighted
+            ? `border-violet-600 bg-violet-100 text-slate-950 dark:border-violet-400 dark:bg-violet-950 dark:text-violet-50 ${isFirstHighlightedLine ? 'rounded-t-lg pt-3 mt-2' : ''} ${lineNumber === last ? 'rounded-b-lg pb-3 mb-2' : ''}`
+            : `border-transparent text-foreground ${line.trim() ? '' : 'h-4'}`}`}
         >
           {watch && (
             <a
@@ -268,7 +266,7 @@ const SourceContentViewer = ({
               <span>Watch{watch.label && ` at ${watch.label}`}<span className="watch-platform"> on YouTube</span></span>
             </a>
           )}
-          <span id={isFirstHighlightedLine ? citedTextId : undefined} className={isHighlighted ? 'font-medium' : ''}>{watch && cue ? line.slice(cue[0].length) : line}</span>
+          <span id={isHighlighted ? `${citedTextId}-${lineNumber}` : undefined} className={isHighlighted ? 'font-medium' : ''}>{watch && cue ? line.slice(cue[0].length) : line}</span>
         </div>
       );
     });
@@ -417,7 +415,7 @@ const SourceContentViewer = ({
       {/* Content */}
       <ScrollArea className="notebook-source-passage flex-1 h-full" ref={scrollAreaViewportRef}>
         <div className="p-4 pb-24" role="region" aria-label="Source passage" tabIndex={0}>
-          <div className={isVideoPassage ? "space-y-1" : "prose prose-gray max-w-none space-y-1"}>
+          <div className={isVideoPassage ? "space-y-1" : "text-base"}>
             {searchingPassage ? renderPassageMatches() : renderHighlightedContent()}
           </div>
         </div>

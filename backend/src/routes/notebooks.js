@@ -229,6 +229,14 @@ async function getNotebookOrRecover(
 router.use(authenticateToken);
 router.post("/guest-copy", requireScope("notebooks:write"), guestCopyHandler(getDatabase));
 
+// Creating or joining changes the collection outside any existing ID grant.
+function requireCollectionWrite(req, res, next) {
+  if (req.user.authMethod === "api_key" && req.user.restrictedNotebooks !== null) {
+    return res.status(403).json({ error: "Notebook-specific keys cannot create or join notebooks" });
+  }
+  return next();
+}
+
 /**
  * GET /api/notebooks
  * List all notebooks for the authenticated user
@@ -272,7 +280,7 @@ router.get("/", requireScope("notebooks:read"), async (req, res) => {
  * POST /api/notebooks
  * Create a new notebook
  */
-router.post("/", requireScope("notebooks:write"), async (req, res, next) => {
+router.post("/", requireScope("notebooks:write"), requireCollectionWrite, async (req, res, next) => {
   logger.debug("Creating notebook:", {
     title: req.body?.title,
     id: req.body?.id,
@@ -314,7 +322,7 @@ router.post("/", requireScope("notebooks:write"), async (req, res, next) => {
  * POST /api/notebooks/join
  * Join a notebook using a shared join code
  */
-router.post("/join", requireScope("notebooks:write"), async (req, res) => {
+router.post("/join", requireScope("notebooks:write"), requireCollectionWrite, async (req, res) => {
   try {
     const { code } = req.body;
     if (!code) {

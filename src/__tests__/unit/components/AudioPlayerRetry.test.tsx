@@ -15,6 +15,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it.each([true, false])("restores a verified beginning with playing=%s only once", playing => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const takePlayRequest = vi.fn().mockReturnValueOnce({ currentTime: 12.25, playing, volume: 0.75, playbackRate: 1.25 });
+  const view = render(<AudioPlayer audioUrl="blob:full" takePlayRequest={takePlayRequest} />);
+  const audio = view.container.querySelector("audio")!;
+  fireEvent.canPlay(audio);
+  expect(audio.currentTime).toBe(12.25);
+  expect(audio.volume).toBe(0.75);
+  expect(audio.playbackRate).toBe(1.25);
+  audio.currentTime = 20;
+  fireEvent.canPlay(audio);
+  expect(audio.currentTime).toBe(20);
+  expect(play).toHaveBeenCalledTimes(playing ? 1 : 0);
+});
+
 it("does not reload a replacement recording when the old retry fires", () => {
   const view = render(<AudioPlayer audioUrl="blob:first" />);
   const audio = view.container.querySelector("audio")!;

@@ -70,7 +70,16 @@ export function createPodcastRouter(repository = podcastRepository, transfers = 
   const parse = parser => (req,res,next) => parser(req,res,error => error ? errorResponse(Object.assign(error,{code:'PODCAST_INVALID_PAYLOAD'}),res) : next());
   router.post('/:id/studio/podcasts/uploads', parse(express.json({limit:'600kb'})), run(async(req,res) => res.status(201).json(await transfers.start(...args(req),req.body))));
   router.put('/:id/studio/podcasts/uploads/:uploadId/chunks/:index', parse(express.raw({type:'application/octet-stream',limit:PODCAST_CHUNK_BYTES})), run(async(req,res) => res.json(await transfers.put(...args(req),req.params.uploadId,req.params.index,req.body))));
-  router.get('/:id/studio/podcasts/:podcastId/audio/chunks/:index', run(async(req,res) => { const audio=await transfers.read(...args(req),req.params.podcastId,req.params.index); res.set({'Content-Type':'application/octet-stream','Content-Length':String(audio.bytes.length),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','ETag':`"${audio.hash}"`}); res.send(audio.bytes); }));
+  router.get('/:id/studio/podcasts/:podcastId/audio/chunks/:index', run(async(req,res) => {
+    const audio = await transfers.read(...args(req), req.params.podcastId, req.params.index);
+    if (audio.chunkHash) {
+      res.set('X-StudyPod-Chunk-SHA256', audio.chunkHash);
+      res.set('X-StudyPod-Chunk-Index', req.params.index);
+      res.append('Access-Control-Expose-Headers', 'ETag, X-StudyPod-Chunk-SHA256, X-StudyPod-Chunk-Index');
+    }
+    res.set({'Content-Type':'application/octet-stream','Content-Length':String(audio.bytes.length),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','ETag':`"${audio.hash}"`});
+    res.send(audio.bytes);
+  }));
   // Four full 512 KiB scripts plus metadata fit comfortably below the hosted response limit.
   router.get('/:id/studio/podcasts', run(async (req, res) => {
     let cursor;

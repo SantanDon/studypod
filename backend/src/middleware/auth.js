@@ -168,12 +168,24 @@ export async function authenticateToken(req, res, next) {
       scopes = scopes.filter((scope) => VALID_SCOPES.includes(scope));
 
       let restrictedNotebooks = null;
-      if (keyRow.notebookIds) {
+      // Only a stored SQL NULL means all notebooks. Corrupt grants must
+      // never turn into account-wide access, and [] means no notebooks.
+      if (keyRow.notebookIds !== null) {
         try {
           restrictedNotebooks = JSON.parse(keyRow.notebookIds);
-        } catch {}
+        } catch {
+          return res.status(403).json({ error: "Invalid API key notebook restrictions" });
+        }
+        if (
+          !Array.isArray(restrictedNotebooks) ||
+          restrictedNotebooks.length > 50 ||
+          restrictedNotebooks.some(
+            (id) => typeof id !== "string" || !id.trim() || id.length > 128,
+          )
+        ) {
+          return res.status(403).json({ error: "Invalid API key notebook restrictions" });
+        }
       }
-      if (!Array.isArray(restrictedNotebooks)) restrictedNotebooks = null;
 
       req.user = {
         userId: user.id,

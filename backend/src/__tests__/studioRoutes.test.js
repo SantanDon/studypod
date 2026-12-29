@@ -26,8 +26,10 @@ describe('Studio routes session and contract boundary without a listening server
     expect((await dispatch(router, { token: 'guest_abcdefghijklmnop' })).status).toBe(403);
     expect((await dispatch(router, { token: 'invalid' })).status).toBe(403);
     expect((await dispatch(router, { token: session({ type: 'refresh' }) })).status).toBe(403);
-    helpers.getApiKeyByHash.mockResolvedValue({ id: 'api', userId: 'session-owner', scopes: '["notebooks:write"]' });
-    expect((await dispatch(router, { token: 'spm_fake_test_credential' })).status).toBe(403);
+    helpers.getApiKeyByHash.mockResolvedValue({ id: 'api', userId: 'session-owner', scopes: '["notebooks:write"]', notebookIds: null });
+    expect(await dispatch(router, { token: 'spm_fake_test_credential' })).toMatchObject({
+      status: 403, body: { error: "This action requires an interactive StudyPod session" },
+    });
     expect(createDeck).not.toHaveBeenCalled();
   });
   it('derives ownership from a signed cookie session and ignores body owner identity', async () => {

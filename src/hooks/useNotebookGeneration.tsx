@@ -184,8 +184,9 @@ export const useNotebookGeneration = () => {
           await import("@/lib/ai/ollamaService");
         const { isOllamaEnabled } = await import("@/config/ollamaConfig");
 
-        const isHealthy = await checkOllamaHealth();
-        const canUseAI = isHealthy || !isOllamaEnabled();
+        // Importing a source is not consent to bill a cloud provider. Optional
+        // metadata enrichment uses opted-in local inference or the fallbacks above.
+        const canUseAI = isOllamaEnabled() && (await checkOllamaHealth());
         const content = source?.content || "";
         const hasExtractionError = [
           "extraction failed",
@@ -218,6 +219,8 @@ export const useNotebookGeneration = () => {
               },
             ],
             temperature: 0.2,
+            // Keep failures/settings changes from falling back to a paid key.
+            localOnly: true,
           });
           const enrichment = parseNotebookEnrichment(response);
           if (enrichment?.title) title = enrichment.title;

@@ -14,7 +14,7 @@ import {
 import { ApiService } from "@/services/apiService";
 import { generateAIResponse } from "@/services/chatAiService";
 import { validateCitations, validateAIResponse } from "@/lib/extraction/contentValidator";
-import { findGuestPassage, passageForStorage } from "@/lib/chat/guestPassage";
+import { findGuestMatch, passageForStorage } from "@/lib/chat/guestPassage";
 import { mapPersistedMessage } from "@/lib/chat/persistedMessage";
 import { buildLocalConversation, isObviouslyIncompleteLocalAnswer, isPracticeContext, localLearningSystemPrompt } from "@/lib/chat/localLearningGuidance";
 import { getPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
@@ -535,7 +535,7 @@ ${evidence}` },
           );
           if (!context || context.notebookId !== messageData.notebookId || context.sectionScope?.matched === false) throw error;
           const sources = context.sources.filter(source => !messageData.sourceIds || messageData.sourceIds.includes(source.id));
-          const citation = findGuestPassage(messageData.content, sources);
+          const { citation, kind } = findGuestMatch(messageData.content, sources);
           const excerpt = citation?.excerpt;
           if (!citation || !excerpt || excerpt.length > 1200 || /\[\d+\]|\bsource:\s*\w+/i.test(excerpt)) throw error;
           const sourceIds = sources.map(source => source.id);
@@ -546,7 +546,7 @@ ${evidence}` },
           const payload = {
             turnId: globalThis.crypto.randomUUID(),
             question: messageData.content,
-            answer: 'Matching passage [' + citationId + ']\n\n' + quote,
+            answer: (kind === 'related' ? 'Related' : 'Matching') + ' passage [' + citationId + ']\n\n' + quote,
             sourceIds,
             citationMap: [{ citationId, sourceId: citation.source_id, excerpt }],
           };
@@ -599,10 +599,10 @@ ${evidence}` },
       const selected = messageData.sourceIds ? notebookSources.filter(source => messageData.sourceIds!.includes(source.id)) : notebookSources;
       const searchOnly = !isOllamaEnabled() && !isCompatibleLocalModelSelected() && !getPersonalProviderConnection();
       if (searchOnly || /^find (?:a )?passage:/i.test(messageData.content) || selected.some(source => source.metadata?.revisionPlanner === true)) {
-        const citation = findGuestPassage(messageData.content.replace(/^find (?:a )?passage:/i, ''), selected);
+        const { citation, kind } = findGuestMatch(messageData.content.replace(/^find (?:a )?passage:/i, ''), selected);
         const conversationPair = localStorageService.createChatMessage({
           notebook_id: messageData.notebookId, message: messageData.content,
-          response: citation ? "Matching passage [1]\n\n" + citation.excerpt : "I couldn't find a matching passage. Try a day or a topic from your source.",
+          response: citation ? (kind === 'related' ? 'Related' : 'Matching') + ' passage [1]\n\n' + citation.excerpt : "I couldn't find a matching passage. Try a phrase from your source.",
           citations: { version: 1, citations: citation ? [citation] : [] },
         });
         return { conversationPair, notebookId: messageData.notebookId };

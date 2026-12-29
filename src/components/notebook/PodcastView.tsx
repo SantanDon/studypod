@@ -1,4 +1,4 @@
-import { useEpisodeTransfer } from "@/hooks/useEpisodeTransfer";
+import { useEpisodeTransfer, type BeginningResume } from "@/hooks/useEpisodeTransfer";
 import { EpisodeTransferProgress } from "./EpisodeTransferProgress";
 import { useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -182,11 +182,12 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const restoredAudioNotebookRef = useRef<string | null>(null);
   const restoredPodcastRef = useRef<string | null>(null);
   // Only a Play/Resume click may start audio. Reloads and completed recordings stay quiet.
-  const requestedPlayUrl = useRef<string | null>(null);
+  const requestedPlay = useRef<{ url: string; resume?: BeginningResume } | null>(null);
   const takePlayRequest = useCallback((url: string) => {
-    if (requestedPlayUrl.current !== url) return false;
-    requestedPlayUrl.current = null;
-    return true;
+    const request = requestedPlay.current;
+    if (request?.url !== url) return false;
+    requestedPlay.current = null;
+    return request.resume ?? true;
   }, []);
   const requestedPodcastRef = useRef<string | null>(null);
   const requestedPodcastId = new URLSearchParams(window.location.search).get("episode");
@@ -215,7 +216,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
   const episodeLabel = episodeIds?.length === 1
     ? sources?.find(source => source.id === episodeIds[0])?.title
     : episodeIds?.length ? `${episodeIds.length} sources` : undefined;
-  const playSavedEpisode = (url: string, title: string, podcastId: string) => {
+  const playSavedEpisode = (url: string, title: string, podcastId: string, resume?: BeginningResume) => {
     setShowAudioLab(false);
     if (restoredAudioUrlRef.current && restoredAudioUrlRef.current !== url) {
       URL.revokeObjectURL(restoredAudioUrlRef.current);
@@ -223,7 +224,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     restoredAudioUrlRef.current = url;
     restoredAudioNotebookRef.current = safeNotebookId;
     restoredPodcastRef.current = podcastId;
-    requestedPlayUrl.current = url;
+    requestedPlay.current = { url, resume };
     setFinalAudio(url, safeNotebookId, title, podcastId);
   };
   const deletedPodcastRef = useRef<string | null>(null);
@@ -362,7 +363,7 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
     let loaded = false;
     if (requested) requestedPodcastRef.current = requested.id;
     restoredPodcastRef.current = resumable.id;
-    const operation = startTransfer(resumable.id, "listen");
+    const operation = startTransfer(resumable.id, "listen", requested && !finalAudioUrl ? "offer" : undefined);
     void loadAudio(resumable, operation)
       .then((blob) => {
         if (cancelled || operation.signal.aborted || !blob) return;
@@ -373,6 +374,8 @@ const PodcastView: React.FC<PodcastViewProps> = ({ notebookId, onOpenSource }) =
         restoredAudioUrlRef.current = url;
         restoredAudioNotebookRef.current = safeNotebookId;
         loaded = true;
+        const resume = operation.takeBeginning();
+        if (resume) requestedPlay.current = { url, resume };
         setFinalAudio(url, safeNotebookId, resumable.title, resumable.id);
       })
       .catch((error) => {

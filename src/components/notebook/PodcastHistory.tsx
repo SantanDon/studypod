@@ -1,4 +1,4 @@
-import { useEpisodeTransfer } from "@/hooks/useEpisodeTransfer";
+import { useEpisodeTransfer, type BeginningResume } from "@/hooks/useEpisodeTransfer";
 import { EpisodeTransferProgress } from "./EpisodeTransferProgress";
 import React, { useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -22,7 +22,7 @@ import { downloadAudioBlob } from "@/lib/audio/downloadAudioBlob";
 
 interface PodcastHistoryProps {
   notebookId: string;
-  onPlay: (audioUrl: string, title: string, podcastId: string) => void;
+  onPlay: (audioUrl: string, title: string, podcastId: string, resume?: BeginningResume) => void;
   onDeleted?: (podcastId: string) => void;
   currentAudioUrl?: string | null;
   currentPodcastId?: string | null;
@@ -64,14 +64,16 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   const [showAll, setShowAll] = useState(false);
 
   const handlePlay = async (podcast: PodcastRecord) => {
-    const operation = start(podcast.id, "listen");
+    const operation = start(podcast.id, "listen", currentAudioUrl ? undefined : "play");
     setPreparedDownload(null);
     try {
       const blob = await loadAudio(podcast, operation);
       if (operation.signal.aborted) return;
       if (blob) {
         const url = URL.createObjectURL(blob);
-        onPlay(url, podcast.title, podcast.id);
+        const resume = operation.takeBeginning();
+        if (resume) onPlay(url, podcast.title, podcast.id, resume);
+        else onPlay(url, podcast.title, podcast.id);
       } else {
         toast({
           title: "Episode unavailable",
@@ -141,7 +143,9 @@ export const PodcastHistory: React.FC<PodcastHistoryProps> = ({
   }
 
   const playerVisible = Boolean(currentAudioUrl && currentAudioUrl !== "webspeech_fallback");
-  const visibleEpisodes = showAll ? podcasts : playerVisible ? [] : podcasts.slice(0, 1);
+  // Keep a playing beginning and its Pause / Cancel controls mounted when collapsing history.
+  const visibleEpisodes = showAll ? podcasts : podcasts.filter((episode, index) =>
+    (!playerVisible && index === 0) || episode.id === transfer?.episodeId);
   return (
     <div>
       {errorNotice}

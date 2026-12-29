@@ -6,11 +6,33 @@ export interface PodcastRecord extends LocalPodcast { script: PodcastScript; sou
 export interface AudioLoadOptions {
  signal?: AbortSignal;
  onProgress?: (received: number, total: number) => void;
+ expected?: Pick<PodcastRecord, 'id' | 'notebook_id' | 'audio_sha256' | 'byte_length'>;
+ onBeginning?: (blob: Blob, seconds: number) => void;
 }
 export interface PodcastSave { id?: string; title: string; blob: Blob; duration?: number; script: PodcastScript; sourceIds: string[] }
 export type RecentPodcast = Pick<PodcastRecord, 'id' | 'notebook_id' | 'title' | 'created_at' | 'duration' | 'persistence'>;
 const CHUNK_BYTES = 1024 * 1024;
 const DOWNLOAD_CONCURRENCY = 3;
+const BEGINNING_CHUNKS = 2;
+
+// A separate, playable copy of the verified contiguous prefix. Never mutate
+// the bytes used for final integrity checks, downloads or saved playback.
+function offerBeginning(bytes: Uint8Array, offer: NonNullable<AudioLoadOptions['onBeginning']>) {
+ const header = new DataView(bytes.buffer, bytes.byteOffset, 44);
+ const u16 = (offset: number) => header.getUint16(offset, true);
+ const u32 = (offset: number) => header.getUint32(offset, true);
+ const channels = u16(22), rate = u32(24), frame = channels * 2;
+ if (u32(0) !== 0x46464952 || u32(4) !== bytes.length - 8 || u32(8) !== 0x45564157 ||
+     u32(12) !== 0x20746d66 || u32(16) !== 16 || u16(20) !== 1 || u16(34) !== 16 ||
+     ![1, 2].includes(channels) || rate < 8000 || rate > 96000 || u16(32) !== frame ||
+     u32(28) !== rate * frame || u32(36) !== 0x61746164 || u32(40) !== bytes.length - 44 ||
+     (bytes.length - 44) % frame) return;
+ const copy = bytes.slice(0, BEGINNING_CHUNKS * CHUNK_BYTES);
+ const wav = new DataView(copy.buffer);
+ wav.setUint32(4, copy.length - 8, true);
+ wav.setUint32(40, copy.length - 44, true);
+ offer(new Blob([copy], {type: 'audio/wav'}), Math.floor((copy.length - 44) / (frame * rate)));
+}
 const MAX_BYTES = 50 * CHUNK_BYTES;
 const REQUEST_TIMEOUT_MS = 15_000;
 // A full 50 MiB download can require 17 chunk waves. Allow three 15s attempts
@@ -131,10 +153,16 @@ export function podcastApi(notebookId: string, token?: string) {
    try {
    const path = `/${encodeURIComponent(id)}`;
    const podcast: PodcastRecord = (await (await request(path, {signal:downloadController.signal})).json()).podcast;
+   const pin = options.expected;
+   if (!podcast || podcast.id !== id || (podcast.notebook_id !== undefined && podcast.notebook_id !== notebookId) ||
+       (pin && (pin.id !== id || pin.notebook_id !== notebookId || podcast.notebook_id !== notebookId ||
+        pin.audio_sha256 !== podcast.audio_sha256 || pin.byte_length !== podcast.byte_length))) throw invalidTransfer();
    const length = podcast.byte_length;
    if (!Number.isSafeInteger(length) || length! < 44 || length! > MAX_BYTES || !/^[0-9a-f]{64}$/i.test(podcast.audio_sha256 || '')) throw invalidTransfer();
    const bytes = new Uint8Array(length!);
    const chunkCount = Math.ceil(length! / CHUNK_BYTES);
+   const offer = pin && chunkCount > DOWNLOAD_CONCURRENCY ? options.onBeginning : undefined;
+   let verifiedBeginning = 0;
    let received = 0;
    onProgress?.(received, length!);
    let nextIndex = 0;
@@ -149,9 +177,24 @@ export function podcastApi(notebookId: string, token?: string) {
       if (advertised !== null && Number(advertised) !== expected) { await response.body?.cancel(); throw invalidTransfer(); }
       const chunk = await response.arrayBuffer();
       if (chunk.byteLength !== expected) throw invalidTransfer();
-      signal?.throwIfAborted();
+      let verified = false;
+      if (offer && index < BEGINNING_CHUNKS) {
+       const chunkHash = response.headers.get('X-StudyPod-Chunk-SHA256');
+       const chunkIndex = response.headers.get('X-StudyPod-Chunk-Index');
+       const etag = response.headers.get('ETag');
+       // Older servers and inline legacy recordings use full verification only.
+       if (chunkHash && etag && chunkIndex !== null) {
+        if (chunkIndex !== String(index) || etag !== '"' + podcast.audio_sha256 + '"' ||
+            await sha256(chunk) !== chunkHash) throw invalidTransfer();
+        verified = true;
+       }
+      }
+      downloadController.signal.throwIfAborted();
       bytes.set(new Uint8Array(chunk), index * CHUNK_BYTES);
       received += chunk.byteLength;
+      if (offer && verified && ++verifiedBeginning === BEGINNING_CHUNKS && received < length!) {
+       offerBeginning(bytes, offer);
+      }
       onProgress?.(received, length!);
      } catch (error) {
       if (!downloadController.signal.aborted) {

@@ -28,7 +28,7 @@ import { useAudioPlayer } from "./hooks/useAudioPlayer";
 
 interface AudioPlayerProps {
   audioUrl: string;
-  takePlayRequest?: (url: string) => boolean;
+  takePlayRequest?: (url: string) => boolean | import("@/hooks/useEpisodeTransfer").BeginningResume;
   title?: string;
   recordingDetails?: string;
   onChangeVoice?: () => void;

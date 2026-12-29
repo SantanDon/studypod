@@ -44,6 +44,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 
 describe('source learning passage and delivery', () => {
+  it('announces every cited line together without adding neighboring text', () => {
+    render(<SourceContentViewer citation={citation} sourceContent={content} />);
+    const passage = screen.getByRole('group', { name: 'Cell biology, lines 2–3' });
+    expect(passage).toHaveAccessibleDescription('Mitochondria release usable energy. Cells use that energy for work.');
+  });
+
   it('rejects legacy, displaced and malformed passage requests before claim', () => {
     const book = 'legacy-storage';
     const other = JSON.stringify(['account', 'other']);
