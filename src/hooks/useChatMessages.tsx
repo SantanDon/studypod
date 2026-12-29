@@ -17,6 +17,7 @@ import { generateAIResponse } from "@/services/chatAiService";
 import { validateCitations, validateAIResponse } from "@/lib/extraction/contentValidator";
 import { findGuestMatch, passageForStorage } from "@/lib/chat/guestPassage";
 import { findSourceComparison } from "@/lib/chat/sourceComparison";
+import { readLearningSelection, selectedPassageCitation } from "@/lib/sources/sourceLearningQuestion";
 import { mapPersistedMessage } from "@/lib/chat/persistedMessage";
 import { buildLocalConversation, isObviouslyIncompleteLocalAnswer, isPracticeContext, localLearningSystemPrompt } from "@/lib/chat/localLearningGuidance";
 import { getPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
@@ -56,8 +57,10 @@ const incompleteComparison = "I couldn’t verify a passage in both sources. Try
 // Keep a pair atomic. Signed-in citation IDs must match the server's source
 // order even if the question mentioned the books in the opposite order.
 function passageReply(question: string, sources: Parameters<typeof findGuestMatch>[1], signedIn: boolean) {
-  const pair = findSourceComparison(question, sources);
-  const single = pair === undefined ? findGuestMatch(question, sources) : undefined;
+  const selection = readLearningSelection(question);
+  const pair = selection ? undefined : findSourceComparison(question, sources);
+  const single = selection ? { citation: selectedPassageCitation(selection, sources), kind: 'selection' }
+    : pair === undefined ? findGuestMatch(question, sources) : undefined;
   const matches = pair ?? (single?.citation ? [single.citation] : []);
   const citations = matches.map((item, index) => ({
     ...item,

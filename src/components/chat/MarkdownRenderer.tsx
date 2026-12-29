@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { MessageSegment, Citation } from '@/types/message';
 import { findGuestPassage, passageForStorage } from '@/lib/chat/guestPassage';
+import { readLearningSelection } from '@/lib/sources/sourceLearningQuestion';
 import LiquidCitation from './LiquidCitation';
 import { processMarkdownWithCitations } from './markdownParser';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -80,6 +81,32 @@ function PassageText({ text, sourceType }: { text: string; sourceType: string })
   return <>{lead} reads “{words}”{stop}</>;
 }
 
+const recallFiller = /^(?:a|an|the|of|is|was|has|had|have|this|that|those|these|being|were|would|could|should|which|where|their|there|because|while|when|during|beside|behind|toward|towards|through|between|among|around|before|after|within|without|under|about|against|along|above|below|from|with|into|over|upon|and|then|than|also|other|another)$/i;
+
+function RecallQuestion({ excerpt }: { excerpt: string }) {
+  const words = Array.from(excerpt.matchAll(/[\p{L}\p{N}]+/gu));
+  const target = words
+    .filter(word => !recallFiller.test(word[0]) && (!/^\d{1,2}$/.test(word[0]) || !excerpt.includes(':')))
+    .map(word => {
+      const followsArticle = /\b(?:the|an?)\s+$/i.test(excerpt.slice(0, word.index));
+      return { word, score: word[0].length + (followsArticle ? 3 : 0) };
+    })
+    .sort((a, b) => b.score - a.score)[0]?.word ?? words[0];
+  const quiz = target && excerpt.replace(/[\p{L}\p{N}]+/gu, word =>
+    word.toLowerCase() === target[0].toLowerCase() ? '____' : word);
+  return (
+    <div className="space-y-2 text-base leading-7 [overflow-wrap:anywhere]">
+      <p className="font-medium">{quiz ? 'What belongs in the blank?' : 'Can you recall the selected passage?'}</p>
+      {quiz && <p>{quiz}</p>}
+      <details>
+        <summary className="w-fit cursor-pointer py-2 font-medium text-primary">Reveal answer</summary>
+        {target && <p className="font-semibold">{target[0]}</p>}
+        <p>{excerpt}</p>
+      </details>
+    </div>
+  );
+}
+
 const MarkdownRenderer = ({ content, question, className = '', onCitationClick, isUserMessage = false }: MarkdownRendererProps) => {
   const [hoveredCitation, setHoveredCitation] = useState<number | null>(null);
 
@@ -87,6 +114,8 @@ const MarkdownRenderer = ({ content, question, className = '', onCitationClick, 
     setHoveredCitation(index);
   }, []);
   const containerClassName = `${isUserMessage ? 'min-w-0 break-words' : answerReadability} ${className}`.trim();
+  const prompt = isUserMessage && typeof content === 'string' && readLearningSelection(content);
+  if (prompt) return <p className={containerClassName}>{prompt.label}</p>;
 
   const renderContent = (segments: MessageSegment[], citations: Citation[]) => {
     return segments.map((segment, idx) => {
@@ -150,17 +179,20 @@ const MarkdownRenderer = ({ content, question, className = '', onCitationClick, 
       const quote = match?.[2].replace(/\s+/g, ' ').trim();
       if (match && String(citation.citation_id) === match[1] &&
           (quote === excerpt.replace(/\s+/g, ' ').trim() || quote === passageForStorage(excerpt).trim())) {
-        const focus = !related && question && findGuestPassage(question, [{
+        const selection = question && readLearningSelection(question);
+        const practice = !related && selection && selection.action === 'practice' &&
+          selection.sourceTitle === citation.source_title && selection.passage.startsWith(excerpt);
+        const focus = !related && !selection && question && findGuestPassage(question, [{
           id: citation.source_id, title: citation.source_title, type: citation.source_type, content: excerpt,
         }])?.excerpt;
         return (
           <div className="space-y-2 break-words">
             {related && <p className="text-sm font-medium text-foreground">I couldn’t confirm that detail in your sources. This passage may help.</p>}
-            <p className="text-base leading-7 text-foreground [overflow-wrap:anywhere]">
+            {practice ? <RecallQuestion excerpt={excerpt} /> : <p className="text-base leading-7 text-foreground [overflow-wrap:anywhere]">
               <PassageText text={focus || excerpt} sourceType={citation.source_type} />
-            </p>
+            </p>}
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span>{related ? 'Related passage' : 'Matching passage'}</span>
+              <span>{related ? 'Related passage' : selection ? 'Selected passage' : 'Matching passage'}</span>
               <LiquidCitation index={Number(match[1])} citation={citation} onCitationClick={onCitationClick} showSource />
             </div>
           </div>

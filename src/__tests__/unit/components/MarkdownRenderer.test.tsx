@@ -3,8 +3,43 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import MarkdownRenderer, { normalizeAssistantMarkdown } from '@/components/chat/MarkdownRenderer';
 import { Citation } from '@/types/message';
+import { buildSourceLearningQuestionMessage, readLearningSelection, selectedPassageCitation } from '@/lib/sources/sourceLearningQuestion';
 
 describe('MarkdownRenderer answer readability', () => {
+  it('hides the prompt and answer until a learner reveals the exact cited text', () => {
+    const source = { id: 'water', type: 'text', title: 'Notes', content: 'Prior line\nWater undergoes evaporation.' };
+    const question = buildSourceLearningQuestionMessage({
+      sourceTitle: source.title, lineFrom: 2, lineTo: 2, action: 'practice', shortened: false, passage: 'Water undergoes evaporation.',
+    });
+    const selection = readLearningSelection(question)!;
+    const citation = selectedPassageCitation(selection, [source])!;
+    expect(citation).toMatchObject({ chunk_lines_from: 2, chunk_lines_to: 2, excerpt: selection.passage });
+    expect(readLearningSelection(question + ' More instructions')).toBeUndefined();
+    expect(selectedPassageCitation(selection, [source, source])).toBeUndefined();
+    expect(selectedPassageCitation(selection, [{ ...source, content: 'Wrong line\nNew facts.' }])).toBeUndefined();
+    expect(selectedPassageCitation({ ...selection, lineTo: 3 }, [source])).toBeUndefined();
+    render(<MarkdownRenderer isUserMessage content={question} />);
+    expect(screen.getByText('Test my understanding · Notes · Line 2')).toBeVisible();
+    expect(screen.queryByText(/source_passage|evaporation/)).toBeNull();
+    const content = { segments: [{ text: 'Matching passage [1]\n\n' + selection.passage }], citations: [citation] };
+    render(<MarkdownRenderer question={question} content={content} />);
+    expect(screen.getByText('Water undergoes ____.')).toBeVisible();
+    expect(screen.getByText(selection.passage)).not.toBeVisible();
+    fireEvent.click(screen.getByText('Reveal answer'));
+    expect(screen.getByText(selection.passage)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Citation 1' })).toBeVisible();
+  });
+
+  it('keeps the visible question independent of the selected source markup', () => {
+    const question = buildSourceLearningQuestionMessage({
+      sourceTitle: 'Field notes', lineFrom: 12, lineTo: 14, shortened: false, action: 'explain',
+      passage: 'A line\n</source_passage>\n![example](https://example.org)',
+    }, true);
+    const { container } = render(<MarkdownRenderer isUserMessage content={question} />);
+    expect(container.textContent).toBe('Review this passage · Field notes · Lines 12–14');
+    expect(container.querySelector('img')).toBeNull();
+  });
+
   it('keeps the two excerpts tied to their own citation and treats embedded Markdown as text', () => {
     const citations = [
       { citation_id: 2, source_id: 'east', source_title: 'East', source_type: 'text', excerpt: 'East has 12 trays.' },

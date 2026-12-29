@@ -469,6 +469,7 @@ const SourcesSidebar = ({
         <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading source…</div>}>
           {sourceRecord ? (
             <SourceContentViewer
+              onPracticeStart={onCitationClose}
               key={sourceRecord.id}
               notebookId={notebookId}
               citation={selectedCitation}

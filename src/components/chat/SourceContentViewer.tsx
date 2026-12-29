@@ -8,6 +8,9 @@ import { Citation } from '@/types/message';
 import { Button } from '@/components/ui/button';
 import { extractVideoId } from '@/lib/extraction/youtubeExtractor';
 import { createSourceLearningQuestion, queueSourceLearningQuestion, type SourceLearningAction } from '@/lib/sources/sourceLearningQuestion';
+import { isOllamaEnabled } from '@/config/ollamaConfig';
+import { isCompatibleLocalModelSelected } from '@/config/localModelConfig';
+import { getPersonalProviderConnection } from '@/lib/ai/personalProviderContext';
 import {
   Accordion,
   AccordionContent,
@@ -23,6 +26,7 @@ function safeYoutubeUrl(value?: string | null) {
 }
 
 interface SourceContentViewerProps {
+  onPracticeStart?: () => void;
   notebookId?: string;
   citation: Citation | null;
   sourceContent?: string;
@@ -45,6 +49,7 @@ interface SourceContentViewerProps {
 }
 
 const SourceContentViewer = ({ 
+  onPracticeStart,
   notebookId,
   citation, 
   sourceContent, 
@@ -304,9 +309,13 @@ const SourceContentViewer = ({
               {(['explain', 'practice'] as SourceLearningAction[]).map((action) => (
                 <Button key={action} variant="outline" size="sm" className={isVideoPassage ? 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm' : 'h-auto min-h-11 flex-1 whitespace-normal px-2 text-sm'} onClick={() => {
                   const request = createSourceLearningQuestion(notebookId, citation, sourceContent, action, listener);
-                  if (request) queueSourceLearningQuestion(request);
+                  if (!request) return;
+                  queueSourceLearningQuestion(request);
+                  if (action === 'practice') onPracticeStart?.();
                 }}>
-                  {action === 'explain' ? 'Explain this passage' : 'Test my understanding'}
+                  {action === 'practice' ? 'Test my understanding'
+                    : isOllamaEnabled() || isCompatibleLocalModelSelected() || getPersonalProviderConnection()
+                      ? 'Explain this passage' : 'Review this passage'}
                 </Button>
               ))}
             </div>

@@ -45,6 +45,7 @@ import { useOpenSourceImport } from './sourceImportContext';
 import {
   SOURCE_LEARNING_QUESTION_EVENT,
   buildSourceLearningQuestionMessage,
+  readLearningSelection,
   claimSourceLearningQuestion,
   consumeQueuedSourceLearningQuestion,
   restoreSourceLearningDraft,
@@ -195,6 +196,7 @@ const ListenerChat = ({
   }) || false;
   const hasFailedSource = sources?.some((source) => getSourceProcessingStatus(source) === 'failed') || false;
   const searchOnly = !isOllamaEnabled() && !isCompatibleLocalModelSelected() && !getPersonalProviderConnection();
+  const visibleDraft = readLearningSelection(message);
   const description = notebook?.description?.trim();
   const showDescription = isGenerating || (description && description !== 'Add sources and start exploring'
     && !/^Study material imported from a .* source\.$/.test(description)
@@ -344,7 +346,7 @@ const ListenerChat = ({
           notebookId: notebookId,
           role: 'user',
           ...(passageSearch ? { localPassageOnly: true } : {}),
-          content: passageSearch ? textToSend : withAudiobookReadingContext(textToSend, usableReadingContext),
+          content: passageSearch || isLearningDraft ? textToSend : withAudiobookReadingContext(textToSend, usableReadingContext),
           responseStyle,
           sourceIds: resolveChatSourceIds({
             explicitSourceIds: scopedSourceIds,
@@ -450,7 +452,7 @@ const ListenerChat = ({
     if (!listener || !notebookId || !sourcesSettled) return;
     const source = sources.find(item => item.id === request.sourceId);
     if (!source || !claimSourceLearningQuestion(request, notebookId, listener)) return;
-    const question = buildSourceLearningQuestionMessage(request);
+    const question = buildSourceLearningQuestionMessage(request, searchOnly && request.action === 'explain');
     learningDraftRef.current = { listener, notebookId, content: question, sourceId: request.sourceId };
     setChatMode('study');
     setChatScope('all');
@@ -462,7 +464,7 @@ const ListenerChat = ({
     }
     learningRequestInFlight.current = true;
     void handleSendMessage(question, [request.sourceId]).finally(() => { learningRequestInFlight.current = false; });
-  }, [canSendMessage, handleSendMessage, isGuest, isSending, listener, notebookId, showAiLoading, sources, sourcesSettled, toast]);
+  }, [canSendMessage, handleSendMessage, isGuest, isSending, listener, notebookId, searchOnly, showAiLoading, sources, sourcesSettled, toast]);
 
   useEffect(() => {
     if (!notebookId || !listener || !sourcesSettled) return;
@@ -764,7 +766,7 @@ const ListenerChat = ({
           {notebookId && <StudioAudioCommandCard notebookId={notebookId} sources={sources || []} />}
           {/* Chat Input - Fixed at bottom */}
           {!needsTranscript && <ChatInput
-            message={message}
+            message={visibleDraft ? visibleDraft.label + '\n' + visibleDraft.passage : message}
             onMessageChange={handleMessageChange}
             onSend={() => handleSendMessage()}
             onFindPassage={isGuest ? () => {

@@ -151,7 +151,7 @@ describe('source learning chat delivery', () => {
   it('passes a selected citation from the viewer to a single scoped chat send', async () => {
     const book = 'viewer-send';
     render(<>{view(book)}<SourceContentViewer notebookId={book} citation={{ citation_id: 1, source_id: readySource.id, source_title: readySource.title, source_type: 'text', chunk_lines_from: 1, chunk_lines_to: 1 }} sourceContent={readySource.content} /></>);
-    fireEvent.click(screen.getByRole('button', { name: 'Explain this passage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review this passage' }));
     await waitFor(() => expect(state.send).toHaveBeenCalledTimes(1));
     expect(state.send.mock.calls[0][0]).toMatchObject({ notebookId: book, sourceIds: [readySource.id], content: expect.stringContaining(readySource.content) });
   });
