@@ -5,6 +5,21 @@ const first = { id: 'a', type: 'pdf', title: 'Mira’s Journey.pdf', content: 'M
 const second = { id: 'b', type: 'text', title: 'The Crossing', content: 'Jo wakes up beside a lake.' };
 const request = "At the ends of Mira's Journey and the Crossing, where do Mira and Jo each wake up?";
 
+it('resolves two standalone questions independently in request order', () => {
+  const question = "Where does Jo wake up, and where does Mira wake up in Mira’s Journey?";
+  expect(findSourceComparison(question, [first, second])?.map(c => [c.citation_id, c.source_id, c.excerpt]))
+    .toEqual([[1, 'b', second.content], [2, 'a', first.content]]);
+});
+
+it.each([
+  'Where does Jo wake up, and where does Mira wake up in The Crossing?',
+  'Where does Jo wake up, and why did Mira leave?',
+  'Where does Jo wake up, and where does Mira wake up, and who is lost?',
+  'Where does Jo wake up, and where does Jo wake up?',
+])('never returns a partial or misattributed pair (%s)', question => {
+  expect(findSourceComparison(question, [first, second])).toEqual([]);
+});
+
 it('binds each named subject to the corresponding title and numbers original evidence in request order', () => {
   const results = findSourceComparison(request, [second, { ...first, id: 'extra', title: 'Another' }, first]);
   expect(results).toEqual([

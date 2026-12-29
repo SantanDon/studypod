@@ -984,3 +984,52 @@ it('keeps complete PDF sentences with exact original line breaks', () => {
   });
   expect(search('seedlings', 'Three seedlings grow\n\nNew paragraph.')).toMatchObject({ chunk_lines_to: 1 });
 });
+
+it('keeps the quoted question attached to the clause that identifies it', () => {
+  const excerpt = 'Nora whispered “Dónde está?” which was the first sentence in her Spanish lesson.';
+  expect(search('Can you quote the Spanish sentence Nora says?', excerpt)).toMatchObject({ excerpt });
+});
+
+it('verifies the preceding question and both speakers for quoted replies', () => {
+  const question = 'Quote the pilot’s full reply when the diver asks where to land.';
+  const answer = '“At the pier,” the pilot said quietly, “and wait for me.”';
+  const prompt = 'The diver surfaced. “Where can I land?” she asked.';
+  const content = prompt + '\n\n' + answer;
+  expect(search(question, content)).toMatchObject({ excerpt: answer, chunk_lines_from: 3, chunk_lines_to: 3 });
+  for (const other of [content.replace('pilot', 'guard'), content.replace('land', 'swim'), content.replace('diver', 'clerk')]) {
+    expect(search(question, other)).toBeUndefined();
+  }
+});
+
+it('keeps an immediate first-person explanation after the speaker attribution', () => {
+  const excerpt = '“Lower the rope!” said the climber. “I cannot reach the ladder!”';
+  expect(search('Why does the climber tell the team to lower the rope?', excerpt)).toMatchObject({ excerpt });
+});
+
+it('requires an age for the requested role rather than an era or a nearby price', () => {
+  const question = 'What exact minimum age does the guild set for becoming a pilot?';
+  expect(search(question, 'In the age of steam the guild set a pilot fee of 23 coins.')).toBeUndefined();
+  expect(search(question, 'Pilots work here.\n\nThe diver was aged 21.')).toBeUndefined();
+  const excerpt = 'To become a pilot you must be at least 21 years old.';
+  expect(search(question, excerpt)).toMatchObject({ excerpt });
+});
+
+it('recognizes two alternative guesses and a correction to the requested identity', () => {
+  const question = 'What two objects did Lena mistake the lamp for in the shed?';
+  const excerpt = 'In the shed Lena thought it was a jar or a vase, but it was only a lamp.';
+  expect(search(question, excerpt)).toMatchObject({ excerpt });
+  expect(search(question, excerpt.replace('lamp', 'hat'))).toBeUndefined();
+});
+
+it('requires both operands and does not certify two requests from one passage', () => {
+  const question = 'What does Leo say two times nine is?';
+  const other = 'Leo says nine is a lucky number.';
+  const excerpt = 'Two times nine is eighteen.';
+  expect(search(question, other)).toBeUndefined();
+  expect(search(question, other + '\n\n' + excerpt)).toMatchObject({ excerpt });
+  const sources = [
+    { id: 'a', title: 'First', type: 'text' as const, content: excerpt },
+    { id: 'b', title: 'Second', type: 'text' as const, content: 'The crew need oxygen because they work underwater.' },
+  ];
+  expect(findGuestPassage('What does Leo say two times nine is, and why do the crew need oxygen?', sources)).toBeUndefined();
+});

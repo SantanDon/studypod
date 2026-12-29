@@ -51,11 +51,40 @@ function splitRequest(request: string) {
   return [shared, shared];
 }
 
+// A complete question on each side can have different predicates. Resolve
+// explicit book titles before ranking so a match cannot cross that boundary.
+function independentQuestions(parts: string[], sources: Sources): Citation[] {
+  if (parts.length !== 2 || sources.length < 2) return [];
+  const citations: Citation[] = [];
+  for (const part of parts) {
+    if (!/^(?:what|where|who|which|why|when|how)\b/iu.test(part) || /[?？]/u.test(part)) return [];
+    let query = part;
+    let scope = sources;
+    for (const separator of part.matchAll(/,? (?:in|from|according to) /giu)) {
+      const label = part.slice(separator.index + separator[0].length);
+      const named = sources.filter(source => key(source.title) === key(label));
+      if (named.length > 1 || resolvePair(label, sources)) return [];
+      if (named.length) {
+        scope = named;
+        query = part.slice(0, separator.index);
+        break;
+      }
+    }
+    const result = findGuestMatch(query, scope);
+    if (result.kind !== 'match' || !result.citation.excerpt ||
+      citations.some(previous => previous.source_id === result.citation.source_id)) return [];
+    citations.push({ ...result.citation, citation_id: citations.length + 1 });
+  }
+  return citations;
+}
+
 // undefined delegates an ordinary question to the single-source selector.
 // [] means a comparison was requested but cannot be supported in full.
 export function findSourceComparison(question: string, sources: Sources): Citation[] | undefined {
   const text = question.trim().replace(/\s+/gu, ' ').replace(/[?？]$/u, '');
   if (!/\b(?:and|both|two)\b|&/iu.test(text)) return;
+  const parts = text.split(/, and (?=(?:what|where|who|which|why|when|how)\b)/iu);
+  if (parts.length > 1) return independentQuestions(parts, sources);
   const prefix = text.match(/^(in|from|across|according to|based on|using|at the (?:ends?|beginnings?) of) (.+?)[,:] (.+)$/iu);
   let label = prefix?.[2] ?? '';
   let request = prefix?.[3] ?? '';
