@@ -409,6 +409,60 @@ it('requires a compound field while allowing a progressive verb before a preposi
   expect(search('What was Asha carrying from the harbour depot?', mention)).toMatchObject({ excerpt: mention });
 });
 
+it('ties the name of a possession to its owner or the attributed speaker', () => {
+  const question = 'What is the name of Rosa’s boat?';
+  const other = 'Rosa watched as Jules said, “Argo is my boat.”';
+  const answer = 'Rosa replied with a smile:\r\n“Petrel’s our boat.';
+  expect(search(question, other)).toBeUndefined();
+  expect(search(question, other + '\r\n\r\n' + answer + ' We sail every weekend.”')).toMatchObject({
+    excerpt: answer, chunk_lines_from: 3, chunk_lines_to: 4,
+  });
+  expect(search(question, 'Rosa’s boat is named Petrel.')).toBeDefined();
+});
+
+it('checks who performs a progressive action and whether the object is given', () => {
+  const question = 'What was Omar painting when the visitors arrived?';
+  const distractors = [
+    'Omar was talking when the visitors arrived.',
+    'Omar was painting again when the visitors arrived.',
+    'Omar was not painting a portrait when the visitors arrived.',
+    'Omar watched the visitors painting a mural.',
+  ].join('\n\n');
+  const answer = 'The guide pointed to Omar, who was sitting on a stool, carefully painting a landscape.';
+  expect(search(question, distractors)).toBeUndefined();
+  expect(search(question, distractors + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
+it('keeps a pronoun continuation that gives the objects held by an identified speaker', () => {
+  const question = 'What was the coach carrying when she arrived?';
+  const start = 'Our guest was the coach.';
+  const end = 'She arrived with a towel in one hand and a whistle in the other.';
+  expect(search(question, start + ' A neighbour arrived with a towel in one hand.')).toBeUndefined();
+  expect(search(question, start + '\n\n' + end)).toBeUndefined();
+  expect(search(question, start + '\n' + end)).toMatchObject({
+    excerpt: start + '\n' + end, chunk_lines_from: 1, chunk_lines_to: 2,
+  });
+  expect(search(question, 'The coach carried a towel.')).toBeDefined();
+});
+
+it('preserves the complete numbered quotation across sentences and soft wraps', () => {
+  const question = 'Can you quote Article Twenty-one from the club handbook?';
+  const heading = 'They read out “Article\r\nTwenty-one.';
+  const answer = heading + ' Bring protective goggles. Wear them at all times.”';
+  expect(search(question, heading + '”')).toBeUndefined();
+  expect(search(question, answer + ' A different clause follows.')).toMatchObject({
+    excerpt: answer, chunk_lines_from: 1, chunk_lines_to: 2,
+  });
+});
+
+it('requires content after a numbered heading and ignores references to it', () => {
+  const question = 'Quote Section 12.';
+  const mention = 'The committee discussed Section 12 at length.';
+  const answer = 'Section 12. Keep the north gate locked.';
+  expect(search(question, mention + '\n\nSection 12.')).toBeUndefined();
+  expect(search(question, mention + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
 it('includes an immediate explanation in the next timed cue and keeps exact CRLF coordinates', () => {
   const question = 'Why did the school postpone the concert?';
   const first = '[1:00:51] The school postponed the concert.';

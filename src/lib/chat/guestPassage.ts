@@ -81,6 +81,30 @@ function requestedIdentity(question: string) {
   };
 }
 
+// "My dog" identifies the owner only inside their own attributed words.
+// Keep the person's name, the possession and its name in a single statement.
+function requestedName(question: string) {
+  const request = question.match(/^what(?: is| was|['’]s) the name of (?:the )?(\p{L}+)['’]s (\p{L}+(?: \p{L}+)?)[?？]?$/iu);
+  if (!request) return;
+  const [, owner, item] = request;
+  const possession = new RegExp("\\b(" + owner + "['’]s|my|our)\\s+" + item.replace(' ', '\\s+') + '\\b', 'giu');
+  const speaker = new RegExp('\\b(?:' + owner + '\\s+(?:said|replied|answered|explained|wrote)|(?:said|replied|answered)\\s+' + owner + ')\\b[^“”"!?;.]{0,80}[“"][^”"]*$', 'iu');
+  return {
+    subject: tokens(owner + ' ' + item),
+    accepts: (text: string) => {
+      if (questionEnd.test(text)) return false;
+      for (const match of text.matchAll(possession)) {
+        const before = text.slice(0, match.index);
+        if (/^(?:my|our)$/iu.test(match[1]) && !speaker.test(before)) continue;
+        const after = text.slice(match.index + match[0].length);
+        if (/\b(?!(?:Who|What|It|That|This)\b)\p{Lu}[\p{L}’-]+(?:['’]s| (?:is|was))\s+$/u.test(before)
+          || /^,?\s+(?:(?:is|was)\s+)?(?:(?:named|called)\s+)?["“‘']?\p{Lu}[\p{L}’-]+/u.test(after)) return true;
+      }
+      return false;
+    },
+  };
+}
+
 // Expand just the question vocabulary, leaving the document and offsets
 // untouched. Exact tokens win if the question itself uses multiple forms.
 function inflections(query: string[]) {
@@ -102,6 +126,46 @@ function inflections(query: string[]) {
     for (const variant of variants) if (!forms.has(variant)) forms.set(variant, word);
   }
   return forms;
+}
+
+// A progressive object question needs the action and its complement, not
+// just the characters and circumstances. A description of an item held in
+// hand or worn on the body can supply the same evidence as the verb itself.
+function requestedObject(question: string) {
+  const request = question.toLowerCase().match(/^what (?:is|are|was|were) (?:the )?(\p{L}+) (\p{L}{2,}ing)(?= (?:at|in|on|from|for|to|when|while|during|before|after|as)\b|[?？]?$)/u);
+  if (!request) return;
+  const [, actor, verb] = request;
+  const stem = verb.slice(0, -3);
+  const variants = new Set([verb, stem, stem + 'e', stem + 'ed', ...irregular.find(group => group.includes(stem) || group.includes(stem + 'e')) ?? []]);
+  if (/[^aeiou]y$/u.test(stem)) variants.add(stem.slice(0, -1) + 'ied');
+  const description = verb === 'carrying' ? /\b(?:with|had|has)\s+(?:[\p{L}’-]+\s+){1,8}in\s+(?:one|each|both|his|her|their|its)\s+(?:hands?|arms?)\b/iu
+    : verb === 'wearing' ? /\b(?:with|had|has)\s+(?:[\p{L}’-]+\s+){1,8}on\s+(?:his|her|their|its)\s+\p{L}+/iu : undefined;
+  const action = new RegExp('\\b(?:' + [...variants].join('|') + ')\\s+(?:(?:an?|the|his|her|its|their|some)\\s+)?(\\p{L}+)\\b', 'giu');
+  const subject = new RegExp('\\b' + actor + '\\b', 'iu');
+  const pronoun = /^\s*(?:he|she|it|they)\b/iu;
+  // Allow a relative clause describing the same actor. A second subject
+  // or a perception verb ("saw someone carrying") changes the attribution.
+  const link = /^\s*,?\s*(?:(?:(?:who|that|which)\s+)?(?:is|was|are|were)\s+\p{L}+ing\b[^,]{0,90},\s*)?(?:(?:is|was|are|were|\p{L}+ly)\s+)*$/iu;
+  return {
+    verb, description, variants,
+    accepts: (text: string) => {
+      if (questionEnd.test(text)) return false;
+      const sentences = text.split(boundary);
+      return sentences.some((sentence, i) => {
+        const named = sentence.match(subject) ?? (i && subject.test(sentences[i - 1]) && sentence.match(pronoun));
+        if (!named) return false;
+        const clause = sentence.slice((named.index ?? 0) + named[0].length).split(/[;:]|\b(?:but|whereas|while)\b/iu)[0];
+        const indirect = description?.exec(clause);
+        if (indirect && !/\b(?:\p{Lu}\p{L}+|not|never|no|without|wasn['’]t|isn['’]t)\b/u.test(clause.slice(0, indirect.index))) return true;
+        for (const match of clause.matchAll(action)) {
+          const object = match[1].toLowerCase();
+          if (ignored.has(object) || modifiers.has(object) || /^(?:again|alone|now|then|away|here|there|before|after|while|during|but|or|by|\p{L}+ly)$/u.test(object)) continue;
+          if (link.test(clause.slice(0, match.index))) return true;
+        }
+        return false;
+      });
+    },
+  };
 }
 
 // Require evidence of the action and its actor. In the passive voice the
@@ -718,9 +782,22 @@ function* passageSpans(lines: string[], byLine: boolean): Generator<Span> {
   }
 }
 
+// A numbered heading is a locator, not the requested quotation. Accept a
+// quoted or standalone heading only when its text follows inside the excerpt.
+function requestedSection(question: string) {
+  const label = question.match(/^(?:can you |please )?quote (?:the )?(\p{L}+) (\d+|\p{L}+(?:-\p{L}+)?)\b/iu);
+  if (!label) return;
+  const number = tokens(label[2]);
+  if (!number.every(word => /^\d+$/u.test(word) || amountWords.has(word))) return;
+  const name = '(?:^|[“‘"])\\s*' + label[1] + '\\s+' + number.join('[- ]');
+  const heading = new RegExp(name + '[.:]?\\s*$', 'iu');
+  const statement = new RegExp(name + '(?:[.:—–-]|\\r?\\n)\\s*[^”"!?]*\\p{L}', 'iu');
+  return { subject: tokens(label[1] + ' ' + label[2]), heading, accepts: (text: string) => statement.test(text) };
+}
+
 // Direct quotations can contain several sentences. Keep their attribution
 // attached, but never join separate paragraphs or unbounded strings.
-function* speechSpans(spans: Iterable<Span>, text: string): Generator<Span> {
+function* speechSpans(spans: Iterable<Span>, text: string, heading?: RegExp): Generator<Span> {
   let open: { span: Span; closing: string } | undefined;
   for (const span of spans) {
     const part = text.slice(span.start, span.end);
@@ -734,6 +811,7 @@ function* speechSpans(spans: Iterable<Span>, text: string): Generator<Span> {
     }
     const mark = part.match(/(?:^|\s)(“[^”]*|"[^"]*|‘[^’]*)$/u)?.[1][0];
     if (mark) open = { span, closing: mark === '“' ? '”' : mark === '‘' ? '’' : '"' };
+    else if (heading?.test(part.trim())) open = { span, closing: '' };
     else yield span;
   }
 }
@@ -975,9 +1053,11 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const rawPhrase = terms(normalise(topic || (counted ? counted[1] + ' ' + counted[2] : request))
     .replace(/\b(?:too|so|very)\s+(?:much|many)\b/giu, ' '));
   const speech = requestedSpeech(requestText);
+  const section = requestedSection(requestText);
   const predicate = requestedRelation(question);
-  const direct = speech ?? requestedOrigin(question) ?? predicate;
+  const direct = speech ?? section ?? requestedName(requestText) ?? requestedOrigin(question) ?? predicate;
   const fact = direct ?? requestedFact(question, rawPhrase);
+  const object = !fact ? requestedObject(question) : undefined;
   const meaning = rawPhrase.find(word => ['call', 'mean', 'define', 'label', 'describe'].includes(word));
   const focus = meaning && rawPhrase.filter(word => word !== meaning).at(-1);
   const keywords = (fact?.subject ?? rawPhrase).filter(word => !modifiers.has(word));
@@ -995,7 +1075,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const nominal = !fact && /^(?:what|which)\s+(?:is|are|was|were)\s+the\s+\p{L}+\s+of\b/iu.test(question);
   // Identify the requested object before its contextual qualifiers. A date
   // or location in the question cannot substitute for a missing field.
-  const head = !fact && question.match(/^(?:what|which)\s+(?:is|are|was|were)\s+the\s+(.+?)\s+(?:of|for|at|in|on|from|during)\s+\S/iu);
+  const head = !fact && !object && question.match(/^(?:what|which)\s+(?:is|are|was|were)\s+the\s+(.+?)\s+(?:of|for|at|in|on|from|during)\s+\S/iu);
   // A direct request for a property of an object needs both. A broad
   // category question ("what kind of ...") can be answered by an example.
   const qualifier = !attribute && !direct && question.match(/^(?:what|which)\s+(?!kind\b|type\b|sort\b|\p{L}+s\b)(\p{L}+)\s+of\s+(?:the\s+)?(\p{L}+)/iu);
@@ -1009,6 +1089,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const focusClause = question.match(/,\s*(?:what|where|which|why|when|who|how)\b(.+)/iu);
   const focusTerms = focusClause ? terms(focusClause[1]).filter(term => query.includes(term)) : [];
   const forms = inflections(query);
+  if (object) for (const form of object.variants) if (!forms.has(form)) forms.set(form, object.verb);
   const place = requestedPlace(question, forms);
   const actor = !fact && actorEvidence(question, forms);
   const condition = conditionalTerms(question, query, forms);
@@ -1046,7 +1127,9 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     if (condition.includes('missing')) text = text.replace(/\b(?:fallen|fell|falls?)\s+off\b/giu, 'missing');
     if (condition.includes('cannot')) text = text.replace(/\b(?:don['’]t|can['’]t|do not|can not)\b/giu, 'cannot');
     if (departure) text = text.replace(/\b(?:depart(?:s|ed)?|retire[ds]?|go\s+now|go\s+away)\b/giu, 'leave');
-    return passageTerms(normalise(text)).map(word => forms.get(word) ?? word);
+    const words = passageTerms(normalise(text)).map(word => forms.get(word) ?? word);
+    if (object?.description?.test(text)) words.push(object.verb);
+    return words;
   };
   const ranked: { score: number; citation: Citation }[] = [];
   let related: Citation | undefined;
@@ -1063,7 +1146,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     let previousSpan: Span | undefined;
     let pending: { start: number; citation: Citation; shortReply?: boolean } | undefined;
     const spans = passageSpans(lines, byLine);
-    const passages = !byLine && speech ? speechSpans(spans, content)
+    const passages = !byLine && (speech || section) ? speechSpans(spans, content, section?.heading)
       : byLine || (fact && !prompt) ? spans : withDialogue(spans, content, role, prompt);
     for (const span of passages) {
       const index = span.to;
@@ -1242,6 +1325,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       if (item.length && !hasCount(quote.excerpt, item, forms)) continue;
       if (fact && !fact.accepts(quote.excerpt, content.slice(Math.max(0, first.start - 1000), first.start))) continue;
       if (actor && !actor(quote.excerpt)) continue;
+      if (object && !object.accepts(quote.excerpt)) continue;
       if (list && !hasList(quote.excerpt, list)) continue;
       const citation = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type, ...quote };
