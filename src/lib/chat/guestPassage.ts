@@ -283,6 +283,24 @@ function sourceRelation(question: string, forms: Map<string, string>) {
 const colourValue = /\b(?:black|white|gr[ae]y|red|orange|yellow|green|blue|purple|pink|brown|cyan|magenta|violet|indigo|turquoise|teal|scarlet|crimson|maroon|navy|gold|golden|silver|beige|ivory|amber|transparent|colou?rless)\b|#[0-9a-f]{3,8}\b/iu;
 const metalValue = /\b(?:alumini?um|brass|bronze|chromium|cobalt|copper|gold|iron|lead|magnesium|mercury|nickel|platinum|silver|steel|tin|titanium|zinc)\b/iu;
 
+// An example using a term does not establish what that term means. Keep
+// the topic intact and use any named lesson as a source constraint.
+function requestedDefinition(question: string) {
+  const request = question.match(/^what (?:does|do) (.+?) mean(?: (?:in|from) (.+?))?[?？]?$/iu)
+    ?? question.match(/^(?:define|what is the (?:definition|meaning) of) (.+?)(?: (?:in|from) (.+?))?[?？]?$/iu);
+  if (!request) return;
+  const topic = tokens(request[1].replace(/^(?:the )?(?:term|word|phrase) /iu, ''));
+  if (!topic.length || topic.length > 8) return;
+  const statement = new RegExp('\\b' + topic.join(' ') +
+    ' (?:(?:means?|refers? to|denotes?|stands? for|(?:is|are) defined as) |(?:is|are) (?:an?|the) )(?!not |never |(?:(?:first|second|last|only) )?example\\b)\\p{L}', 'iu');
+  return {
+    subject: terms(topic.join(' ')),
+    context: terms(request[2] ?? ''),
+    accepts: (text: string) => !questionEnd.test(text) && text.split(/[;.!?]/u).some(clause =>
+      statement.test(tokens(clause).join(' '))),
+  };
+}
+
 // A quotation defining X as Y must state that relationship in order.
 // For associations with a category, find a value linked to the topic
 // instead of ranking the words "associated with" or a book attribution.
@@ -541,7 +559,12 @@ function requestedPlace(question: string, forms: Map<string, string>) {
   const actor = tokens(direct?.[1] ?? '');
   const verb = direct?.[2].toLowerCase();
   const action = verb && !modifiers.has(verb) ? verb : undefined;
-  const object = action && direct ? terms(direct[3].toLowerCase().split(/(?:^|\s+)(?:for|after|before|if|when|unless|during|instead of)\s+/u)[0])
+  // "Parcels I'm sending to the fair" describes both the object and
+  // its purpose. A source may put the event in the heading instead.
+  const target = direct?.[3].toLowerCase();
+  const relative = target?.match(/^(.+?) (?:i['’]m|we['’]re|i am|we are) (\p{L}+ing) (?:to|for) (.+)$/u);
+  const item = relative ? relative[1] + ' ' + relative[2] : target;
+  const object = action && item ? terms(item.split(/(?:^|\s+)(?:for|after|before|if|when|unless|during|instead of)\s+/u)[0])
     .filter(term => !modifiers.has(term)) : [];
   // An action such as "find" can also be a generic search instruction
   // and therefore absent from the ranking vocabulary.
@@ -558,10 +581,14 @@ function requestedPlace(question: string, forms: Map<string, string>) {
   if (action === 'buy' || action === 'purchase') {
     for (const word of ['buy', 'bought', 'purchase', 'purchased', 'sold', 'sells', 'sell']) forms.set(word, action);
   }
-  if (object.length && action && /^(?:leave|put|place)$/u.test(action)) {
-    for (const word of ['leave', 'left', 'put', 'place', 'placed']) if (!forms.has(word)) forms.set(word, action);
+  const placement = object.length && action && /^(?:leave|put|place)$/u.test(action) ? action : undefined;
+  if (placement) {
+    for (const word of ['leave', 'left', 'put', 'place', 'placed']) if (!forms.has(word)) forms.set(word, placement);
   }
-  const supports = (text: string, preceding: string) => text.replace(cueMarks, '').split(clauseBreak).some(clause => {
+  const normalize = placement
+    ? (text: string) => text.replace(/\bdrop(?:ped|s)?\s+off\b/giu, placement)
+    : (text: string) => text;
+  const supports = (text: string, preceding: string) => normalize(text).replace(cueMarks, '').split(clauseBreak).some(clause => {
     const words = tokens(clause).map(word => forms.get(word) ?? verbForms?.get(word) ?? word);
     if (action && !words.includes(action) && !(action === 'return' && words.includes('leave'))) return false;
     if (action && actor.length) {
@@ -582,7 +609,7 @@ function requestedPlace(question: string, forms: Map<string, string>) {
       return !/^(?:the|an?)$/u.test(next) || !/^(?:morning|afternoon|evening|weekend|end|start|same|time)$/u.test(words[index + 2]);
     });
   });
-  return { object: required, supports };
+  return { object: required, supports, normalize, context: terms(relative?.[3] ?? '') };
 }
 
 // "Which X will ...?" can ask for the actor or for an object used by
@@ -723,7 +750,8 @@ function requestedList(question: string) {
   if (!request) return;
   const size = /^[2-9]$/u.test(request[1]) ? Number(request[1]) : listCounts.indexOf(request[1]) + 2;
   const context = terms(request[3]);
-  if (size >= 2 && context.length) return { size, context, label: [request[1], request[2]] };
+  const category = question.toLowerCase().match(/\b(?:kinds|types|forms|sorts) of (\p{L}+)\b.*\b(?:allow|permit|admit)(?:s|ted|ed)?\b/u)?.[1];
+  if (size >= 2 && context.length) return { size, context, label: [request[1], request[2]], category };
 }
 
 function hasList(excerpt: string, size: number, context: string[]) {
@@ -733,6 +761,23 @@ function hasList(excerpt: string, size: number, context: string[]) {
   const last = words[at + context.length - 1];
   const tail = excerpt.slice(last.index + last[0].length).toLowerCase();
   const clause = tail.replace(/^\s*[:–—-]?\s*/u, '').split(/[;:.!?]/u, 1)[0];
+  return countItems(clause, size);
+}
+
+// In an exclusive assertion the list precedes its label, as in
+// "soup and fruit are the only foods allowed in the cabin".
+function permittedItems(text: string, category: string, size: number, setting: string) {
+  const parts = text.toLowerCase().split(/\s+(?:are|were)\s+the\s+only\s+/u);
+  if (parts.length !== 2 || questionEnd.test(text)) return false;
+  const predicate = parts[1].split(/[.!?;,]|\b(?:but|and)\b/u, 1)[0];
+  const words = tokens(predicate);
+  if (words[0] !== category || !words.includes(setting) || !/\b(?:permitted|allowed|admitted)\b/u.test(predicate)
+    || /\b(?:not|never|neither)\b/u.test(predicate)) return false;
+  const items = parts[0].split(/[:;.!?]|\bthat\b/u).at(-1)!.trim();
+  return countItems(items, size);
+}
+
+function countItems(clause: string, size: number) {
   if (!/\band\b/u.test(clause)) return false;
   const items = clause.split(/\s*,\s*(?:and\s+)?|\s+and\s+/u);
   return items.length === size && items.every((item, i) => {
@@ -1105,6 +1150,8 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     .replace(/\b(?:don['’]t|can['’]t|do not|can not) (recognise|recognize|identify)\b/giu, 'cannot $1');
   const attribute = question.trim().match(/^(?:in\s+)?(?:what|which)\s+(colou?r|shade|hue|city|town|village|country|province)\b/iu);
   const evidence = attribute && (/^(?:colou?r|shade|hue)$/iu.test(attribute[1]) ? colourValue : placeValue);
+  const colourChange = evidence === colourValue
+    && question.match(/\bdid\b.+?\b(make|paint|dye|turn|colou?r)\s+(.+?)(?: in .+)?[?？]?$/iu);
   const list = requestedList(question.trim());
   // A mistaken identification names alternatives before correcting them.
   // The count describes those alternatives, not the final identification.
@@ -1117,7 +1164,8 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const subject = counted ? terms(counted[1]) : [];
   const count = question.match(/^how many\s+(.+?)(?=\s+(?:are|is|were|was|do|does|did|can|have|has|had|in|of|on|for|\p{L}+ed\s+(?:a|an|the))\b|[?？]?$)/iu);
   const item = count && !durationRequest.test(question) ? terms(count[1]) : [];
-  const subjectQuestion = attribute ? question.trim().slice(attribute[0].length).replace(/['’]s\b/giu, '') : question;
+  const subjectQuestion = attribute ? question.trim().slice(attribute[0].length)
+    .replace(/\s+in (?:the |\p{L}+ )?(?:example|illustration|story|account)[?？]?$/iu, '').replace(/\bactually\b/iu, '').replace(/['’]s\b/giu, '') : question;
   // A numbered category before an auxiliary expresses the desired answer
   // format. The evidence may list the items without repeating that category.
   const request = subjectQuestion.trim().replace(/^(?:what|which)\s+(\w+)\s+\p{L}+\s+(?=did|do|does|have|has)\b/iu,
@@ -1134,7 +1182,8 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const speech = requestedSpeech(requestText);
   const section = requestedSection(requestText);
   const predicate = requestedRelation(question);
-  const direct = speech ?? section ?? requestedName(requestText) ?? requestedOrigin(question) ?? predicate;
+  const meaningRequest = requestedDefinition(question);
+  const direct = speech ?? section ?? requestedName(requestText) ?? requestedOrigin(question) ?? predicate ?? meaningRequest;
   const fact = direct ?? requestedFact(question, rawPhrase);
   const object = !fact ? requestedObject(question) : undefined;
   const meaning = rawPhrase.find(word => ['call', 'mean', 'define', 'label', 'describe'].includes(word));
@@ -1214,7 +1263,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     if (condition.includes('missing')) text = text.replace(/\b(?:fallen|fell|falls?)\s+off\b/giu, 'missing');
     if (condition.includes('cannot')) text = text.replace(/\b(?:don['’]t|can['’]t|do not|can not)\b/giu, 'cannot');
     if (departure) text = text.replace(/\b(?:depart(?:s|ed)?|retire[ds]?|go\s+now|go\s+away)\b/giu, 'leave');
-    const words = passageTerms(normalise(text)).map(word => forms.get(word) ?? word);
+    const words = passageTerms(normalise(place ? place.normalize(text) : text)).map(word => forms.get(word) ?? word);
     if (object?.description?.test(text)) words.push(object.verb);
     return words;
   };
@@ -1223,6 +1272,11 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   let relatedScore = 0;
   for (const source of sources) {
     const content = source.content || '';
+    const context = meaningRequest?.context ?? place?.context;
+    if (context?.length) {
+      const available = new Set(tokens(source.title + ' ' + content));
+      if (!context.every(term => available.has(term) || (source.type === 'youtube' && /^(?:lecture|video|transcript)$/u.test(term)))) continue;
+    }
     const speakerPresent = !proposal || proposal.speaker.every(word => new RegExp('\\b' + word + '\\b', 'iu').test(content));
     const lines = content.split('\n');
     const byLine = !!counted || source.type === 'youtube' || content.search(cueMarks) >= 0;
@@ -1334,8 +1388,10 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         || !current.some(word => query.includes(word) && word !== need && word !== 'need' && !weakVerbs.has(word)))) continue;
       if (passive && !passive(line, current)) continue;
       if (proposal && (!speakerPresent || !current.includes(proposal.topic))) continue;
+      const permitted = list?.category && current.includes(list.category)
+        && permittedItems(line, list.category, list.size, list.context.at(-1)!);
       const labeledList = list && list.label.every(term => current.includes(term)) && hasList(line, list.size, list.label);
-      if (list && !labeledList && !list.context.every(term => words.has(term))) continue;
+      if (list && !permitted && !labeledList && !list.context.every(term => words.has(term))) continue;
       const alternatives = mistaken && current.includes(mistaken) && line.split(/\bor\b/iu).length === 2
         && /\b(?:thought|believed|assumed|seemed)\b[^.!?]*\bor\b[^.!?]*\b(?:but|until|actually|instead)\b/iu.test(line)
         && tokens(line.split(/\b(?:but|until|actually|instead)\b/iu).at(-1) || '').includes(mistaken);
@@ -1345,7 +1401,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         && prior && span.from === prior.to + 2
         && matchTerms(content.slice(Math.max(0, prior.start - 400), prior.end).split(/\n\s*\n/u).at(-1) || '')
           .includes(primaryName) && matchTerms(content.slice(prior.start, prior.end)).includes(matched[0]);
-      const explicit = identified || alternatives || labeledList || uniqueListContext || (proposal && counts.get(proposal.topic) === 1
+      const explicit = identified || alternatives || permitted || labeledList || uniqueListContext || (proposal && counts.get(proposal.topic) === 1
         && proposal.statement.test(line) && !questionEnd.test(line));
       // A rare subject with a second matching term is often stronger evidence
       // than several generic action words. Keep stricter checks for fact slots.
@@ -1429,12 +1485,28 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         if (quote.excerpt.length > 1200) continue;
       }
       if (evidence && !evidence.test(quote.excerpt)) continue;
+      if (colourChange) {
+        const action = colourChange[1].toLowerCase();
+        const target = terms(colourChange[2]);
+        if (!target.length || !words.has(action) || !target.every(word => words.has(word))) continue;
+        // A suggested colour may contrast with an actual choice, as in
+        // "the doors should be red, but we made them blue".
+        const changed = quote.excerpt.replace(/[—:]/gu, '; ').split(clauseBreak).some((clause, i, clauses) => {
+          const parts = tokens(clause);
+          const at = parts.findIndex(word => forms.get(word) === action || word === 'made');
+          if (at < 0 || /\b(?:not|never|might|should|would|ought|could)\b/iu.test(clause)) return false;
+          const after = parts.slice(at + 1);
+          return colourValue.test(after.join(' ')) && (after.includes(target[0])
+            || (/^(?:them|it)$/u.test(after[0]) && i > 0 && tokens(clauses[i - 1]).includes(target[0])));
+        });
+        if (!changed) continue;
+      }
       if (place && !place.supports(quote.excerpt, content.slice(Math.max(0, first.start - 1000), first.start))) continue;
       if (item.length && !hasCount(quote.excerpt, item, forms)) continue;
       if (fact && !fact.accepts(quote.excerpt, content.slice(Math.max(0, first.start - 1000), first.start))) continue;
       if (actor && !actor(quote.excerpt)) continue;
       if (object && !object.accepts(quote.excerpt)) continue;
-      if (list && !alternatives && !hasList(quote.excerpt, list.size, labeledList ? list.label : list.context)) continue;
+      if (list && !permitted && !alternatives && !hasList(quote.excerpt, list.size, labeledList ? list.label : list.context)) continue;
       const citation = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type, ...quote };
       if (!direct && !span.response && (!byLine || (why && quote.chunk_lines_to === index + 1))) {

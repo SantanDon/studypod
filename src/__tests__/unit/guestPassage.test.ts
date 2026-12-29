@@ -1033,3 +1033,39 @@ it('requires both operands and does not certify two requests from one passage', 
   ];
   expect(findGuestPassage('What does Leo say two times nine is, and why do the crew need oxygen?', sources)).toBeUndefined();
 });
+
+it('requires a direct definition in a named lecture instead of a worked example', () => {
+  const question = 'What does latency mean in the network lecture?';
+  const example = '[0:11] The network pilot reduced latency to 50 milliseconds.';
+  const answer = '[0:05] Latency is the delay between a request and a response.';
+  expect(searchTranscript(question, example)).toBeUndefined();
+  expect(searchTranscript(question, '[0:11] Latency is an example of a network metric.')).toBeUndefined();
+  expect(searchTranscript(question, answer + '\n' + example)).toMatchObject({ excerpt: answer });
+  expect(searchTranscript('Define latency.', answer)).toMatchObject({ excerpt: answer });
+});
+
+it('keeps a destination and the purpose of a drop-off in scope', () => {
+  const question = "Where should I leave toys I'm collecting for the fair?";
+  const heading = 'The fair opens tomorrow.';
+  const answer = 'Drop off collected toys at the south gate.';
+  expect(search(question, heading + '\n' + answer)?.excerpt).toContain(answer);
+  expect(search(question, answer)).toBeUndefined();
+  expect(search(question, heading + '\nDrop off collected blankets at the south gate.')).toBeUndefined();
+});
+
+it('requires the actual colour to be linked to the object that was changed', () => {
+  const question = 'What color did the team actually paint the doors in the example?';
+  const answer = 'The doors should be red, but the team painted them blue.';
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+  expect(search(question, 'The team should paint the doors red.')).toBeUndefined();
+  expect(search(question, 'The team cleaned the doors and painted the windows red.')).toBeUndefined();
+});
+
+it('checks the category, setting and count of an exclusive list', () => {
+  const question = 'Which two types of food does the guide allow in the cabin?';
+  const answer = 'Soup and fruit are the only food permitted in the cabin.';
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+  expect(search(question, 'Soup, rice and fruit are the only food permitted in the cabin.')).toBeUndefined();
+  expect(search(question, 'Soup and fruit are the only food not permitted in the cabin.')).toBeUndefined();
+  expect(search(question, 'Soup and fruit are the only food permitted in the garden.')).toBeUndefined();
+});

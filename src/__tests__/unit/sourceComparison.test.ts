@@ -99,3 +99,53 @@ it.each([
 ])('abstains on ungrounded joint claims and ambiguous scope (%s)', question => {
   expect(findSourceComparison(question, [first, second])).toEqual([]);
 });
+
+const north = { id: 'north', title: 'North Report', type: 'text',
+  content: 'The first air pressure was 15 kPa.\nThe final air pressure at the mill was 25.3 kPa at noon.' };
+const south = { id: 'south', title: 'South Report.pdf', type: 'pdf',
+  content: 'The final air pressure was 18.4 kPa.\nThe first air pressure was 17 kPa.' };
+const compare = 'Compare the final air pressures in the South Report and the North Report.';
+
+it('quotes the same qualified measurement in title order, with original line locations', () => {
+  const unrelated = { ...north, title: 'Station notes', id: 'other' };
+  expect(findSourceComparison(compare, [north, unrelated, south])).toEqual([
+    expect.objectContaining({ citation_id: 1, source_id: 'south', excerpt: south.content.split('\n')[0],
+      chunk_lines_from: 1, chunk_lines_to: 1 }),
+    expect.objectContaining({ citation_id: 2, source_id: 'north', excerpt: north.content.split('\n')[1],
+      chunk_lines_from: 2, chunk_lines_to: 2 }),
+  ]);
+});
+
+it('preserves singular topics and handles regular -ies plurals across both sources', () => {
+  const sources = [{ ...north, content: 'The battery capacity was 75%.' },
+    { ...south, content: 'Battery capacity: 90%.' }];
+  for (const question of ['In both documents, compare battery capacity.',
+    'Compare the battery capacities between North Report and South Report?']) {
+    expect(findSourceComparison(question, sources)?.map(c => c.excerpt)).toEqual(sources.map(s => s.content));
+  }
+});
+
+it.each([
+  'The first air pressure was 10 kPa.',
+  'The final pressure was 11 kPa.',
+  'The final air pressure was not recorded.',
+  'The final air pressure was recorded 4 days later.',
+  'The final air pressure was 11 or 12 kPa.',
+  'The final air pressure was 11 kPa. The final air pressure was 12 kPa.',
+  'The final air pressure was 11 kPa.\nThe final air pressure was 12 kPa.',
+  'If the final air pressure was 11 kPa, the valve would close.',
+  null,
+])('withholds the comparison when a reading is missing, uncertain or ambiguous (%#)', content => {
+  for (const sources of [[north, { ...south, content }], [{ ...north, content }, south]]) {
+    expect(findSourceComparison(compare, sources)).toEqual([]);
+  }
+});
+
+it('requires two distinct known sources and one shared measurement', () => {
+  expect(findSourceComparison(compare, [first, second])).toEqual([]);
+  expect(findSourceComparison(compare, [north])).toEqual([]);
+  expect(findSourceComparison(compare, [north, { ...south, id: north.id }])).toEqual([]);
+  expect(findSourceComparison(compare, [north, south, { ...south, id: 'duplicate' }])).toEqual([]);
+  expect(findSourceComparison('Compare the final air pressures and speeds in both sources.', [north, south])).toEqual([]);
+  expect(findSourceComparison('Compare the final air pressures and explain why in both sources.', [north, south])).toEqual([]);
+});

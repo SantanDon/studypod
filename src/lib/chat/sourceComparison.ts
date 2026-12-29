@@ -51,6 +51,28 @@ function splitRequest(request: string) {
   return [shared, shared];
 }
 
+// "Compare the … in A and B" can be answered with two direct readings.
+// Never infer a difference, choose between repeated readings, or let a
+// loosely related measurement stand in for a missing qualifier.
+function measurementRequest(request: string) {
+  const topic = request.match(/^compare (?:the )?([\p{L}-]+(?: [\p{L}-]+){0,5})$/iu)?.[1];
+  if (!topic || /\b(?:and|or|each|both|how|which|than|versus|before|after|except|if)\b/iu.test(topic)) return;
+  const singular = topic.replace(/ies$/iu, 'y').replace(/([^s])s$/iu, '$1');
+  // The grammar above allows letters, hyphens and spaces only.
+  const phrase = new RegExp(`(?<![\\p{L}\\p{N}-])(?:${singular}|${topic})(?![\\p{L}\\p{N}-])`, 'giu');
+  return {
+    query: `What was the ${singular}?`,
+    supports(content: string, excerpt: string) {
+      const occurrences = content.matchAll(phrase);
+      if (occurrences.next().done || !occurrences.next().done) return false;
+      const [prefix, tail] = excerpt.trim().split(phrase);
+      if (!tail || !/^(?:\[(?:\d+:)?\d+:\d{2}\] )?(?:the )?$/iu.test(prefix)) return false;
+      const value = tail.replace(/^(?: (?:at|in|for|of)(?: [\p{L}’-]+){1,5})?(?: (?:was|is|measured|reached) | ?[:=] ?)/iu, '');
+      return value !== tail && /^[+−-]?\d+(?:[.,]\d+)?(?: ?[°%\p{L}µ/²³]+)?(?: at (?:[\p{L}]+|\d{1,2}:\d{2}))?\.?$/iu.test(value);
+    },
+  };
+}
+
 // A complete question on each side can have different predicates. Resolve
 // explicit book titles before ranking so a match cannot cross that boundary.
 function independentQuestions(parts: string[], sources: Sources): Citation[] {
@@ -81,7 +103,7 @@ function independentQuestions(parts: string[], sources: Sources): Citation[] {
 // undefined delegates an ordinary question to the single-source selector.
 // [] means a comparison was requested but cannot be supported in full.
 export function findSourceComparison(question: string, sources: Sources): Citation[] | undefined {
-  const text = question.trim().replace(/\s+/gu, ' ').replace(/[?？]$/u, '');
+  const text = question.trim().replace(/\s+/gu, ' ').replace(/[?？.]$/u, '');
   if (!/\b(?:and|both|two)\b|&/iu.test(text)) return;
   const parts = text.split(/, and (?=(?:what|where|who|which|why|when|how)\b)/iu);
   if (parts.length > 1) return independentQuestions(parts, sources);
@@ -91,7 +113,8 @@ export function findSourceComparison(question: string, sources: Sources): Citati
   let books = label ? resolvePair(label, sources) : undefined;
   if (!prefix) {
     // A title may itself contain a preposition, as in "A Walk in Winter".
-    for (const separator of text.matchAll(/,? (?:in|across|from|according to) /giu)) {
+    const separators = /^compare /iu.test(text) ? /,? (?:in|across|from|according to|between|for) /giu : /,? (?:in|across|from|according to) /giu;
+    for (const separator of text.matchAll(separators)) {
       const candidate = text.slice(separator.index + separator[0].length);
       const resolved = resolvePair(candidate, sources);
       if (resolved) {
@@ -104,10 +127,11 @@ export function findSourceComparison(question: string, sources: Sources): Citati
   }
   if (!books) {
     const compare = text.match(/^(?:compare|contrast|between) (.+?)(?:[,:].*)?$/iu);
-    if ((compare && resolvePair(compare[1], sources)) || /\bboth (?:books|sources|documents|texts|articles)\b/iu.test(text)) return [];
+    if ((compare && resolvePair(compare[1], sources)) || /^compare /iu.test(text) || /\bboth (?:books|sources|documents|texts|articles)\b/iu.test(text)) return [];
     return;
   }
-  const requests = splitRequest(request);
+  const measurement = measurementRequest(request);
+  const requests = measurement ? books.map(() => ({ subject: '', query: measurement.query })) : splitRequest(request);
   if (!requests || books.length !== 2 || books[0].id === books[1].id) return [];
   // An unordered collection gives no mapping between two names and two books.
   if (collection.test(label) && requests[0].subject) return [];
@@ -118,6 +142,7 @@ export function findSourceComparison(question: string, sources: Sources): Citati
     const result = findGuestMatch(query, [book]);
     if (result.kind !== 'match' || !result.citation.excerpt) return [];
     const { excerpt } = result.citation;
+    if (measurement && !measurement.supports(book.content ?? '', excerpt)) return [];
     if (subject) {
       const words = (value: string) => ' ' + key(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
       if (!words(excerpt).includes(words(subject))) return [];
