@@ -1,3 +1,13 @@
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  FileTextIcon,
+  GlobeIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  XIcon,
+  ZapIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,7 +84,7 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
       <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
-            <i className="fi fi-rr-search text-primary"></i>
+            <SearchIcon aria-hidden="true" size="1em" className="text-primary" />
             <span>Research Further</span>
           </DialogTitle>
           <DialogDescription>
@@ -102,20 +112,20 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
                     onClick={() => setDepth('quick')}
                     className={`px-3 py-1 text-sm rounded-sm transition-colors flex items-center space-x-1.5 ${depth === 'quick' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                   >
-                    <i className="fi fi-rr-bolt text-xs"></i>
+                    <ZapIcon aria-hidden="true" size="1em" className="text-xs" />
                     <span>Quick</span>
                   </button>
                   <button
                     onClick={() => setDepth('deep')}
                     className={`px-3 py-1 text-sm rounded-sm transition-colors flex items-center space-x-1.5 ${depth === 'deep' ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                   >
-                    <i className="fi fi-rr-search text-xs"></i>
+                    <SearchIcon aria-hidden="true" size="1em" className="text-xs" />
                     <span>Deep</span>
                   </button>
                 </div>
               </div>
               <Button onClick={handleSubmit} className="w-full">
-                <i className="fi fi-rr-search h-4 w-4 mr-2"></i>
+                <SearchIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                 Conduct Research
               </Button>
             </div>
@@ -134,7 +144,7 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
           {error && !loading && (
             <div className="flex flex-col items-center justify-center py-8 space-y-4">
               <div className="w-12 h-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
-                <i className="fi fi-rr-exclamation text-xl"></i>
+                <CircleAlertIcon aria-hidden="true" size="1em" className="text-xl" />
               </div>
               <p className="text-sm text-destructive font-medium">{error}</p>
               <Button variant="outline" size="sm" onClick={() => { reset(); setHasRun(false); }}>
@@ -149,7 +159,7 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
               {/* Brief */}
               <div>
                 <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center space-x-2">
-                  <i className="fi fi-rr-document text-primary"></i>
+                  <FileTextIcon aria-hidden="true" size="1em" className="text-primary" />
                   <span>Research Brief</span>
                   {elapsed !== null && (
                     <span className="text-xs text-muted-foreground font-normal">({elapsed}s)</span>
@@ -164,7 +174,7 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
               {proposedSources.length > 0 && (
                 <div>
                   <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center space-x-2">
-                    <i className="fi fi-rr-globe text-primary"></i>
+                    <GlobeIcon aria-hidden="true" size="1em" className="text-primary" />
                     <span>Proposed Sources ({proposedSources.length})</span>
                   </h3>
                   <ScrollArea className="max-h-48">
@@ -198,20 +208,20 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
                             <div className="flex items-center space-x-1 flex-shrink-0">
                               {isApproved ? (
                                 <Button variant="ghost" size="sm" className="text-green-600 h-8 w-8 p-0" onClick={() => handleApprove(source.id)} disabled>
-                                  <i className="fi fi-rr-check text-sm"></i>
+                                  <CheckIcon aria-hidden="true" size="1em" className="text-sm" />
                                 </Button>
                               ) : (
                                 <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-green-600" onClick={() => handleApprove(source.id)} disabled={isDismissed}>
-                                  <i className="fi fi-rr-check text-sm"></i>
+                                  <CheckIcon aria-hidden="true" size="1em" className="text-sm" />
                                 </Button>
                               )}
                               {isDismissed ? (
                                 <Button variant="ghost" size="sm" className="text-destructive h-8 w-8 p-0" onClick={() => handleDismiss(source.id)} disabled>
-                                  <i className="fi fi-rr-cross text-sm"></i>
+                                  <XIcon aria-hidden="true" size="1em" className="text-sm" />
                                 </Button>
                               ) : (
                                 <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => handleDismiss(source.id)} disabled={isApproved}>
-                                  <i className="fi fi-rr-cross text-sm"></i>
+                                  <XIcon aria-hidden="true" size="1em" className="text-sm" />
                                 </Button>
                               )}
                             </div>
@@ -226,7 +236,7 @@ const ResearchFurtherDialog = ({ open, onOpenChange, notebookId }: ResearchFurth
               {/* Action buttons */}
               <div className="flex items-center justify-between pt-2 border-t border-border">
                 <Button variant="outline" size="sm" onClick={() => { reset(); setHasRun(false); setQuery(''); }}>
-                  <i className="fi fi-rr-refresh h-3 w-3 mr-1.5"></i>
+                  <RefreshCwIcon aria-hidden="true" className="h-3 w-3 mr-1.5" />
                   New Research
                 </Button>
                 <Button size="sm" onClick={handleClose}>

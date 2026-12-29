@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 import { useAuthState } from "@/hooks/useAuthState";
 import { useAuth } from "@/hooks/useAuth";
 import { useGuest } from "@/hooks/useGuest";
-import { EnhancedChatMessage } from "@/types/message";
+import type { EnhancedChatMessage, GuestQuestionScope } from "@/types/message";
+import { isSourceUsableForGroundedChat } from "@/lib/sources/sourceProcessing";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { shouldReportNetworkError } from "@/lib/utils/networkError";
@@ -302,6 +303,7 @@ export const useChatMessages = (
                 id: `${item.id}-user`,
                 notebook_id: item.notebook_id,
                 message: { type: "human", content: item.message },
+                questionScope: item.questionScope,
                 created_at: item.created_at,
               });
             }
@@ -596,12 +598,22 @@ ${evidence}` },
 
       // Guest account - local processing
       const notebookSources = localStorageService.getSources(messageData.notebookId);
-      const selected = messageData.sourceIds ? notebookSources.filter(source => messageData.sourceIds!.includes(source.id)) : notebookSources;
+      const requested = messageData.sourceIds && new Set(messageData.sourceIds);
+      const selected = notebookSources.filter(source =>
+        (!requested || requested.has(source.id)) && isSourceUsableForGroundedChat(source));
+      if (requested && (!requested.size || selected.length !== requested.size)) {
+        throw new NoMatchingPassage("A selected source is unavailable. Choose a ready source and try again.");
+      }
+      const questionScope: GuestQuestionScope = {
+        kind: requested ? "selected" : "all",
+        sourceIds: selected.map(source => source.id),
+      };
       const searchOnly = !isOllamaEnabled() && !isCompatibleLocalModelSelected() && !getPersonalProviderConnection();
       if (searchOnly || /^find (?:a )?passage:/i.test(messageData.content) || selected.some(source => source.metadata?.revisionPlanner === true)) {
         const { citation, kind } = findGuestMatch(messageData.content.replace(/^find (?:a )?passage:/i, ''), selected);
         const conversationPair = localStorageService.createChatMessage({
           notebook_id: messageData.notebookId, message: messageData.content,
+          questionScope,
           response: citation ? (kind === 'related' ? 'Related' : 'Matching') + ' passage [1]\n\n' + citation.excerpt : "I couldn't find a matching passage. Try a phrase from your source.",
           citations: { version: 1, citations: citation ? [citation] : [] },
         });
@@ -616,11 +628,7 @@ ${evidence}` },
         messageData.sourceIds,
       );
 
-      const allSources = localStorageService.getSources(messageData.notebookId);
-      const sources = messageData.sourceIds?.length
-        ? allSources.filter((source) => messageData.sourceIds?.includes(source.id))
-        : allSources;
-      const sourcesForValidation = sources.map(s => ({
+      const sourcesForValidation = selected.map(s => ({
         id: s.id,
         title: s.title,
         content: s.content || ""
@@ -646,6 +654,7 @@ ${evidence}` },
         notebook_id: messageData.notebookId,
         message: messageData.content,
         response: aiResponse,
+        questionScope,
       });
 
       return { conversationPair, notebookId: messageData.notebookId };

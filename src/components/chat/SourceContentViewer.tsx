@@ -1,3 +1,4 @@
+import { PlayIcon } from 'lucide-react';
 import { StudyIcon } from "@/components/StudyIcon";
 
 import { useEffect, useId, useRef, useState } from 'react';
@@ -262,7 +263,7 @@ const SourceContentViewer = ({
               rel="noopener noreferrer"
               className="mb-1 flex min-h-11 w-fit items-center gap-2 rounded-md bg-violet-700 px-3 text-sm font-semibold text-white no-underline hover:bg-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:focus-visible:outline-violet-300"
             >
-              <i aria-hidden="true" className="fi fi-rr-play" />
+              <PlayIcon aria-hidden="true" size="1em" />
               <span>Watch{watch.label && ` at ${watch.label}`}<span className="watch-platform"> on YouTube</span></span>
             </a>
           )}

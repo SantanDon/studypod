@@ -1,3 +1,4 @@
+import { GoalIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -88,14 +89,14 @@ const GoalsPulse = ({ notebooks }: GoalsPulseProps) => {
         <div className="flex items-center justify-between border-b border-gray-50 dark:border-border/30 pb-3 mb-4">
           <h3 className="font-bold text-gray-900 dark:text-foreground text-sm flex items-center gap-2">
             <span className="w-6 h-6 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-center">
-              <i className="fi fi-rr-bullseye text-indigo-600 dark:text-indigo-400 text-[10px]"></i>
+              <GoalIcon aria-hidden="true" size="1em" className="text-indigo-600 dark:text-indigo-400 text-[10px]" />
             </span>
             <span>Research Goals</span>
           </h3>
         </div>
         <div className="text-center py-6">
           <div className="w-10 h-10 mx-auto rounded-full bg-gray-50 dark:bg-muted flex items-center justify-center mb-2">
-            <i className="fi fi-rr-bullseye text-gray-300 dark:text-muted-foreground/40 text-base"></i>
+            <GoalIcon aria-hidden="true" size="1em" className="text-gray-300 dark:text-muted-foreground/40 text-base" />
           </div>
           <p className="text-sm font-bold text-gray-700 dark:text-foreground">
             {unavailable ? 'Goals unavailable' : notebookList.length < notebooks.length ? 'No goals in recent notebooks' : 'No goals yet'}
@@ -113,7 +114,7 @@ const GoalsPulse = ({ notebooks }: GoalsPulseProps) => {
       <div className="flex flex-wrap gap-2 items-center justify-between border-b border-gray-50 dark:border-border/30 pb-3">
         <h3 className="font-bold text-gray-900 dark:text-foreground text-sm flex items-center gap-2">
           <span className="w-6 h-6 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-center">
-            <i className="fi fi-rr-bullseye text-indigo-600 dark:text-indigo-400 text-[10px]"></i>
+            <GoalIcon aria-hidden="true" size="1em" className="text-indigo-600 dark:text-indigo-400 text-[10px]" />
           </span>
           <span>Research Goals</span>
         </h3>

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SourceContentViewer from '@/components/chat/SourceContentViewer';
 import ChatArea from '@/components/notebook/ChatArea';
+import type { EnhancedChatMessage } from '@/types/message';
 import { createSourceLearningQuestion, queueSourceLearningQuestion, SOURCE_LEARNING_QUESTION_EVENT } from '@/lib/sources/sourceLearningQuestion';
 import { AUDIO_LISTENING_QUESTION_EVENT, queueAudioListeningQuestion } from '@/lib/audio/listeningQuestion';
 import { audiobookWorkspace } from '@/stores/audiobookStore';
@@ -13,11 +14,11 @@ const readerWorkspace = audiobookWorkspace(listener);
 
 type TestSource = { metadata?: object; url?: string; id: string; title: string; type: string; content: string; processing_status: string };
 type TestInputProps = { message: string; onMessageChange: (message: string) => void; onSend: () => void };
-const state = vi.hoisted(() => ({ reader: 'reader', send: vi.fn(), toast: vi.fn(), retry: null as null | ((request: unknown) => void), sources: [] as TestSource[], busy: false, loading: false }));
-vi.mock('@/hooks/useChatMessages', () => ({ useChatMessages: (_notebookId: string, onRetry?: (request: unknown) => void) => { state.retry = onRetry ?? null; return { messages: [], sendMessageAsync: state.send, isSending: state.busy, deleteChatHistory: vi.fn(), isDeletingChatHistory: false }; } }));
+const state = vi.hoisted(() => ({ reader: 'reader', send: vi.fn(), toast: vi.fn(), retry: null as null | ((request: unknown) => void), sources: [] as TestSource[], busy: false, loading: false, guest: false, messages: [] as EnhancedChatMessage[] }));
+vi.mock('@/hooks/useChatMessages', () => ({ useChatMessages: (_notebookId: string, onRetry?: (request: unknown) => void) => { state.retry = onRetry ?? null; return { messages: state.messages, sendMessageAsync: state.send, isSending: state.busy, deleteChatHistory: vi.fn(), isDeletingChatHistory: false }; } }));
 vi.mock('@/hooks/useSources', () => ({ useSources: () => ({ sources: state.sources, isLoading: state.loading, isFetching: state.loading, error: null, retrySources: vi.fn() }) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: state.reader } }) }));
-vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ isGuest: false, incrementUsage: vi.fn(), showAuthPrompt: vi.fn() }), useNotebookLimits: () => ({ canSendMessage: true, messagesRemaining: 10 }) }));
+vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ isGuest: state.guest, incrementUsage: vi.fn(), showAuthPrompt: vi.fn() }), useNotebookLimits: () => ({ canSendMessage: true, messagesRemaining: 10 }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock('@/components/chat/ChatInput', () => ({ default: ({ message, onMessageChange, onSend }: TestInputProps) => <><textarea aria-label="Learning draft" value={message} onChange={e => onMessageChange(e.target.value)} /><button onClick={onSend}>Send draft</button></> }));
 vi.mock('@/components/chat/SovereignChatIntro', () => ({ default: () => null }));
@@ -36,6 +37,7 @@ const makeRequest = (book: string) => createSourceLearningQuestion(book, { citat
 const view = (book: string, hasSource = true) => <ChatArea notebookId={book} hasSource={hasSource} notebook={{ id: book, title: 'Learning test' }} />;
 
 beforeEach(() => {
+  state.guest = false; state.messages = [];
   state.reader = 'reader'; state.loading = false;
   state.send.mockReset().mockResolvedValue({}); state.toast.mockReset(); state.retry = null; state.busy = false; state.sources = [readySource];
   readerWorkspace.setState({ readingContextByNotebook: {} });
@@ -47,6 +49,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('source learning chat delivery', () => {
+  it('distinguishes repeated guest questions and hides titles of disabled or removed sources', () => {
+    state.guest = true;
+    const message = { type: 'human', content: 'Same question' } as const;
+    state.messages = [
+      { id: 'legacy', message },
+      { id: 'every', message, questionScope: { kind: 'all', sourceIds: [readySource.id] } },
+      { id: 'single', message, questionScope: { kind: 'selected', sourceIds: [readySource.id] } },
+    ];
+    const { rerender } = render(view('one'));
+    expect(screen.getByTitle('All ready sources · 1')).toBeVisible();
+    expect(screen.getByTitle('Selected · Cells')).toBeVisible();
+    expect(screen.getAllByText('Question scope:')).toHaveLength(2);
+    const another = { ...readySource, id: 'new', title: 'New source' };
+    state.sources = [{ ...readySource, processing_status: 'failed', title: 'Private' }, another];
+    rerender(view('one'));
+    expect(screen.getByTitle('Selected · Source unavailable')).toBeVisible();
+    expect(screen.queryByTitle(/Selected · (Cells|Private)/)).toBeNull();
+    state.sources = [another, { ...another, id: 'more' }];
+    rerender(view('one'));
+    expect(screen.getByTitle('Selected · Source unavailable')).toBeVisible();
+    expect(screen.getByTitle('All ready sources · 1')).toBeVisible();
+  });
   it('offers repair for a link alone, keeping chat available if another source is ready', () => {
     const video = { ...readySource, id: 'video', type: 'youtube', title: 'Field recording', content: 'Link only',
       processing_status: 'degraded', metadata: { transcriptStatus: 'metadata_only', videoId: 'OQ0OOzOwsJY' } };

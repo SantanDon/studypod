@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-// import { CheckCircle, XCircle, Clock, ChevronRight, Lightbulb } from 'lucide-react'; // Removed Lucide imports
+import { ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CircleXIcon, ClockIcon, LightbulbIcon } from 'lucide-react';
 import { QuizQuestion, QuizResult } from '@/types/quiz';
 import { cn } from '@/lib/utils';
 
@@ -105,7 +105,7 @@ const QuizView: React.FC<QuizViewProps> = ({
             </Badge>
           </div>
           <div className="flex items-center space-x-2 text-gray-600">
-            <i className="fi fi-rr-clock h-4 w-4"></i>
+            <ClockIcon aria-hidden="true" className="h-4 w-4" />
             <span className="font-mono text-sm">{formatTime(timeSpent)}</span>
             {onCancel && (
               <Button
@@ -114,7 +114,7 @@ const QuizView: React.FC<QuizViewProps> = ({
                 className="ml-2 h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
                 onClick={onCancel}
               >
-                <i className="fi fi-rr-angle-left h-4 w-4 mr-1"></i>
+                <ChevronLeftIcon aria-hidden="true" className="h-4 w-4 mr-1" />
                 Studio
               </Button>
             )}
@@ -163,9 +163,9 @@ const QuizView: React.FC<QuizViewProps> = ({
                     )}
                   >
                     {result && isCorrect ? (
-                      <i className="fi fi-rr-check-circle h-5 w-5"></i>
+                      <CircleCheckIcon aria-hidden="true" className="h-5 w-5" />
                     ) : result && isWrong ? (
-                      <i className="fi fi-rr-cross-circle h-5 w-5"></i>
+                      <CircleXIcon aria-hidden="true" className="h-5 w-5" />
                     ) : (
                       getOptionLabel(index)
                     )}
@@ -191,10 +191,10 @@ const QuizView: React.FC<QuizViewProps> = ({
               )}
             >
               <div className="flex items-start space-x-3">
-                  <i className={cn(
-                    'fi fi-rr-bulb h-5 w-5 mt-0.5 flex-shrink-0',
+                  <LightbulbIcon aria-hidden="true" className={cn(
+                    'h-5 w-5 mt-0.5 flex-shrink-0',
                     result.isCorrect ? 'text-green-600' : 'text-amber-600',
-                  )}></i>
+                  )} />
                 <div>
                   <h4
                     className={cn(
@@ -246,7 +246,7 @@ const QuizView: React.FC<QuizViewProps> = ({
             {completionError && <p role="alert" className="text-sm text-destructive">{completionError}</p>}
             <Button onClick={handleNext} size="lg" disabled={isCompleting} aria-label={isCompleting ? 'Saving results…' : isLastQuestion ? 'See Results' : 'Next Question'}>
               {isCompleting ? 'Saving results…' : isLastQuestion ? 'See Results' : 'Next Question'}
-              <i aria-hidden="true" className="fi fi-rr-angle-right h-4 w-4 ml-2"></i>
+              <ChevronRightIcon aria-hidden="true" className="h-4 w-4 ml-2" />
             </Button>
             </>
           )}

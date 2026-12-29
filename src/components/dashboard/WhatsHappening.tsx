@@ -1,6 +1,38 @@
+import {
+  LinkedinIcon,
+  MegaphoneIcon,
+  MessageSquareIcon,
+  MessagesSquareIcon,
+  ShareIcon,
+  TwitterIcon,
+} from 'lucide-react';
 import { useSignalQueue, SignalQueueItem } from '@/hooks/useSignalQueue';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+
+const getPlatformIcon = (platform: string) => {
+  switch (platform) {
+    case 'linkedin':
+      return { Icon: LinkedinIcon, color: 'text-blue-600 bg-blue-50' };
+    case 'twitter':
+      return { Icon: TwitterIcon, color: 'text-gray-800 bg-gray-50' };
+    case 'reddit':
+      return { Icon: MessagesSquareIcon, color: 'text-orange-600 bg-orange-50' };
+    case 'threads':
+      return { Icon: MessageSquareIcon, color: 'text-pink-600 bg-pink-50' };
+    default:
+      return { Icon: ShareIcon, color: 'text-gray-600 bg-gray-50' };
+  }
+};
+
+const PlatformBadge = ({ platform }: { platform: string }) => {
+  const { Icon, color } = getPlatformIcon(platform);
+  return (
+    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${color}`}>
+      <Icon aria-hidden="true" size="1em" />
+    </span>
+  );
+};
 
 const WhatsHappening = () => {
   const { items, stats, isLoading, updateItem } = useSignalQueue({ limit: 4 });
@@ -19,21 +51,6 @@ const WhatsHappening = () => {
         description: err instanceof Error ? err.message : "Failed to approve post",
         variant: "destructive"
       });
-    }
-  };
-
-  const getPlatformIcon = (platform: string) => {
-    switch (platform) {
-      case 'linkedin':
-        return 'fi fi-brands-linkedin text-blue-600 bg-blue-50';
-      case 'twitter':
-        return 'fi fi-brands-twitter text-gray-800 bg-gray-50';
-      case 'reddit':
-        return 'fi fi-brands-reddit text-orange-600 bg-orange-50';
-      case 'threads':
-        return 'fi fi-rr-comment text-pink-600 bg-pink-50';
-      default:
-        return 'fi fi-rr-share text-gray-600 bg-gray-50';
     }
   };
 
@@ -56,7 +73,7 @@ const WhatsHappening = () => {
     <div className="bg-white dark:bg-card border border-gray-100 dark:border-border rounded-2xl p-5 shadow-sm space-y-5">
       <div className="flex items-center justify-between border-b border-gray-50 dark:border-border/30 pb-3">
         <h3 className="font-bold text-gray-900 dark:text-foreground text-sm flex items-center gap-2">
-          <i className="fi fi-rr-megaphone text-indigo-600"></i>
+          <MegaphoneIcon aria-hidden="true" size="1em" className="text-indigo-600" />
           <span>Social Signal Staging</span>
         </h3>
         
@@ -87,9 +104,7 @@ const WhatsHappening = () => {
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${getPlatformIcon(draft.platform)}`}>
-                      <i className={draft.platform === 'twitter' ? 'fi fi-brands-twitter' : draft.platform === 'linkedin' ? 'fi fi-brands-linkedin' : 'fi fi-brands-reddit'}></i>
-                    </span>
+                    <PlatformBadge platform={draft.platform} />
                     <span className="text-[10px] font-medium text-gray-400 capitalize">{draft.platform}</span>
                   </div>
 

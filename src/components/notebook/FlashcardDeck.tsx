@@ -1,3 +1,16 @@
+import {
+  BookIcon,
+  ChevronLeftIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  LayersIcon,
+  LoaderCircleIcon,
+  PlayIcon,
+  PlusIcon,
+  SparklesIcon,
+  TrashIcon,
+  TrophyIcon,
+} from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { Flashcard } from '@/types/flashcard';
 import { Button } from '@/components/ui/button';
@@ -163,7 +176,7 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
       <div className="flex h-full min-h-[520px] flex-col p-4">
         <div className="mb-4 shrink-0">
           <Button variant="ghost" size="sm" onClick={handleCloseReview}>
-            <i className="fi fi-rr-angle-left h-4 w-4 mr-1"></i>
+            <ChevronLeftIcon aria-hidden="true" className="h-4 w-4 mr-1" />
             Back to Decks
           </Button>
           <h3 className="font-medium text-foreground mt-2">{deck?.name}</h3>
@@ -189,7 +202,7 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
       <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-medium text-foreground flex items-center gap-2">
-            <i className="fi fi-rr-layers h-4 w-4"></i>
+            <LayersIcon aria-hidden="true" className="h-4 w-4" />
             Flashcards
           </h3>
         </div>
@@ -198,7 +211,7 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
           <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" size="sm" className="flex-1">
-                <i className="fi fi-rr-plus h-4 w-4 mr-1"></i>
+                <PlusIcon aria-hidden="true" className="h-4 w-4 mr-1" />
                 New Deck
               </Button>
             </DialogTrigger>
@@ -219,9 +232,9 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
                   className="w-full"
                 >
                   {isCreatingDeck ? (
-                    <i className="fi fi-rr-spinner h-4 w-4 animate-spin mr-2"></i>
+                    <LoaderCircleIcon aria-hidden="true" className="h-4 w-4 animate-spin mr-2" />
                   ) : (
-                    <i className="fi fi-rr-plus h-4 w-4 mr-2"></i>
+                    <PlusIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                   )}
                   Create Deck
                 </Button>
@@ -232,7 +245,7 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
           <Dialog open={isGenerateOpen} onOpenChange={setIsGenerateOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" size="sm" className="flex-1" disabled={decks.length === 0 || usableSources.length === 0}>
-                <i className="fi fi-rr-sparkles h-4 w-4 mr-1"></i>
+                <SparklesIcon aria-hidden="true" className="h-4 w-4 mr-1" />
                 Generate
               </Button>
             </DialogTrigger>
@@ -296,7 +309,7 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
 
                 {generatingProgress && (
                   <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
-                    <i className="fi fi-rr-spinner h-4 w-4 animate-spin"></i>
+                    <LoaderCircleIcon aria-hidden="true" className="h-4 w-4 animate-spin" />
                     {generatingProgress}
                   </div>
                 )}
@@ -307,9 +320,9 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
                   className="w-full"
                 >
                   {generatingProgress ? (
-                    <i className="fi fi-rr-spinner h-4 w-4 animate-spin mr-2"></i>
+                    <LoaderCircleIcon aria-hidden="true" className="h-4 w-4 animate-spin mr-2" />
                   ) : (
-                    <i className="fi fi-rr-sparkles h-4 w-4 mr-2"></i>
+                    <SparklesIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                   )}
                   Generate Cards
                 </Button>
@@ -323,13 +336,13 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
         <div className="p-4 space-y-3">
           {isLoading ? (
             <div className="text-center py-8">
-              <i className="fi fi-rr-spinner h-6 w-6 animate-spin mx-auto mb-2 text-muted-foreground"></i>
+              <LoaderCircleIcon aria-hidden="true" className="h-6 w-6 animate-spin mx-auto mb-2 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">Loading decks...</p>
             </div>
           ) : decks.length === 0 ? (
             <div className="text-center py-8">
               <div className="w-16 h-16 bg-muted rounded-lg mx-auto mb-4 flex items-center justify-center">
-                <i className="fi fi-rr-book h-8 w-8 text-muted-foreground"></i>
+                <BookIcon aria-hidden="true" className="h-8 w-8 text-muted-foreground" />
               </div>
               <h3 className="font-medium text-foreground mb-2">No flashcard decks yet</h3>
               <p className="text-sm text-muted-foreground mb-4">
@@ -357,32 +370,32 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
                       onClick={() => deleteDeck(deck.id)}
                       disabled={isDeletingDeck}
                     >
-                      <i className="fi fi-rr-trash h-4 w-4"></i>
+                      <TrashIcon aria-hidden="true" className="h-4 w-4" />
                     </Button>
                   </div>
 
                   <div className="flex flex-wrap gap-3 mb-3">
                     <StatBadge 
-                      icon={<i className="fi fi-rr-clock h-3 w-3"></i>} 
+                      icon={<ClockIcon aria-hidden="true" className="h-3 w-3" />}
                       label="due" 
                       value={stats.cardsDue}
                       color={stats.cardsDue > 0 ? 'orange' : 'gray'}
                     />
                     <StatBadge 
-                      icon={<i className="fi fi-rr-book h-3 w-3"></i>} 
+                      icon={<BookIcon aria-hidden="true" className="h-3 w-3" />}
                       label="learning" 
                       value={stats.cardsLearning}
                       color="blue"
                     />
                     <StatBadge 
-                      icon={<i className="fi fi-rr-trophy h-3 w-3"></i>} 
+                      icon={<TrophyIcon aria-hidden="true" className="h-3 w-3" />}
                       label="mastered" 
                       value={stats.cardsMastered}
                       color="green"
                     />
                     {stats.averageAccuracy > 0 && (
                       <StatBadge 
-                        icon={<i className="fi fi-rr-check-circle h-3 w-3"></i>} 
+                        icon={<CircleCheckIcon aria-hidden="true" className="h-3 w-3" />}
                         label="accuracy" 
                         value={`${Math.round(stats.averageAccuracy)}%`}
                         color="purple"
@@ -396,7 +409,7 @@ const FlashcardDeckComponent: React.FC<FlashcardDeckProps> = ({ notebookId }) =>
                     onClick={() => handleStartReview(deck.id)}
                     disabled={dueCards.length === 0}
                   >
-                    <i className="fi fi-rr-play h-4 w-4 mr-2"></i>
+                    <PlayIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                     {dueCards.length > 0 
                       ? `Review ${dueCards.length} Card${dueCards.length !== 1 ? 's' : ''}`
                       : 'No Cards Due'

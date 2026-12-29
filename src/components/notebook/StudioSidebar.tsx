@@ -32,6 +32,8 @@ import {
   Network,
   NotebookPen,
   Target,
+  LoaderCircleIcon,
+  TrashIcon,
 } from 'lucide-react';
 
 
@@ -381,7 +383,7 @@ const StudioSidebar = ({
 
             {isLoading ? (
               <div className="rounded-xl border border-dashed border-border bg-card/60 p-8 text-center">
-                <i className="fi fi-rr-spinner mb-2 block animate-spin text-muted-foreground" />
+                <LoaderCircleIcon aria-hidden="true" size="1em" className="mb-2 block animate-spin text-muted-foreground" />
                 <p className="text-xs text-muted-foreground">Syncing notes...</p>
               </div>
             ) : sortedNotes.length > 0 ? (
@@ -573,7 +575,7 @@ const StudioSidebar = ({
                     >
                       {isGeneratingMap ? (
                         <>
-                          <i className="fi fi-rr-spinner mr-2 animate-spin" />
+                          <LoaderCircleIcon aria-hidden="true" size="1em" className="mr-2 animate-spin" />
                           {generatingProgress || 'Generating...'}
                         </>
                       ) : (
@@ -601,7 +603,7 @@ const StudioSidebar = ({
                                 disabled={isDeletingMap}
                                 aria-label={'Delete ' + map.title}
                               >
-                                <i className="fi fi-rr-trash" />
+                                <TrashIcon aria-hidden="true" size="1em" />
                               </Button>
                             </div>
                             <ConceptMapView conceptMap={map} />

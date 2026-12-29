@@ -150,13 +150,9 @@ app.use(
         styleSrc: [
           "'self'",
           "'unsafe-inline'",
-          "https://fonts.googleapis.com",
-          "https://cdn-uicons.flaticon.com",
         ],
         fontSrc: [
           "'self'",
-          "https://fonts.gstatic.com",
-          "https://cdn-uicons.flaticon.com",
         ],
         mediaSrc: ["'self'", "blob:"],
         frameSrc: ["'self'", "https://www.youtube.com"],

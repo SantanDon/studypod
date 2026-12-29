@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-// import { Volume2, Play, Settings2 } from 'lucide-react'; // Removed Lucide imports
+import { PlayIcon, SlidersHorizontalIcon, Volume2Icon } from 'lucide-react';
 import { useTTS } from '@/hooks/useTTS';
 
 interface TTSSettingsDialogProps {
@@ -42,7 +42,7 @@ const TTSSettingsDialog: React.FC<TTSSettingsDialogProps> = ({
             <DialogTitle>Text-to-Speech Settings</DialogTitle>
           </DialogHeader>
           <div className="py-4 text-center text-gray-500">
-            <i className="fi fi-rr-volume h-12 w-12 mx-auto mb-3 text-gray-400"></i>
+            <Volume2Icon aria-hidden="true" className="h-12 w-12 mx-auto mb-3 text-gray-400" />
             <p>Text-to-Speech is not supported in your browser.</p>
             <p className="text-sm mt-2">Try using Chrome, Edge, or Safari.</p>
           </div>
@@ -99,7 +99,7 @@ const TTSSettingsDialog: React.FC<TTSSettingsDialogProps> = ({
           onClick={() => handlePreview(value)}
           disabled={!value}
         >
-          <i className="fi fi-rr-play h-4 w-4"></i>
+          <PlayIcon aria-hidden="true" className="h-4 w-4" />
         </Button>
       </div>
     </div>
@@ -110,7 +110,7 @@ const TTSSettingsDialog: React.FC<TTSSettingsDialogProps> = ({
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <i className="fi fi-rr-settings-sliders h-5 w-5"></i>
+            <SlidersHorizontalIcon aria-hidden="true" className="h-5 w-5" />
             Text-to-Speech Settings
           </DialogTitle>
         </DialogHeader>

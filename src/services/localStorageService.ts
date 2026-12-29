@@ -10,6 +10,7 @@ import {
 import { encryptionService } from "./encryptionService";
 import { getSyncManager } from "@/lib/sync/syncManager";
 import type { SourceProcessingStatus } from "@/lib/sources/sourceProcessing";
+import type { GuestQuestionScope } from "@/types/message";
 export interface LocalUser {
   id: string;
   email: string;
@@ -90,6 +91,7 @@ export interface LocalChatMessage {
   notebook_id: string;
   message: string | { type: "human" | "ai"; content: string };
   response: string;
+  questionScope?: GuestQuestionScope;
   citations?: unknown;
   created_at: string;
 }

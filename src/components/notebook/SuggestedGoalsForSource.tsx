@@ -1,3 +1,4 @@
+import { CheckIcon, ClockIcon, LightbulbIcon, PlusIcon } from 'lucide-react';
 import React from 'react';
 import { useSuggestedGoals, SuggestedGoal } from '@/hooks/useResearchGoals';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ const SuggestedGoalsForSource: React.FC<SuggestedGoalsForSourceProps> = ({ noteb
   if (rateLimited) {
     return (
       <div className="flex items-start gap-2 text-[11px] py-3 px-3 bg-amber-50/60 border border-amber-200/60 rounded-lg">
-        <i className="fi fi-rr-clock text-amber-600 text-xs mt-0.5"></i>
+        <ClockIcon aria-hidden="true" size="1em" className="text-amber-600 text-xs mt-0.5" />
         <div className="text-amber-800">
           <p className="font-semibold">Cooldown active</p>
           <p className="text-[10px] text-amber-700 mt-0.5">
@@ -61,7 +62,7 @@ const SuggestedGoalsForSource: React.FC<SuggestedGoalsForSourceProps> = ({ noteb
     return (
       <div className="text-[11px] text-gray-500 py-3 px-3 border border-dashed border-gray-200 rounded-lg bg-gray-50/40">
         <div className="flex items-center gap-2">
-          <i className="fi fi-rr-bulb text-gray-400"></i>
+          <LightbulbIcon aria-hidden="true" size="1em" className="text-gray-400" />
           <span>No suggestions yet. They'll appear after the next source ingest or chat about this source.</span>
         </div>
       </div>
@@ -73,7 +74,7 @@ const SuggestedGoalsForSource: React.FC<SuggestedGoalsForSourceProps> = ({ noteb
       <div className="flex items-center justify-between pt-1">
         <div className="text-[10px] uppercase font-bold text-gray-500 tracking-wider flex items-center gap-1.5">
           <span className="w-5 h-5 rounded-md bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center">
-            <i className="fi fi-rr-bulb text-white text-[9px]"></i>
+            <LightbulbIcon aria-hidden="true" size="1em" className="text-white text-[9px]" />
           </span>
           Suggested for this source
         </div>
@@ -140,9 +141,9 @@ const SuggestedGoalsForSource: React.FC<SuggestedGoalsForSourceProps> = ({ noteb
                 }`}
               >
                 {accepted ? (
-                  <><i aria-hidden="true" className="fi fi-rr-check text-[9px] mr-1"></i>Added</>
+                  <><CheckIcon aria-hidden="true" size="1em" className="text-[9px] mr-1" />Added</>
                 ) : (
-                  <><i aria-hidden="true" className="fi fi-rr-plus text-[9px] mr-1"></i>Add</>
+                  <><PlusIcon aria-hidden="true" size="1em" className="text-[9px] mr-1" />Add</>
                 )}
               </Button>
             </div>

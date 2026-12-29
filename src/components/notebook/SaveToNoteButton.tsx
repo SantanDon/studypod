@@ -1,6 +1,6 @@
 
 import { Button } from '@/components/ui/button';
-// import { FileText } from 'lucide-react'; // Removed Lucide imports
+import { FileIcon } from 'lucide-react';
 import { useNotes } from '@/hooks/useNotes';
 import { MessageSegment, Citation } from '@/types/message';
 
@@ -72,7 +72,7 @@ const SaveToNoteButton = ({ content, notebookId, onSaved }: SaveToNoteButtonProp
       disabled={isCreating}
       className="flex items-center space-x-1 text-gray-600 hover:text-gray-800"
     >
-      <i className="fi fi-rr-file h-3 w-3"></i>
+      <FileIcon aria-hidden="true" className="h-3 w-3" />
       <span className="text-xs">{isCreating ? 'Saving...' : 'Save to note'}</span>
     </Button>
   );

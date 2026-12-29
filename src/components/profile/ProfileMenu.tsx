@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Github } from 'lucide-react';
+import {
+  Github,
+  DatabaseIcon,
+  InfoIcon,
+  LogInIcon,
+  LogOutIcon,
+  MoonIcon,
+  PaletteIcon,
+  SettingsIcon,
+  SmartphoneIcon,
+  SunIcon,
+} from 'lucide-react';
 import { NotebookBackups } from './NotebookBackups';
 import { useNavigate } from 'react-router-dom';
 import VisualEffectsSettings from '@/components/settings/VisualEffectsSettings';
@@ -142,13 +153,13 @@ export function ProfileMenu() {
           
           {/* Settings */}
           <DropdownMenuItem onClick={() => setShowSettings(true)}>
-            <i className="fi fi-rr-settings mr-2 h-4 w-4"></i>
+            <SettingsIcon aria-hidden="true" className="mr-2 h-4 w-4" />
             <span>Settings</span>
           </DropdownMenuItem>
 
           {/* Agent Pairing */}
           <DropdownMenuItem onClick={() => setShowAgentPairing(true)}>
-            <i className="fi fi-rr-smartphone mr-2 h-4 w-4 text-blue-500"></i>
+            <SmartphoneIcon aria-hidden="true" className="mr-2 h-4 w-4 text-blue-500" />
             <span className="font-medium text-blue-600 dark:text-blue-400">Agent Pairing</span>
           </DropdownMenuItem>
 
@@ -156,23 +167,23 @@ export function ProfileMenu() {
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               {theme === 'dark' ? (
-                <i className="fi fi-rr-moon mr-2 h-4 w-4"></i>
+                <MoonIcon aria-hidden="true" className="mr-2 h-4 w-4" />
               ) : (
-                <i className="fi fi-rr-sun mr-2 h-4 w-4"></i>
+                <SunIcon aria-hidden="true" className="mr-2 h-4 w-4" />
               )}
               <span>Theme</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuItem onClick={() => setTheme('light')}>
-                <i className="fi fi-rr-sun mr-2 h-4 w-4"></i>
+                <SunIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                 <span>Light</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTheme('dark')}>
-                <i className="fi fi-rr-moon mr-2 h-4 w-4"></i>
+                <MoonIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                 <span>Dark</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTheme('system')}>
-                <i className="fi fi-rr-settings mr-2 h-4 w-4"></i>
+                <SettingsIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                 <span>System</span>
               </DropdownMenuItem>
             </DropdownMenuSubContent>
@@ -180,13 +191,13 @@ export function ProfileMenu() {
 
           {/* Visual Effects */}
           <DropdownMenuItem onClick={() => setShowVisualEffects(true)}>
-            <i className="fi fi-rr-palette mr-2 h-4 w-4"></i>
+            <PaletteIcon aria-hidden="true" className="mr-2 h-4 w-4" />
             <span>Visual Effects</span>
           </DropdownMenuItem>
 
           {/* Backup */}
           <DropdownMenuItem onClick={() => setShowDataManagement(true)}>
-            <i className="fi fi-rr-database mr-2 h-4 w-4"></i>
+            <DatabaseIcon aria-hidden="true" className="mr-2 h-4 w-4" />
             <span>Backup</span>
           </DropdownMenuItem>
 
@@ -199,7 +210,7 @@ export function ProfileMenu() {
 
           {/* About */}
           <DropdownMenuItem onClick={() => setShowAbout(true)}>
-            <i className="fi fi-rr-info mr-2 h-4 w-4"></i>
+            <InfoIcon aria-hidden="true" className="mr-2 h-4 w-4" />
             <span>About</span>
           </DropdownMenuItem>
 
@@ -208,12 +219,12 @@ export function ProfileMenu() {
           {/* Sign In / Sign Out */}
           {isSignedIn ? (
             <DropdownMenuItem onClick={handleSignOut}>
-              <i className="fi fi-rr-sign-out-alt mr-2 h-4 w-4"></i>
+              <LogOutIcon aria-hidden="true" className="mr-2 h-4 w-4" />
               <span>Sign out</span>
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={handleSignIn}>
-              <i className="fi fi-rr-sign-in-alt mr-2 h-4 w-4"></i>
+              <LogInIcon aria-hidden="true" className="mr-2 h-4 w-4" />
               <span>Sign in</span>
             </DropdownMenuItem>
           )}

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-// import { Download, FileText, Eye } from 'lucide-react'; // Removed Lucide imports
+import { DownloadIcon, EyeIcon, FileIcon } from 'lucide-react';
 import { LocalNotebook, LocalSource } from '@/services/localStorageService';
 import { Note } from '@/hooks/useNotes';
 import { FlashcardDeck } from '@/types/flashcard';
@@ -88,7 +88,7 @@ const ExportDialog: React.FC<ExportDialogProps> = ({
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <i className="fi fi-rr-file h-5 w-5"></i>
+            <FileIcon aria-hidden="true" className="h-5 w-5" />
             Export Notebook
           </DialogTitle>
           <DialogDescription>
@@ -198,7 +198,7 @@ const ExportDialog: React.FC<ExportDialogProps> = ({
                 onClick={() => setShowPreview(!showPreview)}
                 className="text-xs"
               >
-                <i className="fi fi-rr-eye h-3 w-3 mr-1"></i>
+                <EyeIcon aria-hidden="true" className="h-3 w-3 mr-1" />
                 {showPreview ? 'Hide' : 'Show'} Preview
               </Button>
             </div>
@@ -218,7 +218,7 @@ const ExportDialog: React.FC<ExportDialogProps> = ({
             Cancel
           </Button>
           <Button onClick={handleExport} disabled={!hasContent}>
-            <i className="fi fi-rr-download h-4 w-4 mr-2"></i>
+            <DownloadIcon aria-hidden="true" className="h-4 w-4 mr-2" />
             Export Markdown
           </Button>
         </DialogFooter>

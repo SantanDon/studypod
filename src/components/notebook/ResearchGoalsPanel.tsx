@@ -1,3 +1,15 @@
+import {
+  CheckIcon,
+  CornerDownRightIcon,
+  FileTextIcon,
+  GoalIcon,
+  LoaderCircleIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SquareCheckIcon,
+  TrashIcon,
+  XIcon,
+} from 'lucide-react';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useResearchGoals, ResearchGoal } from '@/hooks/useResearchGoals';
 import { Button } from '@/components/ui/button';
@@ -152,14 +164,14 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
               {!isCompleted && (
                 <Button size="sm" variant="ghost" onClick={() => handleComplete(goal)} title="Mark complete" className="h-6 w-6 p-0 text-gray-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-md">
-                  <i className="fi fi-rr-check text-[10px]"></i>
+                  <CheckIcon aria-hidden="true" size="1em" className="text-[10px]" />
                 </Button>
               )}
               <Button size="sm" variant="ghost" onClick={() => handleAddChild(goal.id)} title="Add child goal" className="h-6 w-6 p-0 text-gray-400 hover:text-indigo-500 hover:bg-indigo-50 rounded-md">
-                <i className="fi fi-rr-plus text-[10px]"></i>
+                <PlusIcon aria-hidden="true" size="1em" className="text-[10px]" />
               </Button>
               <Button size="sm" variant="ghost" onClick={() => handleDelete(goal.id)} title="Delete" className="h-6 w-6 p-0 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-md">
-                <i className="fi fi-rr-trash text-[10px]"></i>
+                <TrashIcon aria-hidden="true" size="1em" className="text-[10px]" />
               </Button>
             </div>
           </div>
@@ -181,13 +193,13 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
             )}
             {goal.source_id && (
               <span className="text-[9px] text-gray-500 font-mono flex items-center gap-0.5">
-                <i className="fi fi-rr-document text-[8px]"></i>
+                <FileTextIcon aria-hidden="true" size="1em" className="text-[8px]" />
                 source-linked
               </span>
             )}
             {goal.linked_task_ids && goal.linked_task_ids.length > 0 && (
               <span className="text-[9px] text-gray-500 font-mono flex items-center gap-0.5">
-                <i className="fi fi-rr-checkbox text-[8px]"></i>
+                <SquareCheckIcon aria-hidden="true" size="1em" className="text-[8px]" />
                 {goal.linked_task_ids.length} task{goal.linked_task_ids.length !== 1 ? 's' : ''}
               </span>
             )}
@@ -249,12 +261,12 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
           >
             {isSynthesizing ? (
               <>
-                <i aria-hidden="true" className="fi fi-rr-spinner animate-spin mr-1"></i>
+                <LoaderCircleIcon aria-hidden="true" size="1em" className="animate-spin mr-1" />
                 Syncing...
               </>
             ) : (
               <>
-                <i aria-hidden="true" className="fi fi-rr-refresh mr-1"></i>
+                <RefreshCwIcon aria-hidden="true" size="1em" className="mr-1" />
                 Synthesize
               </>
             )}
@@ -268,7 +280,7 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
                 : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
             }`}
           >
-            <i className={`fi ${isAdding ? 'fi-rr-cross-small' : 'fi-rr-plus-small'} mr-1`}></i>
+            {isAdding ? <XIcon aria-hidden="true" size="1em" className="mr-1" /> : <PlusIcon aria-hidden="true" size="1em" className="mr-1" />}
             {isAdding ? 'Cancel' : parentGoalId ? '+ Child goal' : '+ Add goal'}
           </Button>
         </div>
@@ -278,7 +290,7 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
         <form onSubmit={handleCreate} className="bg-gradient-to-br from-gray-50/60 to-indigo-50/30 border border-indigo-100/60 p-3.5 rounded-xl space-y-3">
           {parentGoalId && (
             <div className="text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-1 rounded-md flex items-center gap-1.5">
-              <i className="fi fi-rr-corner-down-right text-[10px]"></i>
+              <CornerDownRightIcon aria-hidden="true" size="1em" className="text-[10px]" />
               Child of: <span className="font-semibold">{goals.find(g => g.id === parentGoalId)?.title}</span>
             </div>
           )}
@@ -321,13 +333,13 @@ const ResearchGoalsPanel = ({ notebookId, activeSourceId }: ResearchGoalsPanelPr
 
       {isLoading ? (
         <div className="flex items-center justify-center py-8 text-xs text-gray-400">
-          <i className="fi fi-rr-spinner animate-spin mr-2"></i>
+          <LoaderCircleIcon aria-hidden="true" size="1em" className="animate-spin mr-2" />
           Loading goals…
         </div>
       ) : filteredGoals.length === 0 ? (
         <div className="text-center py-8 px-4 border border-dashed border-gray-200 rounded-xl bg-gradient-to-br from-gray-50/40 to-indigo-50/20">
           <div className="w-10 h-10 mx-auto rounded-full bg-gradient-to-br from-indigo-100 to-purple-100 flex items-center justify-center mb-3">
-            <i className="fi fi-rr-bullseye text-indigo-500 text-base"></i>
+            <GoalIcon aria-hidden="true" size="1em" className="text-indigo-500 text-base" />
           </div>
           {filter === 'active' ? (
             <>

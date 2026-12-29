@@ -3,6 +3,7 @@
  * Configure Ultimate TTS Studio or Web Speech API for podcast generation
  */
 
+import { CircleCheckIcon, CircleXIcon, LoaderCircleIcon, MicIcon } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -182,7 +183,7 @@ const TTSProviderSettings: React.FC<TTSProviderSettingsProps> = ({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <i className="fi fi-rr-microphone-alt h-5 w-5"></i>
+            <MicIcon aria-hidden="true" className="h-5 w-5" />
             Podcast Audio Settings
           </DialogTitle>
           <DialogDescription>
@@ -248,7 +249,7 @@ const TTSProviderSettings: React.FC<TTSProviderSettingsProps> = ({
                     disabled={isChecking}
                   >
                     {isChecking ? (
-                      <i className="fi fi-rr-spinner animate-spin h-4 w-4"></i>
+                      <LoaderCircleIcon aria-hidden="true" className="animate-spin h-4 w-4" />
                     ) : (
                       'Test'
                     )}
@@ -257,13 +258,13 @@ const TTSProviderSettings: React.FC<TTSProviderSettingsProps> = ({
                 <div className="flex items-center gap-2 text-sm">
                   {connectionStatus === 'connected' && (
                     <span className="text-green-600 flex items-center gap-1">
-                      <i className="fi fi-rr-check-circle h-4 w-4"></i>
+                      <CircleCheckIcon aria-hidden="true" className="h-4 w-4" />
                       Connected
                     </span>
                   )}
                   {connectionStatus === 'disconnected' && (
                     <span className="text-red-600 flex items-center gap-1">
-                      <i className="fi fi-rr-cross-circle h-4 w-4"></i>
+                      <CircleXIcon aria-hidden="true" className="h-4 w-4" />
                       Not Connected
                     </span>
                   )}

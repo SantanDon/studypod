@@ -1,7 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-// import { AlertTriangle, RefreshCw, Home } from 'lucide-react'; // Removed Lucide imports
+import { CircleAlertIcon, HomeIcon, RefreshCwIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { isModuleLoadError, reloadAfterModuleFailure } from '@/lib/moduleLoadRecovery';
 import { hasActiveSourceUploads, subscribeUploadInterruptions } from '@/lib/sources/sourceUploadInterruption';
@@ -51,7 +51,7 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
-              <i className="fi fi-rr-exclamation h-6 w-6 text-red-600"></i>
+              <CircleAlertIcon aria-hidden="true" className="h-6 w-6 text-red-600" />
             </div>
             <CardTitle className="text-xl text-gray-900">{title}</CardTitle>
           </CardHeader>
@@ -78,13 +78,13 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
           <CardFooter className="flex justify-center gap-3">
             {resetError && (
               <Button onClick={resetError} variant="default">
-                <i className="fi fi-rr-refresh h-4 w-4 mr-2"></i>
+                <RefreshCwIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                 Try Again
               </Button>
             )}
             {showHomeButton && (
               <Button onClick={handleGoHome} variant="outline">
-                <i className="fi fi-rr-home h-4 w-4 mr-2"></i>
+                <HomeIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                 Go to Dashboard
               </Button>
             )}
@@ -97,7 +97,7 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
   return (
     <div className="flex flex-col items-center justify-center p-6 bg-gray-50 rounded-lg border border-gray-200 min-h-[200px]">
       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100 mb-3">
-        <i className="fi fi-rr-exclamation h-5 w-5 text-red-600"></i>
+        <CircleAlertIcon aria-hidden="true" className="h-5 w-5 text-red-600" />
       </div>
       <h3 className="text-sm font-medium text-gray-900 mb-1">{title}</h3>
       <p className="text-xs text-gray-600 text-center mb-4 max-w-xs">{message}</p>
@@ -116,13 +116,13 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
       <div className="flex gap-2">
         {resetError && (
           <Button onClick={resetError} size="sm" variant="default">
-            <i className="fi fi-rr-refresh h-3 w-3 mr-1"></i>
+            <RefreshCwIcon aria-hidden="true" className="h-3 w-3 mr-1" />
             Retry
           </Button>
         )}
         {showHomeButton && (
           <Button onClick={handleGoHome} size="sm" variant="outline">
-            <i className="fi fi-rr-home h-3 w-3 mr-1"></i>
+            <HomeIcon aria-hidden="true" className="h-3 w-3 mr-1" />
             Dashboard
           </Button>
         )}

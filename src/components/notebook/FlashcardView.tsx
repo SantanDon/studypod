@@ -1,3 +1,4 @@
+import { RefreshCwIcon, ThumbsDownIcon, ThumbsUpIcon, ZapIcon } from 'lucide-react';
 import React, { useState, useCallback, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -76,7 +77,7 @@ const FlashcardView: React.FC<FlashcardViewProps> = ({
     return (
       <div className="flex flex-col items-center justify-center h-64 text-center p-4">
         <div className="text-muted-foreground mb-4">
-          <i className="fi fi-rr-bolt h-12 w-12 mx-auto"></i>
+          <ZapIcon aria-hidden="true" className="h-12 w-12 mx-auto" />
         </div>
         <h3 className="text-lg font-medium text-foreground mb-2">No cards to review</h3>
         <p className="text-sm text-muted-foreground mb-4">
@@ -103,7 +104,7 @@ const FlashcardView: React.FC<FlashcardViewProps> = ({
           transition={{ duration: 0.5, delay: 0.2 }}
           className="text-green-500 dark:text-green-400 mb-4"
         >
-          <i className="fi fi-rr-thumbs-up h-12 w-12 mx-auto"></i>
+          <ThumbsUpIcon aria-hidden="true" className="h-12 w-12 mx-auto" />
         </motion.div>
         <h3 className="text-lg font-medium text-foreground mb-2">Session Complete!</h3>
         <p className="text-sm text-muted-foreground mb-4">
@@ -111,7 +112,7 @@ const FlashcardView: React.FC<FlashcardViewProps> = ({
         </p>
         <div className="flex gap-2">
           <Button variant="outline" onClick={handleRestart}>
-            <i className="fi fi-rr-refresh h-4 w-4 mr-2"></i>
+            <RefreshCwIcon aria-hidden="true" className="h-4 w-4 mr-2" />
             Review Again
           </Button>
           <Button onClick={onClose}>
@@ -245,7 +246,7 @@ const FlashcardView: React.FC<FlashcardViewProps> = ({
                 onClick={() => processReview(0, -1)}
                 disabled={isReviewing || saving}
               >
-                <i className="fi fi-rr-thumbs-down mr-2 group-hover:-translate-x-1 transition-transform"></i>
+                <ThumbsDownIcon aria-hidden="true" size="1em" className="mr-2 group-hover:-translate-x-1 transition-transform" />
                 Again
               </Button>
               <Button 
@@ -273,7 +274,7 @@ const FlashcardView: React.FC<FlashcardViewProps> = ({
                 onClick={() => processReview(5, 1)}
                 disabled={isReviewing || saving}
               >
-                <i className="fi fi-rr-thumbs-up mr-2 group-hover:translate-x-1 transition-transform"></i>
+                <ThumbsUpIcon aria-hidden="true" size="1em" className="mr-2 group-hover:translate-x-1 transition-transform" />
                 Easy
               </Button>
             </div>

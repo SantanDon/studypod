@@ -2,7 +2,7 @@ import StudioAudioCommandCard from './StudioAudioCommandCard';
 import { parseStudioAudioIntent, useStudioAudioCommands } from '@/lib/audio/studioAudioCommands';
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { Bot, List, Ellipsis, MessageSquare, Trash2, Search, Share2 } from 'lucide-react';
+import { Bot, List, Ellipsis, MessageSquare, Trash2, Search, Share2, UploadIcon } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -20,7 +20,7 @@ import { isCompatibleLocalModelSelected } from '@/config/localModelConfig';
 import { getPersonalProviderConnection } from '@/lib/ai/personalProviderContext';
 import CaptureButtons from './CaptureButtons';
 import ChatEvidenceScope, { ChatEvidenceScopeValue } from './ChatEvidenceScope';
-import { Citation, EnhancedChatMessage } from '@/types/message';
+import type { Citation, EnhancedChatMessage, GuestQuestionScope } from '@/types/message';
 import { IMMERSIVE_PROMPTS, BOOKMARK_PROMPTS, CHAT_FOLLOW_UP_PROMPTS } from '@/config/prompts';
 import { useToast } from '@/hooks/use-toast';
 import { useStore } from 'zustand';
@@ -53,6 +53,25 @@ import {
   type SourceLearningQuestionRequest,
 } from '@/lib/sources/sourceLearningQuestion';
 const ResearchFurtherDialog = lazy(() => import('./ResearchFurtherDialog'));
+
+const QuestionScope = ({ scope, titles }: {
+  scope: GuestQuestionScope;
+  titles: ReadonlyMap<string, string> | null;
+}) => {
+  // Never infer a historical selection from the current reader or citations.
+  if (!Array.isArray(scope.sourceIds) || !scope.sourceIds.every(id => typeof id === 'string')) return null;
+  let label: string;
+  if (scope.kind === 'all') {
+    label = `All ready sources · ${scope.sourceIds.length}`;
+  } else if (scope.kind === 'selected' && scope.sourceIds.length) {
+    label = titles
+      ? `Selected · ${scope.sourceIds.map(id => titles.get(id) ?? 'Source unavailable').join(', ')}`
+      : 'Selected sources';
+  } else return null;
+  return <p className="mb-1 line-clamp-2 break-words text-xs font-medium" title={label}>
+    <span className="sr-only">Question scope: </span>{label}
+  </p>;
+};
 
 const DialogLoading = () => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm">
@@ -146,6 +165,10 @@ const ListenerChat = ({
   } = useSources(notebookId);
 
   const sourcesSettled = !sourcesLoading && !sourcesFetching && !sourcesError && Array.isArray(sources);
+  const scopeTitles = useMemo(() => isGuest && sourcesSettled
+    ? new Map(sources.filter(isSourceUsableForGroundedChat)
+      .map(source => [source.id, formatDisplayTitle(source.title, 'Untitled source')]))
+    : null, [isGuest, sources, sourcesSettled]);
   const readingSourceUsable = Boolean(readingContext?.sourceId && sources?.some((source) =>
     source.id === readingContext.sourceId && isSourceUsableForGroundedChat(source)));
   const usableReadingContext = resolveUsableAudiobookReadingContext(readingContext, readingSourceUsable);
@@ -673,7 +696,9 @@ const ListenerChat = ({
                {/* Chat Messages */}
                 {(messages.length > 0 || pendingUserMessage || showAiLoading || failedMessage) && <div className="mb-6 space-y-4">
                     {messages.map((msg, index) => <div key={msg.id} className={`group flex ${isUserMessage(msg) ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`${isUserMessage(msg) ? 'max-w-xs lg:max-w-md px-4 py-2 bg-blue-600 text-white rounded-lg' : 'w-full'}`}>
+                        <div className={`${isUserMessage(msg) ? 'min-w-0 max-w-xs lg:max-w-md px-4 py-2 bg-blue-600 text-white rounded-lg' : 'w-full'}`}>
+                          {isGuest && isUserMessage(msg) && msg.questionScope &&
+                            <QuestionScope scope={msg.questionScope} titles={scopeTitles} />}
                           <div className={isUserMessage(msg) ? '' : 'prose prose-gray dark:prose-invert max-w-none text-gray-800 dark:text-gray-200'}>
                             <MarkdownRenderer
                               question={index > 0 && isUserMessage(messages[index - 1])
@@ -760,12 +785,12 @@ const ListenerChat = ({
     <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 overflow-hidden bg-background dark:bg-background">
           <div className="text-center mb-8">
             <div className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center bg-gray-100 dark:bg-muted">
-              <i className="fi fi-rr-upload h-8 w-8 text-slate-600 dark:text-slate-400"></i>
+              <UploadIcon aria-hidden="true" className="h-8 w-8 text-slate-600 dark:text-slate-400" />
             </div>
             <h2 className="text-xl font-medium text-gray-900 dark:text-foreground mb-2">Add a source to get started</h2>
             <p className="mb-4 text-sm text-muted-foreground">Add a file, paste text, or share a link, then ask questions about it.</p>
             <Button onClick={openSourceImport}>
-              <i className="fi fi-rr-upload h-4 w-4 mr-2"></i>
+              <UploadIcon aria-hidden="true" className="h-4 w-4 mr-2" />
               Add a source
             </Button>
           </div>

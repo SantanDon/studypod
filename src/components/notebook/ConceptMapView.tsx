@@ -1,3 +1,4 @@
+import { LoaderCircleIcon, MapIcon, Maximize2Icon, Minimize2Icon, SparklesIcon } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -133,8 +134,8 @@ const ConceptMapView: React.FC<ConceptMapViewProps> = ({
       <Card className="flex items-center justify-center h-[500px] bg-card">
         <div className="flex flex-col items-center gap-3 text-muted-foreground">
           <div className="relative">
-            <i className="fi fi-rr-spinner h-10 w-10 animate-spin text-primary"></i>
-            <i className="fi fi-rr-sparkles h-4 w-4 absolute -top-1 -right-1 text-yellow-500 animate-pulse"></i>
+            <LoaderCircleIcon aria-hidden="true" className="h-10 w-10 animate-spin text-primary" />
+            <SparklesIcon aria-hidden="true" className="h-4 w-4 absolute -top-1 -right-1 text-yellow-500 animate-pulse" />
           </div>
           <p className="text-sm font-medium">Generating magic map...</p>
         </div>
@@ -146,7 +147,7 @@ const ConceptMapView: React.FC<ConceptMapViewProps> = ({
     return (
       <Card className="flex items-center justify-center h-[500px] bg-card">
         <div className="text-center text-muted-foreground">
-          <i className="fi fi-rr-map h-12 w-12 mx-auto mb-3 opacity-50"></i>
+          <MapIcon aria-hidden="true" className="h-12 w-12 mx-auto mb-3 opacity-50" />
           <p className="font-medium">No concept map available</p>
         </div>
       </Card>
@@ -179,7 +180,7 @@ const ConceptMapView: React.FC<ConceptMapViewProps> = ({
         
         <Panel position="top-right" className="flex gap-2 m-4">
           <Button variant="outline" size="icon" onClick={toggleFullscreen} className="bg-background/80 backdrop-blur-sm shadow-sm ring-1 ring-white/10">
-            {isFullscreen ? <i className="fi fi-rr-compress"></i> : <i className="fi fi-rr-expand"></i>}
+            {isFullscreen ? <Minimize2Icon aria-hidden="true" size="1em" /> : <Maximize2Icon aria-hidden="true" size="1em" />}
           </Button>
         </Panel>
 

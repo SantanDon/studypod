@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-// import { Copy, ClipboardPaste, AlertTriangle } from 'lucide-react'; // Removed Lucide imports
+import { CircleAlertIcon, ClipboardIcon, CopyIcon } from 'lucide-react';
 import { useTextPaste } from '@/hooks/useTextPaste';
 
 interface CopiedTextDialogProps {
@@ -91,7 +91,7 @@ const CopiedTextDialog = ({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
-            <i className="fi fi-rr-copy h-5 w-5 text-purple-600"></i>
+            <CopyIcon aria-hidden="true" className="h-5 w-5 text-purple-600" />
             <span>Add Copied Text</span>
           </DialogTitle>
         </DialogHeader>
@@ -135,7 +135,7 @@ const CopiedTextDialog = ({
                 onClick={handlePasteFromClipboard}
                 className="flex items-center space-x-1"
               >
-                <i className="fi fi-rr-clipboard h-4 w-4"></i>
+                <ClipboardIcon aria-hidden="true" className="h-4 w-4" />
                 <span>Paste from Clipboard</span>
               </Button>
             </div>
@@ -156,7 +156,7 @@ const CopiedTextDialog = ({
 
           {validationWarning && (
             <div className="flex items-start space-x-2 p-3 bg-amber-50 border border-amber-200 rounded-md">
-              <i className="fi fi-rr-exclamation h-4 w-4 text-amber-600 mt-0.5 flex-shrink-0"></i>
+              <CircleAlertIcon aria-hidden="true" className="h-4 w-4 text-amber-600 mt-0.5 flex-shrink-0" />
               <p className="text-sm text-amber-800">{validationWarning}</p>
             </div>
           )}

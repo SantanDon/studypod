@@ -1,3 +1,4 @@
+import { FilePenLineIcon } from 'lucide-react';
 import { useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AuthContext } from '@/contexts/AuthContextInstance';
@@ -61,7 +62,7 @@ export default function SaveToDocumentButton({ content, notebookId }: SaveToDocu
       className="flex items-center space-x-1 text-gray-600 hover:text-blue-700 dark:text-gray-400 dark:hover:text-blue-300"
       data-testid="save-to-document"
     >
-      <i className="fi fi-rr-document-signed h-3 w-3" />
+      <FilePenLineIcon aria-hidden="true" className="h-3 w-3" />
       <span className="text-xs">{isCreating ? 'Creating…' : 'Create document'}</span>
     </Button>
   );

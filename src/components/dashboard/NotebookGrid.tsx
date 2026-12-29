@@ -1,3 +1,4 @@
+import { CheckIcon, ChevronDownIcon, ListChecksIcon, XIcon } from 'lucide-react';
 import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import NotebookCard from './NotebookCard';
@@ -174,7 +175,7 @@ const NotebookGrid = () => {
               if (isSelectionMode) setSelectedIds([]);
             }}
           >
-            <i aria-hidden="true" className={`fi ${isSelectionMode ? 'fi-rr-cross-small' : 'fi-rr-list-check'} hidden sm:inline`}></i>
+            {isSelectionMode ? <XIcon aria-hidden="true" size="1em" className="hidden sm:inline" /> : <ListChecksIcon aria-hidden="true" size="1em" className="hidden sm:inline" />}
             {isSelectionMode ? 'Cancel' : 'Select'}
           </Button>
 
@@ -182,17 +183,17 @@ const NotebookGrid = () => {
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline" aria-label={`Sort notebooks: ${sortBy}`} className="min-h-11 gap-1 rounded-lg px-2 sm:gap-2 sm:px-3">
                 {sortBy}
-                <i aria-hidden="true" className="fi fi-rr-angle-down text-xs text-muted-foreground"></i>
+                <ChevronDownIcon aria-hidden="true" size="1em" className="text-xs text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem onClick={() => setSortBy('Most recent')} className="flex min-h-11 items-center justify-between">
                 Most recent
-                {sortBy === 'Most recent' && <i className="fi fi-rr-check h-4 w-4"></i>}
+                {sortBy === 'Most recent' && <CheckIcon aria-hidden="true" className="h-4 w-4" />}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSortBy('Title')} className="flex min-h-11 items-center justify-between">
                 Title
-                {sortBy === 'Title' && <i className="fi fi-rr-check h-4 w-4"></i>}
+                {sortBy === 'Title' && <CheckIcon aria-hidden="true" className="h-4 w-4" />}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -226,7 +227,7 @@ const NotebookGrid = () => {
                     : 'bg-white border-gray-300'
                 }`}>
                   {selectedIds.includes(notebook.id) && (
-                    <i className="fi fi-rr-check text-white text-xs"></i>
+                    <CheckIcon aria-hidden="true" size="1em" className="text-white text-xs" />
                   )}
                 </div>
               </div>

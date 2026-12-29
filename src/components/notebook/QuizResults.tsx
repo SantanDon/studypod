@@ -1,3 +1,13 @@
+import {
+  ArrowLeftIcon,
+  BookOpenIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  ClockIcon,
+  RotateCcwIcon,
+  TargetIcon,
+  TrophyIcon,
+} from 'lucide-react';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -46,7 +56,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900">Quiz Complete!</h2>
           <Button variant="ghost" size="sm" onClick={onClose}>
-            <i aria-hidden="true" className="fi fi-rr-arrow-left h-4 w-4 mr-2"></i>
+            <ArrowLeftIcon aria-hidden="true" className="h-4 w-4 mr-2" />
             Back to Studio
           </Button>
         </div>
@@ -62,10 +72,10 @@ const QuizResults: React.FC<QuizResultsProps> = ({
                   score >= 70 ? 'bg-green-100' : score >= 50 ? 'bg-yellow-100' : 'bg-red-100'
                 )}
               >
-                <i className={cn(
-                  'fi fi-rr-trophy h-10 w-10',
+                <TrophyIcon aria-hidden="true" className={cn(
+                  'h-10 w-10',
                   score >= 70 ? 'text-green-600' : score >= 50 ? 'text-yellow-600' : 'text-red-600'
-                )}></i>
+                )} />
               </div>
               <div className="text-5xl font-bold mb-2">
                 <span className={color}>{score}%</span>
@@ -82,7 +92,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
             <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-200">
               <div className="text-center">
                 <div className="flex items-center justify-center space-x-2 mb-1">
-                  <i className="fi fi-rr-check-circle h-4 w-4 text-green-500"></i>
+                  <CircleCheckIcon aria-hidden="true" className="h-4 w-4 text-green-500" />
                   <span className="text-2xl font-bold text-gray-900">
                     {correctCount}
                   </span>
@@ -91,7 +101,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
               </div>
               <div className="text-center">
                 <div className="flex items-center justify-center space-x-2 mb-1">
-                  <i className="fi fi-rr-target h-4 w-4 text-blue-500"></i>
+                  <TargetIcon aria-hidden="true" className="h-4 w-4 text-blue-500" />
                   <span className="text-2xl font-bold text-gray-900">
                     {quiz.questions.length}
                   </span>
@@ -100,7 +110,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
               </div>
               <div className="text-center">
                 <div className="flex items-center justify-center space-x-2 mb-1">
-                  <i className="fi fi-rr-clock h-4 w-4 text-gray-500"></i>
+                  <ClockIcon aria-hidden="true" className="h-4 w-4 text-gray-500" />
                   <span className="text-2xl font-bold text-gray-900">
                     {formatTime(totalTime)}
                   </span>
@@ -112,7 +122,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
 
           <div>
             <h3 className="font-semibold text-gray-900 mb-3 flex items-center">
-              <i aria-hidden="true" className="fi fi-rr-book-alt h-4 w-4 mr-2"></i>
+              <BookOpenIcon aria-hidden="true" className="h-4 w-4 mr-2" />
               Question Breakdown
             </h3>
             <div className="space-y-3">
@@ -136,9 +146,9 @@ const QuizResults: React.FC<QuizResultsProps> = ({
                         )}
                       >
                         {result.isCorrect ? (
-                          <i className="fi fi-rr-check-circle h-4 w-4 text-green-600"></i>
+                          <CircleCheckIcon aria-hidden="true" className="h-4 w-4 text-green-600" />
                         ) : (
-                          <i className="fi fi-rr-cross-circle h-4 w-4 text-red-600"></i>
+                          <CircleXIcon aria-hidden="true" className="h-4 w-4 text-red-600" />
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -180,7 +190,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
           {incorrectResults.length > 0 && (
             <Card className="p-4 bg-amber-50 border-amber-200">
               <h3 className="font-semibold text-amber-800 mb-2 flex items-center">
-                <i aria-hidden="true" className="fi fi-rr-target h-4 w-4 mr-2"></i>
+                <TargetIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                 Areas to Improve
               </h3>
               <p className="text-sm text-amber-700 mb-3">
@@ -217,7 +227,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({
             Close
           </Button>
           <Button onClick={onRetry}>
-            <i aria-hidden="true" className="fi fi-rr-rotate-left h-4 w-4 mr-2"></i>
+            <RotateCcwIcon aria-hidden="true" className="h-4 w-4 mr-2" />
             Retry Quiz
           </Button>
         </div>

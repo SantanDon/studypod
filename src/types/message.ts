@@ -6,6 +6,13 @@ export interface MessageSegment {
 
 export type ChatRole = "system" | "user" | "assistant";
 
+// Snapshot the search scope, never source titles or text. Citations separately
+// identify which passages supported the answer.
+export interface GuestQuestionScope {
+  kind: 'all' | 'selected';
+  sourceIds: string[];
+}
+
 export interface Citation {
   // citation ids can come from external systems — allow string or number
   citation_id: number | string;
@@ -34,6 +41,7 @@ export interface Citation {
  */
 export interface EnhancedChatMessage {
   id: string;
+  questionScope?: GuestQuestionScope;
   notebook_id?: string;
   session_id?: string;
   message: {

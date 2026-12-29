@@ -7,7 +7,7 @@ import { Slider } from '@/components/ui/slider';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-// import { Brain, Zap, AlertCircle, Play, Loader2 } from 'lucide-react'; // Removed Lucide imports
+import { BrainIcon, CircleAlertIcon, LoaderCircleIcon, PlayIcon, ZapIcon } from 'lucide-react';
 import { QuestionDifficulty, QuestionType } from '@/types/quiz';
 import { cn } from '@/lib/utils';
 
@@ -60,13 +60,13 @@ const QuizSelector: React.FC<QuizSelectorProps> = ({
   return (
     <Card className="p-5">
       <div className="flex items-center space-x-2 mb-4">
-        <i className="fi fi-rr-brain h-5 w-5 text-blue-600"></i>
+        <BrainIcon aria-hidden="true" className="h-5 w-5 text-blue-600" />
         <h3 className="font-semibold text-gray-900">Quiz Settings</h3>
       </div>
 
       {sourcesCount === 0 && (
         <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg flex items-start space-x-2">
-          <i className="fi fi-rr-exclamation h-4 w-4 text-amber-600 dark:text-amber-500 mt-0.5 flex-shrink-0"></i>
+          <CircleAlertIcon aria-hidden="true" className="h-4 w-4 text-amber-600 dark:text-amber-500 mt-0.5 flex-shrink-0" />
           <p className="text-sm text-amber-700 dark:text-amber-400">
             Add some sources to your notebook before generating a quiz.
           </p>
@@ -75,7 +75,7 @@ const QuizSelector: React.FC<QuizSelectorProps> = ({
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-lg flex items-start space-x-2">
-          <i className="fi fi-rr-exclamation h-4 w-4 text-red-600 dark:text-red-500 mt-0.5 flex-shrink-0"></i>
+          <CircleAlertIcon aria-hidden="true" className="h-4 w-4 text-red-600 dark:text-red-500 mt-0.5 flex-shrink-0" />
           <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
         </div>
       )}
@@ -217,12 +217,12 @@ const QuizSelector: React.FC<QuizSelectorProps> = ({
         >
           {isGenerating ? (
             <>
-              <i className="fi fi-rr-spinner h-4 w-4 mr-2 animate-spin"></i>
+              <LoaderCircleIcon aria-hidden="true" className="h-4 w-4 mr-2 animate-spin" />
               Generating Quiz...
             </>
           ) : (
             <>
-              <i className="fi fi-rr-play h-4 w-4 mr-2"></i>
+              <PlayIcon aria-hidden="true" className="h-4 w-4 mr-2" />
               Start Quiz
             </>
           )}
@@ -230,7 +230,7 @@ const QuizSelector: React.FC<QuizSelectorProps> = ({
 
         {sourcesCount > 0 && (
           <p className="text-xs text-gray-500 text-center">
-            <i className="fi fi-rr-bolt h-3 w-3 inline mr-1"></i>
+            <ZapIcon aria-hidden="true" className="h-3 w-3 inline mr-1" />
             Quiz will be generated from {sourcesCount} source{sourcesCount !== 1 ? 's' : ''}
           </p>
         )}

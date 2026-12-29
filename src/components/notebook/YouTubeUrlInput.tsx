@@ -1,3 +1,4 @@
+import { PlayIcon } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 import { pastedCaptions, subtitlePreview, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
@@ -229,7 +230,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
         <DialogHeader className={expanded ? "[@media(max-height:360px)]:sr-only" : undefined}>
           <DialogTitle className="flex items-center space-x-2">
             <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
-              <i className="fi fi-rr-play-alt h-5 w-5 text-red-500"></i>
+              <PlayIcon aria-hidden="true" className="h-5 w-5 text-red-500" />
             </div>
             <span className="text-xl font-semibold tracking-tight text-foreground">
               {savedVideo ? 'Add transcript' : 'Add YouTube video'}

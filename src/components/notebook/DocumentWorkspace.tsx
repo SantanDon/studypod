@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -276,7 +277,7 @@ export default function DocumentWorkspace({
     <div className="flex h-full min-h-0 flex-col bg-background" data-testid="document-workspace">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back to documents">
-          <i className="fi fi-rr-arrow-left mr-2" /> Documents
+          <ArrowLeftIcon aria-hidden="true" size="1em" className="mr-2" /> Documents
         </Button>
         <div className="min-w-0 flex-1">
           <Input

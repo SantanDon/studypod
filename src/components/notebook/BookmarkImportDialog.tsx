@@ -1,3 +1,4 @@
+import { BookmarkIcon, CloudUploadIcon, FileInputIcon, LinkIcon, LoaderCircleIcon } from 'lucide-react';
 import React, { useState, useRef } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -176,7 +177,7 @@ const BookmarkImportDialog = ({
       <DialogContent className="max-w-2xl bg-white border border-gray-100 shadow-2xl rounded-2xl p-6">
         <DialogHeader className="pb-4 border-b border-gray-50">
           <DialogTitle className="flex items-center space-x-2 text-xl font-semibold text-gray-900">
-            <i className="fi fi-rr-bookmark text-indigo-600 text-2xl"></i>
+            <BookmarkIcon aria-hidden="true" size="1em" className="text-indigo-600 text-2xl" />
             <span>Import Bookmarks & Tweet Seeds</span>
           </DialogTitle>
           <DialogDescription className="text-sm text-gray-500 mt-1">
@@ -192,10 +193,10 @@ const BookmarkImportDialog = ({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
           <TabsList className="grid grid-cols-2 bg-gray-50/80 p-1 rounded-xl">
             <TabsTrigger value="paste" className="rounded-lg py-2.5 text-sm font-medium transition-all data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <i className="fi fi-rr-link mr-2"></i>Paste URLs
+              <LinkIcon aria-hidden="true" size="1em" className="mr-2" />Paste URLs
             </TabsTrigger>
             <TabsTrigger value="file" className="rounded-lg py-2.5 text-sm font-medium transition-all data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <i className="fi fi-rr-file-import mr-2"></i>Twitter Archive JS/JSON
+              <FileInputIcon aria-hidden="true" size="1em" className="mr-2" />Twitter Archive JS/JSON
             </TabsTrigger>
           </TabsList>
 
@@ -252,7 +253,7 @@ const BookmarkImportDialog = ({
                 
                 <div className="flex flex-col items-center space-y-3">
                   <div className="p-3 bg-indigo-50 text-indigo-600 rounded-full">
-                    <i className="fi fi-rr-cloud-upload text-3xl"></i>
+                    <CloudUploadIcon aria-hidden="true" size="1em" className="text-3xl" />
                   </div>
                   {fileName ? (
                     <div className="space-y-1">
@@ -290,7 +291,7 @@ const BookmarkImportDialog = ({
           >
             {isImporting ? (
               <span className="flex items-center space-x-2">
-                <i className="fi fi-rr-spinner animate-spin"></i>
+                <LoaderCircleIcon aria-hidden="true" size="1em" className="animate-spin" />
                 <span>Deep-diving...</span>
               </span>
             ) : activeTab === 'paste' ? (

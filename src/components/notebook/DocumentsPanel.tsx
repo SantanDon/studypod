@@ -1,3 +1,4 @@
+import { ArrowLeftIcon, CopyPlusIcon, FilePlusIcon, FileTextIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -126,7 +127,7 @@ export default function DocumentsPanel({
     <div className="flex h-full min-h-0 flex-col bg-background" data-testid="documents-panel">
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
         <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close documents">
-          <i className="fi fi-rr-arrow-left mr-2" /> Studio
+          <ArrowLeftIcon aria-hidden="true" size="1em" className="mr-2" /> Studio
         </Button>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">Document Workspace</h2>
@@ -145,7 +146,7 @@ export default function DocumentsPanel({
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => setShowTemplates((value) => !value)}>
-                  <i className="fi fi-rr-add-document mr-2" /> New document
+                  <FilePlusIcon aria-hidden="true" size="1em" className="mr-2" /> New document
                 </Button>
                 <Button
                   size="sm"
@@ -153,7 +154,7 @@ export default function DocumentsPanel({
                   disabled={!activeSource?.content?.trim() || isCreating}
                   onClick={handleCreateFromActiveSource}
                 >
-                  <i className="fi fi-rr-copy-alt mr-2" /> Editable copy
+                  <CopyPlusIcon aria-hidden="true" size="1em" className="mr-2" /> Editable copy
                 </Button>
               </div>
             </div>
@@ -198,7 +199,7 @@ export default function DocumentsPanel({
             ) : filteredDocuments.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-10 text-center">
                 <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-muted">
-                  <i className="fi fi-rr-document text-lg text-muted-foreground" />
+                  <FileTextIcon aria-hidden="true" size="1em" className="text-lg text-muted-foreground" />
                 </div>
                 <h3 className="text-sm font-semibold">No working documents yet</h3>
                 <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">Create one from a template or open a source and make an editable copy.</p>

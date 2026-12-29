@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-// import { Trash2, Save, X, Wand2 } from "lucide-react"; // Removed Lucide imports
+import { SaveIcon, TrashIcon, WandSparklesIcon, XIcon } from 'lucide-react';
 import { Note } from "@/hooks/useNotes";
 import MarkdownRenderer from "@/components/chat/MarkdownRenderer";
 import { Citation, MessageSegment } from "@/types/message";
@@ -126,7 +126,7 @@ const NoteEditor = ({
                 </Button>
               )}
               <Button variant="ghost" size="sm" onClick={onCancel} aria-label="Close note">
-                <i className="fi fi-rr-cross h-4 w-4"></i>
+                <XIcon aria-hidden="true" className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -162,7 +162,7 @@ const NoteEditor = ({
                   disabled={isLoading}
                   className="text-red-600 hover:text-red-700"
                 >
-                  <i className="fi fi-rr-trash h-4 w-4 mr-2"></i>
+                  <TrashIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                   Delete
                 </Button>
               )}
@@ -195,7 +195,7 @@ const NoteEditor = ({
             {note ? "Edit Note" : "New Note"}
           </h3>
           <Button variant="ghost" size="sm" onClick={handleCancelEdit} aria-label="Close note">
-            <i className="fi fi-rr-cross h-4 w-4"></i>
+            <XIcon aria-hidden="true" className="h-4 w-4" />
           </Button>
         </div>
 
@@ -214,7 +214,7 @@ const NoteEditor = ({
               onClick={handleGenerateTitle}
               disabled={isGeneratingTitle}
             >
-              <i className="fi fi-rr-magic-wand h-4 w-4 mr-2"></i>
+              <WandSparklesIcon aria-hidden="true" className="h-4 w-4 mr-2" />
               {isGeneratingTitle ? "Generating..." : "Generate Title"}
             </Button>
           )}
@@ -245,7 +245,7 @@ const NoteEditor = ({
                 disabled={isLoading}
                 className="text-red-600 hover:text-red-700"
               >
-                <i className="fi fi-rr-trash h-4 w-4 mr-2"></i>
+                <TrashIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                 Delete
               </Button>
             )}
@@ -256,7 +256,7 @@ const NoteEditor = ({
             size="sm"
             title="Save note (Ctrl+S or ⌘S)"
           >
-            <i aria-hidden="true" className="fi fi-rr-disk h-4 w-4 mr-2"></i>
+            <SaveIcon aria-hidden="true" className="h-4 w-4 mr-2" />
             {isLoading ? "Saving..." : "Save"}
           </Button>
         </div>

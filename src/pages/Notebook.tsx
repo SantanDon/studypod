@@ -1,3 +1,4 @@
+import { ArrowLeftIcon, CircleAlertIcon } from 'lucide-react';
 import { NotebookSourceImport } from '@/components/notebook/NotebookSourceImport';
 import { GuestBanner } from '@/components/auth/AuthPrompt';
 import { useNotebookLayout } from '@/hooks/useNotebookLayout';
@@ -83,7 +84,7 @@ const Notebook = () => {
       <main className="h-screen w-screen flex flex-col items-center justify-center bg-background text-foreground px-4 text-center">
         <div className="max-w-md p-8 rounded-2xl bg-card border border-border shadow-xl backdrop-blur-md flex flex-col items-center space-y-6 animate-in fade-in zoom-in-95 duration-200">
           <div className="w-16 h-16 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-2">
-            <i className="fi fi-rr-exclamation text-3xl"></i>
+            <CircleAlertIcon aria-hidden="true" size="1em" className="text-3xl" />
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">Notebook unavailable</h1>
           <p className="text-muted-foreground text-sm max-w-xs leading-relaxed">
@@ -101,7 +102,7 @@ const Notebook = () => {
             to="/"
             className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm hover:opacity-90 active:scale-95 transition-all shadow-md"
           >
-            <i className="fi fi-rr-arrow-left mr-2"></i>
+            <ArrowLeftIcon aria-hidden="true" size="1em" className="mr-2" />
             Return to Dashboard
           </Link>
         </div>

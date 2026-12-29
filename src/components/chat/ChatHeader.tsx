@@ -1,3 +1,4 @@
+import { CirclePlayIcon, RefreshCwIcon } from 'lucide-react';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { TutorSelector } from '../notebook/TutorSelector';
@@ -104,7 +105,7 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
                   }
                   className="bg-red-600 hover:bg-red-700 text-white h-8 px-3 text-xs flex items-center space-x-2 shadow-sm"
                 >
-                  <i className="fi fi-rr-play-circle h-3 w-3"></i>
+                  <CirclePlayIcon aria-hidden="true" className="h-3 w-3" />
                   <span className="font-bold">Watch & Chat</span>
                 </Button>
               )}
@@ -116,11 +117,9 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
                   disabled={isDeletingChatHistory || isChatDisabled}
                   className="flex items-center space-x-2"
                 >
-                  <i
-                    className={`fi fi-rr-refresh h-4 w-4 ${
+                  <RefreshCwIcon aria-hidden="true" className={`h-4 w-4 ${
                       isDeletingChatHistory ? 'animate-spin' : ''
-                    }`}
-                  ></i>
+                    }`} />
                   <span>{isDeletingChatHistory ? 'Clear' : 'Clear Chat'}</span>
                 </Button>
               )}

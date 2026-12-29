@@ -3,14 +3,16 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateAIResponse, validateCitations } from '@/lib/extraction/contentValidator';
+import { localStorageService } from '@/services/localStorageService';
+import { generateAIResponse } from '@/services/chatAiService';
 import { isPracticeContext, isPracticeRequest, localLearningSystemPrompt } from '@/lib/chat/localLearningGuidance';
 import type { EnhancedChatMessage } from '@/types/message';
 import { clearPersonalProviderConnection, connectPersonalProvider } from '@/lib/ai/personalProviderContext';
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn(), send: vi.fn(), getMessages: vi.fn(), localContext: vi.fn(), saveLocalTurn: vi.fn(), localCompletion: vi.fn(), localEnabled: false }));
-vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: { id: 'qa-owner' } }) }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ session: { access_token: 'test-session' } }) }));
-vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ guestId: undefined }) }));
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), send: vi.fn(), getMessages: vi.fn(), localContext: vi.fn(), saveLocalTurn: vi.fn(), localCompletion: vi.fn(), localEnabled: false, guest: false }));
+vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: mocks.guest ? null : { id: 'qa-owner' } }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ session: mocks.guest ? null : { access_token: 'test-session' } }) }));
+vi.mock('@/hooks/useGuest', () => ({ useGuest: () => ({ guestId: mocks.guest ? 'guest' : undefined }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/services/apiService', () => ({ ApiService: { sendChatMessage: mocks.send, getChatMessages: mocks.getMessages, getLocalChatContext: mocks.localContext, saveLocalChatTurn: mocks.saveLocalTurn } }));
 vi.mock('@/services/chatAiService', () => ({ generateAIResponse: vi.fn() }));
@@ -32,6 +34,7 @@ function failure(status: number, code: string | undefined, message: string) {
   return Object.assign(new Error(message), { status, code });
 }
 beforeEach(() => {
+  mocks.guest = false;
   mocks.localEnabled = false;
   mocks.toast.mockReset();
   mocks.send.mockReset();
@@ -46,6 +49,50 @@ beforeEach(() => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
 });
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); clearPersonalProviderConnection(); vi.restoreAllMocks(); });
+
+describe('guest question scope', () => {
+  beforeEach(() => {
+    mocks.guest = true;
+    vi.mocked(generateAIResponse).mockReset();
+    localStorage.clear();
+  });
+  afterEach(() => localStorage.clear());
+  const request = { notebookId: draft.notebookId, role: 'user' as const, content: 'Cells use energy' };
+  const source = { notebook_id: draft.notebookId, type: 'text', title: 'Cells', content: 'Cells use energy.', processing_status: 'completed' } as const;
+  it('remembers each search separately across reloads without guessing older scopes', async () => {
+    const first = localStorageService.createSource(source);
+    const second = localStorageService.createSource({ ...source, title: 'Life' });
+    const failed = localStorageService.createSource({ ...source, processing_status: 'failed' });
+    localStorageService.createChatMessage({ notebook_id: draft.notebookId, message: 'Older', response: 'Original' });
+    const view = setup();
+    await act(async () => {
+      await view.result.current.sendMessageAsync(request);
+      await view.result.current.sendMessageAsync({ ...request, sourceIds: [second.id] });
+      await expect(view.result.current.sendMessageAsync({ ...request, sourceIds: [first.id, failed.id] })).rejects.toThrow('unavailable');
+    });
+    await waitFor(() => expect(view.result.current.messages).toHaveLength(6));
+    view.unmount();
+    const reloaded = setup();
+    await waitFor(() => expect(reloaded.result.current.messages).toHaveLength(6));
+    expect(reloaded.result.current.messages.map(message => message.questionScope)).toEqual([
+      undefined, undefined,
+      { kind: 'all', sourceIds: expect.arrayContaining([first.id, second.id]) }, undefined,
+      { kind: 'selected', sourceIds: [second.id] }, undefined,
+    ]);
+    expect(reloaded.result.current.messages[2].questionScope?.sourceIds).toHaveLength(2);
+    expect(generateAIResponse).not.toHaveBeenCalled();
+  });
+  it('records the selected scope for a model-assisted guest question', async () => {
+    mocks.localEnabled = true;
+    vi.mocked(generateAIResponse).mockResolvedValueOnce('Cells use energy.');
+    const { id } = localStorageService.createSource(source);
+    const view = setup();
+    await act(async () => { await view.result.current.sendMessageAsync({ ...request, sourceIds: [id] }); });
+    await waitFor(() => expect(view.result.current.messages).toHaveLength(2));
+    expect(view.result.current.messages[0].questionScope).toEqual({ kind: 'selected', sourceIds: [id] });
+    expect(generateAIResponse).toHaveBeenCalledOnce();
+  });
+});
 
 describe('signed-in passage search without a model', () => {
   const disabled = { configured: false, available: false };

@@ -68,8 +68,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        'heading': ['"Space Grotesk"', 'system-ui', 'sans-serif'],
-        'body': ['"Source Sans 3"', 'system-ui', 'sans-serif'],
+        'heading': ['"Space Grotesk Variable"', 'system-ui', 'sans-serif'],
+        'body': ['"Source Sans 3 Variable"', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",

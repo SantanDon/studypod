@@ -1,7 +1,7 @@
 import { StudyIcon } from "@/components/StudyIcon";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
-// import { Plus, MoreVertical, Trash2, Edit, Loader2, CheckCircle, XCircle, Upload } from "lucide-react"; // Removed Lucide imports
+import { ArrowLeftIcon, CircleAlertIcon, CircleCheckIcon, CircleXIcon, FilePenLineIcon, LoaderCircleIcon, PencilIcon, PlusIcon, RefreshCwIcon, SearchIcon, TrashIcon, UploadIcon, XIcon } from 'lucide-react';
 import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -201,19 +201,19 @@ const SourcesSidebar = ({
   const renderProcessingStatus = (status: string) => {
     switch (status) {
       case "uploading":
-        return <i aria-hidden="true" className="fi fi-rr-upload h-4 w-4 animate-pulse text-blue-500"></i>;
+        return <UploadIcon aria-hidden="true" className="h-4 w-4 animate-pulse text-blue-500" />;
       case "extracting":
       case "processing":
       case "indexing":
-        return <i aria-hidden="true" className="fi fi-rr-spinner h-4 w-4 animate-spin text-blue-500"></i>;
+        return <LoaderCircleIcon aria-hidden="true" className="h-4 w-4 animate-spin text-blue-500" />;
       case "completed":
-        return <i aria-hidden="true" className="fi fi-rr-check-circle h-4 w-4 text-green-500"></i>;
+        return <CircleCheckIcon aria-hidden="true" className="h-4 w-4 text-green-500" />;
       case "degraded":
-        return <i aria-hidden="true" className="fi fi-rr-exclamation h-4 w-4 text-amber-500"></i>;
+        return <CircleAlertIcon aria-hidden="true" className="h-4 w-4 text-amber-500" />;
       case "failed":
-        return <i aria-hidden="true" className="fi fi-rr-cross-circle h-4 w-4 text-red-500"></i>;
+        return <CircleXIcon aria-hidden="true" className="h-4 w-4 text-red-500" />;
       case "pending":
-        return <i aria-hidden="true" className="fi fi-rr-spinner h-4 w-4 animate-pulse text-gray-500"></i>;
+        return <LoaderCircleIcon aria-hidden="true" className="h-4 w-4 animate-pulse text-gray-500" />;
       default:
         return null;
     }
@@ -445,7 +445,7 @@ const SourcesSidebar = ({
       && first > 0 && last >= first;
     const originBack = returnToCitationOrigin && onReturnToCitationOrigin && (
       <Button variant="ghost" onClick={handleReturnToCitationOrigin} className={isVideoPassage ? "min-h-11 shrink-0 gap-2 px-2 text-sm" : "min-h-11 px-2 text-sm"}>
-        {isVideoPassage && <i aria-hidden="true" className="fi fi-rr-arrow-left" />}
+        {isVideoPassage && <ArrowLeftIcon aria-hidden="true" size="1em" />}
         Back to {returnToCitationOrigin === 'chat' ? 'Chat' : 'Studio'}
       </Button>
     );
@@ -459,7 +459,7 @@ const SourcesSidebar = ({
             </h2>
             {isVideoPassage && originBack ? originBack : (
               <Button variant="ghost" onClick={handleBackToSources} aria-label="Back to source list" className="min-h-11 min-w-11 shrink-0 p-2 [&_svg]:!w-6 [&_svg]:!h-6">
-                <i aria-hidden="true" className="fi fi-rr-arrow-left h-6 w-6"></i>
+                <ArrowLeftIcon aria-hidden="true" className="h-6 w-6" />
               </Button>
             )}
           </div>
@@ -510,14 +510,14 @@ const SourcesSidebar = ({
             className="min-h-11 gap-2 rounded-full border-border bg-background px-4 font-medium text-foreground hover:bg-muted"
             onClick={openSourceImport}
           >
-            <i aria-hidden="true" className="fi fi-rr-plus text-sm"></i>
+            <PlusIcon aria-hidden="true" size="1em" className="text-sm" />
             Add
           </Button>
         </div>
 
         <div className="mt-3 flex gap-2">
           <div className="relative min-w-0 flex-1">
-            <i aria-hidden="true" className="fi fi-rr-search absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs"></i>
+            <SearchIcon aria-hidden="true" size="1em" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs" />
             <input
               type="text"
               aria-label="Search sources"
@@ -533,7 +533,7 @@ const SourcesSidebar = ({
                 onClick={() => setSearchQuery("")} 
                 className="absolute right-0 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-gray-600 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-gray-300"
               >
-                <i aria-hidden="true" className="fi fi-rr-cross-small"></i>
+                <XIcon aria-hidden="true" size="1em" />
               </button>
             )}
           </div>
@@ -648,7 +648,7 @@ const SourcesSidebar = ({
                         onClick={() => handleCreateEditableDocument(source)}
                         disabled={!source.content?.trim() || isCreatingDocument}
                       >
-                        <i aria-hidden="true" className="fi fi-rr-document-signed h-4 w-4 mr-2"></i>
+                        <FilePenLineIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                         Create editable document
                       </ContextMenuItem>
                       {!needsTranscript(source) && (getSourceProcessingStatus(source) === "failed" || (
@@ -663,21 +663,21 @@ const SourcesSidebar = ({
                           onClick={() => handleRetrySource(source)}
                           disabled={retryingSourceId === source.id}
                         >
-                          <i aria-hidden="true" className={"fi fi-rr-refresh h-4 w-4 mr-2 " + (retryingSourceId === source.id ? "animate-spin" : "")}></i>
+                          <RefreshCwIcon aria-hidden="true" className={"h-4 w-4 mr-2 " + (retryingSourceId === source.id ? "animate-spin" : "")} />
                           {source.type === "ebook" && getSourceProcessingStatus(source) === "pending"
                             ? "Enable keyword chat"
                             : source.content?.trim() ? "Retry indexing" : "Retry / replace source"}
                         </ContextMenuItem>
                       )}
                       <ContextMenuItem onClick={() => handleRenameSource(source)}>
-                        <i aria-hidden="true" className="fi fi-rr-edit h-4 w-4 mr-2"></i>
+                        <PencilIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                         Rename source
                       </ContextMenuItem>
                       <ContextMenuItem
                         onClick={() => handleRemoveSource(source)}
                         className="text-red-600 focus:text-red-600"
                       >
-                        <i aria-hidden="true" className="fi fi-rr-trash h-4 w-4 mr-2"></i>
+                        <TrashIcon aria-hidden="true" className="h-4 w-4 mr-2" />
                         Remove source
                       </ContextMenuItem>
                     </ContextMenuContent>
@@ -731,7 +731,7 @@ const SourcesSidebar = ({
                             >
                               {importingUrls[item.url] ? (
                                 <>
-                                  <i aria-hidden="true" className="fi fi-rr-spinner h-3 w-3 animate-spin mr-1"></i>
+                                  <LoaderCircleIcon aria-hidden="true" className="h-3 w-3 animate-spin mr-1" />
                                   Adding...
                                 </>
                               ) : (

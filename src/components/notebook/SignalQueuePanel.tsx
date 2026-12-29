@@ -1,3 +1,18 @@
+import {
+  CalendarClockIcon,
+  CheckIcon,
+  LinkedinIcon,
+  LoaderCircleIcon,
+  MegaphoneIcon,
+  MessageSquareIcon,
+  MessagesSquareIcon,
+  PencilIcon,
+  PlusIcon,
+  ShareIcon,
+  TrashIcon,
+  TwitterIcon,
+  XIcon,
+} from 'lucide-react';
 import React, { useState } from 'react';
 import { useSignalQueue, SignalQueueItem } from '@/hooks/useSignalQueue';
 import { Button } from '@/components/ui/button';
@@ -137,15 +152,15 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
   const getPlatformConfig = (platform: string) => {
     switch (platform) {
       case 'linkedin':
-        return { color: 'bg-blue-50 text-blue-700 border-blue-100', icon: 'fi fi-brands-linkedin', name: 'LinkedIn' };
+        return { color: 'bg-blue-50 text-blue-700 border-blue-100', icon: LinkedinIcon, name: 'LinkedIn' };
       case 'twitter':
-        return { color: 'bg-slate-50 text-slate-800 border-slate-200', icon: 'fi fi-brands-twitter', name: 'X / Twitter' };
+        return { color: 'bg-slate-50 text-slate-800 border-slate-200', icon: TwitterIcon, name: 'X / Twitter' };
       case 'reddit':
-        return { color: 'bg-orange-50 text-orange-700 border-orange-100', icon: 'fi fi-brands-reddit', name: 'Reddit' };
+        return { color: 'bg-orange-50 text-orange-700 border-orange-100', icon: MessagesSquareIcon, name: 'Reddit' };
       case 'threads':
-        return { color: 'bg-pink-50 text-pink-700 border-pink-100', icon: 'fi fi-rr-comment', name: 'Threads' };
+        return { color: 'bg-pink-50 text-pink-700 border-pink-100', icon: MessageSquareIcon, name: 'Threads' };
       default:
-        return { color: 'bg-gray-50 text-gray-700 border-gray-100', icon: 'fi fi-rr-share', name: 'Social' };
+        return { color: 'bg-gray-50 text-gray-700 border-gray-100', icon: ShareIcon, name: 'Social' };
     }
   };
 
@@ -155,7 +170,7 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-5 border border-gray-100 shadow-sm rounded-2xl">
         <div>
           <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <i className="fi fi-rr-share-square text-indigo-600"></i>
+            <ShareIcon aria-hidden="true" size="1em" className="text-indigo-600" />
             <span>Sovereign Signal Queue</span>
           </h2>
           <p className="text-sm text-gray-500 mt-0.5">
@@ -166,7 +181,7 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
           onClick={() => setIsAddingNew(!isAddingNew)} 
           className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
         >
-          <i className={`fi ${isAddingNew ? 'fi-rr-cross' : 'fi-rr-plus'} mr-2`}></i>
+          {isAddingNew ? <XIcon aria-hidden="true" size="1em" className="mr-2" /> : <PlusIcon aria-hidden="true" size="1em" className="mr-2" />}
           {isAddingNew ? 'Cancel' : 'Add Social Post'}
         </Button>
       </div>
@@ -306,13 +321,13 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
         {/* List of queue items */}
         {isLoading ? (
           <div className="flex flex-col items-center justify-center p-12 space-y-2">
-            <i className="fi fi-rr-spinner animate-spin text-indigo-600 text-2xl"></i>
+            <LoaderCircleIcon aria-hidden="true" size="1em" className="animate-spin text-indigo-600 text-2xl" />
             <span className="text-sm text-gray-500">Loading social signal queue...</span>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-12 text-center">
             <div className="p-4 bg-gray-50 text-gray-400 rounded-full mb-3">
-              <i className="fi fi-rr-megaphone text-3xl"></i>
+              <MegaphoneIcon aria-hidden="true" size="1em" className="text-3xl" />
             </div>
             <p className="text-sm font-bold text-gray-700">No posts in this queue</p>
             <p className="text-xs text-gray-400 max-w-sm mt-1">
@@ -331,13 +346,13 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
                   <div className="flex justify-between items-center">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 ${platform.color}`}>
-                        <i className={platform.icon}></i>
+                        <platform.icon aria-hidden="true" size="1em" />
                         {platform.name}
                       </span>
 
                       {item.scheduled_for && (
                         <span className="text-xs bg-indigo-50/50 text-indigo-600 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
-                          <i className="fi fi-rr-calendar-clock"></i>
+                          <CalendarClockIcon aria-hidden="true" size="1em" />
                           {new Date(item.scheduled_for).toLocaleString()}
                         </span>
                       )}
@@ -385,7 +400,7 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
                             className="rounded-lg h-7 w-7 p-0 text-gray-400 hover:text-gray-600 hover:bg-gray-100"
                             title="Edit content"
                           >
-                            <i className="fi fi-rr-edit text-sm"></i>
+                            <PencilIcon aria-hidden="true" size="1em" className="text-sm" />
                           </Button>
                           <Button 
                             size="sm" 
@@ -394,7 +409,7 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
                             className="rounded-lg h-7 w-7 p-0 text-gray-400 hover:text-red-600 hover:bg-red-50"
                             title="Delete"
                           >
-                            <i className="fi fi-rr-trash text-sm"></i>
+                            <TrashIcon aria-hidden="true" size="1em" className="text-sm" />
                           </Button>
                         </>
                       )}
@@ -425,7 +440,7 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
                           onClick={() => handleStatusChange(item, 'approved')}
                           className="h-7 text-xs rounded-lg text-green-700 border-green-100 bg-green-50/20 hover:bg-green-50"
                         >
-                          <i className="fi fi-rr-check mr-1.5"></i>
+                          <CheckIcon aria-hidden="true" size="1em" className="mr-1.5" />
                           Approve Post
                         </Button>
                       )}
@@ -436,7 +451,7 @@ const SignalQueuePanel = ({ notebookId }: SignalQueuePanelProps) => {
                           onClick={() => handleStatusChange(item, 'posted')}
                           className="h-7 text-xs rounded-lg text-blue-700 border-blue-100 bg-blue-50/20 hover:bg-blue-50"
                         >
-                          <i className="fi fi-rr-share mr-1.5"></i>
+                          <ShareIcon aria-hidden="true" size="1em" className="mr-1.5" />
                           Publish Manually
                         </Button>
                       )}
