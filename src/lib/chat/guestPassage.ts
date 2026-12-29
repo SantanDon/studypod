@@ -96,6 +96,7 @@ function inflections(query: string[]) {
     if (/(?:[sxz]|[cs]h)$/u.test(base)) variants.push(base + 'es');
     if (base.endsWith('e')) variants.push(stem + 'ation', stem + 'ion');
     const root = base.replace(/(?:ed|ing|ation)$/u, '');
+    if (root.length === 3 && base.endsWith('ing')) variants.push(root + 'e');
     if (root.length >= 4 && root !== base) variants.push(root, root + 'e', root + 'ed', root + 'ing', root + 'al');
     if (root !== base && root.endsWith('t') && root.length >= 4) variants.push(root + 'ion');
     for (const variant of variants) if (!forms.has(variant)) forms.set(variant, word);
@@ -216,6 +217,33 @@ function sourceRelation(question: string, forms: Map<string, string>) {
 // A near match on the subject alone cannot establish its requested attribute.
 // Check the cited text itself, including when cue extraction shortened it.
 const colourValue = /\b(?:black|white|gr[ae]y|red|orange|yellow|green|blue|purple|pink|brown|cyan|magenta|violet|indigo|turquoise|teal|scarlet|crimson|maroon|navy|gold|golden|silver|beige|ivory|amber|transparent|colou?rless)\b|#[0-9a-f]{3,8}\b/iu;
+const metalValue = /\b(?:alumini?um|brass|bronze|chromium|cobalt|copper|gold|iron|lead|magnesium|mercury|nickel|platinum|silver|steel|tin|titanium|zinc)\b/iu;
+
+// A quotation defining X as Y must state that relationship in order.
+// For associations with a category, find a value linked to the topic
+// instead of ranking the words "associated with" or a book attribution.
+function requestedRelation(question: string) {
+  const definition = question.match(/\b(?:defining|defines?|describing|describes?) (.+?) as (.+)/iu);
+  const pair = question.match(/^(?:what|which) (metal|colou?r) (?:is|was) (?:associated|paired|linked|connected) with (.+?)(?: (?:in|from) .+? (?:story|tale|account|book|report|example))?[?？]?$/iu);
+  const target = definition?.[1] ?? pair?.[2];
+  if (!target || question.length > 1200) return;
+  // Only tokenized letters and numbers from the request enter the pattern.
+  const topic = tokens(target.replace(/^(?:an?|the) /iu, '')).join(' ');
+  const meaning = tokens(definition?.[2] ?? '').join(' ');
+  if (!topic || (definition && !meaning)) return;
+  const subject = terms(topic + ' ' + meaning);
+  const value = pair?.[1].toLowerCase() === 'metal' ? metalValue : colourValue;
+  const link = '(?:(?:is |was |are |were )?(?:associated|linked|paired|connected) with|to be|for|made of|is|was) (?:the |an? )?';
+  const statement = definition
+    ? '\\b' + topic + ' (?:(?:is|was|are|were|means?) (?:nothing (?:else )?than )?|(?:is |was )?defined as )' + meaning + '\\b'
+    : '(?:' + value.source + ') ' + link + topic + '\\b|\\b' + topic + ' ' + link + '(?:' + value.source + ')';
+  const pattern = new RegExp(statement, 'iu');
+  return {
+    subject,
+    accepts: (text: string) => !questionEnd.test(text) && text.split(/[;.!?]/u).some(clause =>
+      !/\b(?:not|never|neither|isn['’]t)\b/iu.test(clause) && pattern.test(tokens(clause).join(' '))),
+  };
+}
 const placeValue = /\b(?:[Ii]n|[Aa]t|[Ff]rom|[Nn]ear|[Oo]utside|city of|town of|village of|country of|province of)\s+(?:the\s+)?\p{Lu}[\p{L}’-]+|^(?!The\b|This\b|That\b|It\b)\p{Lu}[\p{L}’-]+\s+(?:made|built|produced|founded|created|manufactured)\b/u;
 
 const outcomes = new Set(['won', 'win', 'wins', 'winner', 'winners', 'victorious']);
@@ -373,11 +401,18 @@ function durationOf(question: string) {
   const subject = terms(question.replace(durationRequest, '')).filter(word =>
     !modifiers.has(word) && !/^(?:last|take|will|must|need|want|wants|wanted)$/u.test(word));
   const forms = inflections(subject);
-  return {
-    subject,
-    accepts: (text: string) => text.replace(cueMarks, '').split(clauseBreak).some(clause => {
-      const words = tokens(clause).map(word => forms.get(word) ?? word);
-      if (!subject.every(term => words.includes(term) || (term === 'stay' && words.includes('leave')))) return false;
+  const unit = question.match(/^how many (\p{L}+)/iu)?.[1].toLowerCase();
+  const normalize = (text: string) => tokens(text).map(word => forms.get(word) ?? word);
+  const accepts = (text: string) => {
+    // Only an immediate answer beginning with a quantity can inherit a
+    // topic from a question. Keep the speaker attribution out of the topic.
+    const prompt = unit && text.match(/^(.*?\bhow many (\p{L}+)[^?]*\?)["”]?\s*(?:(?:said|asked)\b[^.!?]{0,120}\.\s*)?(?=["“])/isu);
+    const context = prompt && prompt[2].toLowerCase() === unit ? normalize(prompt[1]) : [];
+    const answer = context.length && prompt ? text.slice(prompt[0].length) : text;
+    return answer.replace(cueMarks, '').split(clauseBreak).some((clause, i) => {
+      const words = normalize(clause);
+      if (!subject.every(term => words.includes(term) || context.includes(term) || (term === 'stay' && words.includes('leave')))) return false;
+      if (context.length && (i || !subject.some(term => words.includes(term)))) return false;
       if (timeRange.test(clause)) return true;
       return words.some((word, index) => {
         if (!/^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)$/u.test(word)) return false;
@@ -385,12 +420,14 @@ function durationOf(question: string) {
         if (!/^(?:\d+|an?|half)$/u.test(amount) && !amountWords.has(amount)) return false;
         let start = index - 1;
         while (start > 0 && amountWords.has(words[start - 1])) start--;
+        if (context.length && (start || word.replace(/s$/u, '') !== unit?.replace(/s$/u, ''))) return false;
         if (/^(?:in|within|after|before|every)$/u.test(words[start - 1])) return false;
         return words[start - 1] === 'for'
           || !/^(?:before|after|later|early|earlier|late|ago|prior|away|ahead|notice)$/u.test(words[index + 1]);
       });
-    }),
+    });
   };
+  return { subject, accepts };
 }
 
 // For a physical measurement, a quantity must belong to the right family
@@ -436,10 +473,18 @@ function measurementOf(question: string, phrase: string[]) {
 // something at a location do not establish where to purchase it.
 function requestedPlace(question: string, forms: Map<string, string>) {
   if (!/^where\b/iu.test(question)) return;
-  const direct = question.toLowerCase().match(/^where (?:can|could|should|must|do|did|are|will|would) (?:i|we|you|they) (\p{L}+)\s+(.+)/u);
-  const action = direct && !modifiers.has(direct[1]) ? direct[1] : undefined;
-  const object = action && direct ? terms(direct[2].split(/\s+(?:for|after|before|if|when|unless|during|instead of)\s+/u)[0])
+  const direct = question.match(/^[Ww]here (?:can|could|should|must|do|does|did|are|will|would) (?:[Ii]|we|you|they|he|she|the \p{L}+|(\p{L}[\p{L}’'-]*(?: \p{Lu}[\p{L}’'-]*){0,3})) (?:suggest |recommend )?(\p{L}+)\s+(.+)/u);
+  const actor = tokens(direct?.[1] ?? '');
+  const verb = direct?.[2].toLowerCase();
+  const action = verb && !modifiers.has(verb) ? verb : undefined;
+  const object = action && direct ? terms(direct[3].toLowerCase().split(/(?:^|\s+)(?:for|after|before|if|when|unless|during|instead of)\s+/u)[0])
     .filter(term => !modifiers.has(term)) : [];
+  // An action such as "find" can also be a generic search instruction
+  // and therefore absent from the ranking vocabulary.
+  const verbForms = action && !forms.has(action) ? inflections([action]) : undefined;
+  if (action === 'go') {
+    for (const word of ['depart', 'departed', 'travel', 'travelled', 'traveled']) forms.set(word, action);
+  }
   // A completed item can be identified simply by its head noun in a
   // submission instruction. Keep topic qualifiers unless the source
   // itself establishes them elsewhere in the same document.
@@ -453,8 +498,13 @@ function requestedPlace(question: string, forms: Map<string, string>) {
     for (const word of ['leave', 'left', 'put', 'place', 'placed']) if (!forms.has(word)) forms.set(word, action);
   }
   const supports = (text: string, preceding: string) => text.replace(cueMarks, '').split(clauseBreak).some(clause => {
-    const words = tokens(clause).map(word => forms.get(word) ?? word);
+    const words = tokens(clause).map(word => forms.get(word) ?? verbForms?.get(word) ?? word);
     if (action && !words.includes(action) && !(action === 'return' && words.includes('leave'))) return false;
+    if (action && actor.length) {
+      const before = words.slice(0, words.indexOf(action));
+      while (/^(?:i|we|let|s|can|could|did|will|had|has|\p{L}+ly)$/u.test(before.at(-1) ?? '')) before.pop();
+      if (!actor.every((name, i) => name === before[before.length - actor.length + i])) return false;
+    }
     if (!required.every(term => words.includes(term))) return false;
     if (submission && !object.slice(1, -1).every(term => words.includes(term) || tokens(preceding).includes(term))) return false;
     if (/\b(?:not|never|cannot|nowhere|don['’]t|can['’]t)\b/iu.test(clause)) return false;
@@ -547,7 +597,8 @@ function requestedFact(question: string, phrase: string[]) {
         return words.some((word, i) => (/^\d+$/u.test(word) || amountWords.has(word))
           && (words[i - 1] === 'aged' || words[i - 1] === 'age'
             || (words[i - 1] === 'of' && words[i - 2] === 'age')
-            || (/^(?:years?|months?)$/u.test(words[i + 1]) && words[i + 2] === 'old')));
+            || (/^(?:years?|months?)$/u.test(words[i + 1]) && (words[i + 2] === 'old'
+              || (words[i + 2] === 'of' && words[i + 3] === 'age')))));
       },
     };
   }
@@ -624,7 +675,7 @@ function hasList(excerpt: string, list: NonNullable<ReturnType<typeof requestedL
   });
 }
 
-type Span = { from: number; to: number; start: number; end: number };
+type Span = { from: number; to: number; start: number; end: number; response?: boolean };
 
 function cueTime(line: string) {
   return cueStart.exec(line)?.[1].split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
@@ -721,7 +772,7 @@ function requestedSpeech(question: string) {
 
 // Dialogue sometimes repeats a question for clarification before giving
 // the answer. Preserve all the intervening words and source coordinates.
-function* withDialogue(spans: Iterable<Span>, text: string, role?: string): Generator<Span> {
+function* withDialogue(spans: Iterable<Span>, text: string, role?: string, prompt?: 'why' | 'duration'): Generator<Span> {
   let previous: Span | undefined;
   let question: Span | undefined;
   let exchange: Span | undefined;
@@ -739,6 +790,21 @@ function* withDialogue(spans: Iterable<Span>, text: string, role?: string): Gene
       }
       question = span;
     } else {
+      // In dialogue the topic may only appear in the question. Keep one
+      // short attribution between a matching prompt and the quoted answer.
+      if (prompt && question && prior && span.from - prior.to <= 2 && span.end - question.start <= 1200
+        && (prompt === 'why' ? /\bwhy\b/iu : /\bhow many\b/iu).test(text.slice(question.start, question.end))) {
+        if (prior === question && line.length < 160 && /\b(?:said|asked|answered|replied)\b/iu.test(line) && !/["“]/u.test(line)) {
+          yield span;
+          continue;
+        }
+        if (/["“]/u.test(line) && (prompt === 'duration' || causalLink.test(line)
+          || /\bif\b[^.!?]*\b(?:would|could|should|will|must)\b/iu.test(line))) {
+          yield { ...span, start: question.start, from: question.from, response: true };
+          exchange = question = undefined;
+          continue;
+        }
+      }
       if (exchange && question && span.from === question.to && /^\s*(?:he|she|they) (?:said|asked)\.$/iu.test(line)) {
         yield span;
         continue;
@@ -909,7 +975,8 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const rawPhrase = terms(normalise(topic || (counted ? counted[1] + ' ' + counted[2] : request))
     .replace(/\b(?:too|so|very)\s+(?:much|many)\b/giu, ' '));
   const speech = requestedSpeech(requestText);
-  const direct = speech ?? requestedOrigin(question);
+  const predicate = requestedRelation(question);
+  const direct = speech ?? requestedOrigin(question) ?? predicate;
   const fact = direct ?? requestedFact(question, rawPhrase);
   const meaning = rawPhrase.find(word => ['call', 'mean', 'define', 'label', 'describe'].includes(word));
   const focus = meaning && rawPhrase.filter(word => word !== meaning).at(-1);
@@ -935,6 +1002,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const requiredField = qualifier ? terms(qualifier[1] + ' ' + qualifier[2]).filter(term => query.includes(term)) : [];
   const field = head ? terms(head[1]).filter(term => query.includes(term)) : [];
   const why = /^why\b/iu.test(question);
+  const prompt = why ? 'why' : durationRequest.test(question) && /^how many\b/iu.test(question) ? 'duration' : undefined;
   const route = /^where\b.*\b(?:go|went|gone|going|travel|move|return|depart)\b/iu.test(question);
   // In "During ..., what ...?" the setting supports the search, but the
   // words the learner asks about should carry more weight than the setting.
@@ -996,7 +1064,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     let pending: { start: number; citation: Citation; shortReply?: boolean } | undefined;
     const spans = passageSpans(lines, byLine);
     const passages = !byLine && speech ? speechSpans(spans, content)
-      : byLine || fact ? spans : withDialogue(spans, content, role);
+      : byLine || (fact && !prompt) ? spans : withDialogue(spans, content, role, prompt);
     for (const span of passages) {
       const index = span.to;
       const line = content.slice(span.start, span.end);
@@ -1005,7 +1073,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       const adjacent = prior && prior.to >= span.from - 1;
       const response = !byLine && prior && span.from - prior.to === 2 && !questionEnd.test(line)
         && questionEnd.test(content.slice(Math.max(prior.start, prior.end - 8), prior.end));
-      const before = adjacent || response ? previous : [];
+      const before = !span.response && (adjacent || response) ? previous : [];
       // Printed dialogue places speakers in separate paragraphs. Only cross
       // one blank line for a clear response, never for a new topic or cue.
       const last = pending;
@@ -1126,7 +1194,9 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         const weight = weights.get(term) || 0;
         return sum + (literal.has(term) ? 2 : 1) + weight * (term === primaryName || focusTerms.includes(term) ? 1.5 : 1);
       }, 0);
-      const width = matchWidth(lineTerms, matched);
+      // Equivalent definitions can include extra linking words. Prefer the
+      // first complete statement over a compressed restatement later on.
+      const width = predicate ? 1 : matchWidth(lineTerms, matched);
       const subjectPair = query.length > 2 && words.has(query[0]) && words.has(query[1]);
       // A weak extra word far from the rest of the phrase shouldn't be
       // enough to move the answer to a different sentence or speaker.
@@ -1140,10 +1210,10 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         && /\b(?:said|replied|answered|explained)\b/iu.test(line)
         && /\b(?:for|because|since)\s+(?:I|we)\b/u.test(line);
       const score = support + (direction === 1 ? support / matched.length : 0)
-        + (personalReason ? support / 2 : 0)
+        + (why && span.response ? support : personalReason ? support / 2 : 0)
         + (hasDestination ? support : 0)
         + Number(subjectPair) + Number(words.has(query[0])) + repetition * 10
-        + Number(containsPhrase) + Number(definition && joined)
+        + Number(!predicate && containsPhrase) + Number(definition && joined)
         + (mentionsSpeaker ? 2 : 0) + (explainsTopic ? 1 : 0)
         - (byLine ? 0 : 0.5 * Math.log(width) + Math.min(12, spread * 0.5))
         - Math.min(2, leadIn / 20) - (index < body ? 2 : 0);
@@ -1175,7 +1245,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       if (list && !hasList(quote.excerpt, list)) continue;
       const citation = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type, ...quote };
-      if (!direct && (!byLine || (why && quote.chunk_lines_to === index + 1))) {
+      if (!direct && !span.response && (!byLine || (why && quote.chunk_lines_to === index + 1))) {
         pending = { citation, start: byLine ? content.indexOf(quote.excerpt, first.start) : first.start };
       }
       ranked.push({ score, citation });
@@ -1183,5 +1253,13 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       if (ranked.length > capacity) ranked.pop();
     }
   }
-  return { supported: ranked.map(({ citation }, index) => ({ ...citation, citation_id: index + 1 })), related };
+  // Do not take a description of an ongoing action as an explanation.
+  // Check only after a following sentence has had a chance to supply it.
+  const ongoing = why && /\b(?:is|are|was|were)\b.*\b\p{L}+ing\b/iu.test(question);
+  const candidates = ongoing ? ranked.filter(({ citation }) => matchTerms(citation.excerpt ?? '')
+    .some(term => !modifiers.has(term) && !query.includes(term))) : ranked;
+  return {
+    supported: candidates.map(({ citation }, index) => ({ ...citation, citation_id: index + 1 })),
+    related: candidates.length ? related : ranked[0]?.citation ?? related,
+  };
 }

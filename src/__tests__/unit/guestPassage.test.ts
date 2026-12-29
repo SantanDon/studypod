@@ -10,6 +10,55 @@ function searchTranscript(question: string, content: string) {
   return findGuestPassage(question, [{ id: 'video', title: 'Transcript', type: 'youtube', content }]);
 }
 
+it('requires the same actor, action, object and location for a purchase', () => {
+  const question = 'Where did Mira buy the lantern?';
+  const other = 'Mira took the lantern from a crate. Mira said Tomas bought the lantern in York.';
+  expect(search(question, other)).toBeUndefined();
+  expect(search(question.toLowerCase(), other)).toBeUndefined();
+  expect(search('Where did the diver buy the lantern?', 'The diver took the lantern from a crate.')).toBeUndefined();
+  const answer = 'Mira purchased the lantern at the trading post.';
+  expect(search(question, other + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
+it('distinguishes a definition from discussions and reversed claims', () => {
+  const question = 'Find the quote defining momentum as mass times velocity.';
+  const other = 'Momentum was discussed alongside mass times velocity. Mass times velocity is momentum.';
+  expect(search(question, other)).toBeUndefined();
+  expect(search(question, 'Momentum is not mass times velocity.')).toBeUndefined();
+  const answer = 'Momentum is defined as mass times velocity.';
+  expect(search(question, other + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
+it('ties a category value to the requested group', () => {
+  const question = 'Which metal is associated with the divers?';
+  expect(search(question, 'The divers traded with sailors. Copper is associated with the sailors.')).toBeUndefined();
+  expect(search(question, 'Wood is associated with the divers.')).toBeUndefined();
+  expect(search(question, 'Copper is associated with the divers.')).toBeDefined();
+});
+
+it('distinguishes reaching an age from an interval', () => {
+  const question = 'At what age do apprentices graduate?';
+  expect(search(question, 'Apprentices graduate after four years.')).toBeUndefined();
+  expect(search(question, 'Apprentices graduate at twenty years of age.')).toBeDefined();
+});
+
+it('keeps a why question with the immediate explanation across a short attribution', () => {
+  const scene = 'The sailors were lowering the sails.';
+  const answer = '“Why are you lowering the sails?”\n\nRae said nothing. “Because a storm is coming,” said Kit.';
+  expect(search('Why were the sailors lowering the sails?', scene)).toBeUndefined();
+  expect(search('Why were the sailors lowering the sails?', scene + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
+it('borrows the activity only from a matching duration prompt with an immediate answer', () => {
+  const question = 'How many hours of practice did Rosa have on Monday?';
+  const prompt = '“How many hours of practice?” asked Ben.\n\n';
+  const answer = '“Three hours on Monday,” said Rosa.';
+  expect(search(question, prompt + answer)).toMatchObject({ excerpt: prompt + answer });
+  expect(search(question, prompt.replace('practice', 'travel') + answer)).toBeUndefined();
+  expect(search(question, prompt + answer.replace('hours', 'minutes'))).toBeUndefined();
+  expect(search(question, prompt + '“One hour on Monday,” said Rosa.')).toBeDefined();
+});
+
 it('requires the requested subject to arise from the stated source', () => {
   const question = 'What type of damage can corrosion arise from?';
   const mention = 'The type of damage includes corrosion. Cracks can arise from fatigue.';
