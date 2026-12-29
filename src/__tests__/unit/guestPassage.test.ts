@@ -10,6 +10,87 @@ function searchTranscript(question: string, content: string) {
   return findGuestPassage(question, [{ id: 'video', title: 'Transcript', type: 'youtube', content }]);
 }
 
+it.each([
+  [
+    'Which app will the team use to map the trail?',
+    'The team will map the trail using its notes.',
+    'The team will use MapKit to map the trail.',
+  ],
+  [
+    'Which charity will sponsor the summer games?',
+    'The charity will sponsor the summer games.',
+    'Red Fox will sponsor the summer games.',
+  ],
+])('requires evidence identifying the requested entity for %s', (question, mention, answer) => {
+  expect(searchTranscript(question, '[0:13] Dan: ' + mention)).toBeUndefined();
+  expect(searchTranscript(question, '[0:13] Dan: ' + answer)?.excerpt).toContain(answer);
+});
+
+it('requires a specific category and matches a passive action to its noun form', () => {
+  const question = 'In which type of contest does everyone have a chance of being promoted?';
+  const answer = 'In an open contest each entrant has a chance of promotion.';
+  expect(search(question, 'A contest gives everyone a chance of promotion.')).toBeUndefined();
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+});
+
+it('allows a placement instruction to identify where to leave an item', () => {
+  const question = 'Where should I leave the spare keys?';
+  const answer = 'Put the spare keys inside the safe.';
+  expect(search(question, 'Check the spare keys inside the safe.')).toBeUndefined();
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+});
+
+it.each([
+  ['How wide is the walkway?', 'The walkway is five metres tall.', 'The walkway is 3 metres wide.'],
+  ['What temperature does the oven reach?', 'The oven runs for twelve minutes.', 'The oven reaches 240°C.'],
+  ['How much flour do the bakers need?', 'The bakers need flour for 30 rolls.', 'The bakers need 500 g of flour.'],
+])('requires a measurement of the requested attribute for %s', (question, wrong, answer) => {
+  expect(searchTranscript(question, '[0:52] ' + wrong)).toBeUndefined();
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+});
+
+it('requires a reply to identify a volunteer and keeps the prompt only for a brief reply', () => {
+  const question = 'Who is checking the inventory?';
+  const prompt = '[0:05] Kai: Can someone check the inventory?';
+  const answer = "[0:12] Mira: I'll check the inventory.";
+  const brief = '[0:12] Mira: I will!';
+  expect(searchTranscript(question, prompt)).toBeUndefined();
+  expect(searchTranscript(question, prompt + '\n' + answer)).toMatchObject({
+    excerpt: answer, chunk_lines_from: 2,
+  });
+  expect(searchTranscript(question, prompt + '\n' + brief)).toMatchObject({
+    excerpt: prompt + '\n' + brief, chunk_lines_from: 1, chunk_lines_to: 2,
+  });
+  expect(searchTranscript(question, prompt + '\n[2:00] Mira: I will!')).toBeUndefined();
+});
+
+it('prefers the reason given in dialogue to a summary in the introduction', () => {
+  const summary = 'Mira left the meeting to escape a long debate.';
+  const dialogue = 'I must depart, said Mira, because I promised to help my mother.';
+  expect(search('Why did Mira leave the meeting?', summary + '\n\nCHAPTER 1\n\n' + dialogue))
+    .toMatchObject({ excerpt: dialogue });
+});
+
+it('requires the full list when the question specifies the number of names', () => {
+  const question = 'What are the names of the three peaks?';
+  const complete = 'The three peaks—Elm, Oak, and Pine—stand above the valley.';
+  expect(search(question, complete)).toMatchObject({ excerpt: complete });
+  expect(search(question, 'The three peaks—Elm, Oak—stand above the valley.')).toBeUndefined();
+});
+
+it('preserves the polarity of a condition when looking up recording instructions', () => {
+  const question = 'What should I write down if I cannot recognise a specimen?';
+  const answer = 'If you cannot identify a specimen, mark the card with a cross.';
+  expect(search(question, 'If you can identify a specimen, write its name.')).toBeUndefined();
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+});
+
+it('recognises a duration proposed by a named speaker', () => {
+  const answer = '[0:20] Mira: Let’s keep the rehearsal to fifteen minutes.';
+  expect(searchTranscript('How long did Mira want the rehearsal to last?', answer))
+    .toMatchObject({ excerpt: answer });
+});
+
 it('distinguishes exact related evidence from an answer and an unrelated notebook', () => {
   const question = 'How long is the coastal walk?';
   const intro = '[0:13] Bring a water bottle.';

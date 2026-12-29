@@ -97,6 +97,7 @@ function inflections(query: string[]) {
     if (base.endsWith('e')) variants.push(stem + 'ation', stem + 'ion');
     const root = base.replace(/(?:ed|ing|ation)$/u, '');
     if (root.length >= 4 && root !== base) variants.push(root, root + 'e', root + 'ed', root + 'ing', root + 'al');
+    if (root !== base && root.endsWith('t') && root.length >= 4) variants.push(root + 'ion');
     for (const variant of variants) if (!forms.has(variant)) forms.set(variant, word);
   }
   return forms;
@@ -343,7 +344,7 @@ function durationOf(question: string) {
   const elapsed = elapsedTime(question);
   if (elapsed) return elapsed;
   const subject = terms(question.replace(durationRequest, '')).filter(word =>
-    !modifiers.has(word) && !/^(?:last|take|will|must|need)$/u.test(word));
+    !modifiers.has(word) && !/^(?:last|take|will|must|need|want|wants|wanted)$/u.test(word));
   const forms = inflections(subject);
   return {
     subject,
@@ -360,6 +361,45 @@ function durationOf(question: string) {
         if (/^(?:in|within|after|before|every)$/u.test(words[start - 1])) return false;
         return words[start - 1] === 'for'
           || !/^(?:before|after|later|early|earlier|late|ago|prior|away|ahead|notice)$/u.test(words[index + 1]);
+      });
+    }),
+  };
+}
+
+// For a physical measurement, a quantity must belong to the right family
+// of units and be attached to the topic. Cue times and batch numbers are
+// especially common distractors in transcripts and instructions.
+function measurementOf(question: string, phrase: string[]) {
+  const property = question.match(/^(?:how |(?:at |to )?(?:what|which) (?:(?:is |was )?(?:the )?))(wide|width|tall|height|deep|depth|thick|thickness|distance|far|temperature|hot|cold|weight|heavy|mass|volume|capacity|amount|quantity)\b/iu)?.[1].toLowerCase();
+  const requested = question.match(/^how much (.+?)(?=\s+(?:do|does|did|is|was|will|must|can|should|would|for|per|in)\b|[?？]?$)/iu);
+  if (!property && !requested) return;
+  const subject = phrase.filter(term => term !== property && term !== 'much' && term !== 'weigh' && !modifiers.has(term));
+  const item = requested ? terms(requested[1]).filter(term => subject.includes(term)) : [];
+  const forms = inflections(subject);
+  const thermal = /^(?:temperature|hot|cold)$/u.test(property ?? '');
+  const distance = /^(?:wide|width|tall|height|deep|depth|thick|thickness|distance|far)$/u.test(property ?? '');
+  const axes = [['wide', 'width'], ['tall', 'height', 'high'], ['deep', 'depth'], ['thick', 'thickness'], ['distance', 'far', 'away'], ['long', 'length']];
+  const axis = axes.find(group => group.includes(property ?? ''));
+  const lengthUnits = /^(?:[cmk]?m|mm|(?:milli|centi|kilo)?met(?:er|re)s?|feet|foot|ft|inch(?:es)?|yards?|miles?)$/u;
+  const massUnits = /^(?:[mk]?g|(?:kilo|milli)?gram(?:me)?s?|kilos?|pounds?|lbs?|ounces?|oz|tonnes?|tons?)$/u;
+  const volumeUnits = /^(?:ml|cl|l|(?:milli|centi)?lit(?:er|re)s?|gallons?|cups?|pints?|tablespoons?|teaspoons?)$/u;
+  return {
+    subject,
+    accepts: (text: string) => text.replace(cueMarks, '').split(clauseBreak).some(clause => {
+      const words = tokens(clause).map(word => forms.get(word) ?? word);
+      if (!item.every(term => words.includes(term)) || !subject.some(term => words.includes(term))) return false;
+      return words.some((word, i) => {
+        if (!/^\d+$/u.test(word) && !amountWords.has(word) && word !== 'zero' && word !== 'half') return false;
+        const unit = words[i + 1];
+        if (thermal) return /^(?:degrees?|celsius|fahrenheit|kelvin|[cfk])$/u.test(unit) || /\d\s*°/u.test(clause);
+        if (distance) {
+          const direction = axes.find(group => group.includes(words[i + 2]));
+          return lengthUnits.test(unit) && (!direction || direction === axis);
+        }
+        if (/^(?:weight|heavy|mass)$/u.test(property ?? '')) return massUnits.test(unit);
+        if (/^(?:volume|capacity)$/u.test(property ?? '')) return volumeUnits.test(unit);
+        if (!massUnits.test(unit) && !volumeUnits.test(unit) && !lengthUnits.test(unit) && unit !== 'percent') return false;
+        return !item.length || words.slice(Math.max(0, i - 5), i + 6).includes(item.at(-1)!);
       });
     }),
   };
@@ -382,6 +422,9 @@ function requestedPlace(question: string, forms: Map<string, string>) {
   if (action === 'buy' || action === 'purchase') {
     for (const word of ['buy', 'bought', 'purchase', 'purchased', 'sold', 'sells', 'sell']) forms.set(word, action);
   }
+  if (object.length && action && /^(?:leave|put|place)$/u.test(action)) {
+    for (const word of ['leave', 'left', 'put', 'place', 'placed']) if (!forms.has(word)) forms.set(word, action);
+  }
   const supports = (text: string, preceding: string) => text.replace(cueMarks, '').split(clauseBreak).some(clause => {
     const words = tokens(clause).map(word => forms.get(word) ?? word);
     if (action && !words.includes(action) && !(action === 'return' && words.includes('leave'))) return false;
@@ -399,6 +442,47 @@ function requestedPlace(question: string, forms: Map<string, string>) {
     });
   });
   return { object: required, supports };
+}
+
+// "Which X will ...?" can ask for the actor or for an object used by
+// someone else. Require a description of X or a name in the relevant
+// grammatical position. Neither a speaker label nor the topic suffices.
+function requestedEntity(question: string, phrase: string[]) {
+  const kind = question.match(/^(?:in|under|for) (?:what|which) (?:kind|type|sort) of (\p{L}+)\b/iu);
+  const request = question.match(/^(?:which|what) (\p{L}+(?: \p{L}+)?) (will|would|can|could|should|must|do|does|did) (.+)/iu);
+  const category = tokens(kind?.[1] ?? request?.[1] ?? '').at(-1);
+  if (!category) return;
+  if (!phrase.includes(category) || /^(?:day|week|month|year|date|time|season|way|colou?r|shade|hue)$/u.test(category)) return;
+  const auxiliary = request?.[2].toLowerCase() ?? '';
+  const clause = tokens(request?.[3] ?? '');
+  const tool = clause.includes('use');
+  if (!tool && /^(?:do|does|did)$/u.test(auxiliary)) return;
+  const subject = phrase.filter(term => term !== auxiliary && !modifiers.has(term)
+    && !(kind && /^(?:kind|type|sort|under|being)$/u.test(term)));
+  const forms = inflections(subject);
+  const action = tool ? 'use' : clause[0] ?? '';
+  const subjectQuestion = !tool && forms.has(action) && !/^(?:the|an?|they|we|i|you|he|she|it)$/u.test(action);
+  return {
+    subject,
+    accepts: (text: string) => text.replace(cueMarks, '').split(boundary).some(sentence => {
+      const statement = sentence.trim().replace(/^\p{Lu}[\p{L}’'-]+(?:\s+\p{Lu}[\p{L}’'-]+){0,3}:\s*/u, '');
+      if (/\b(?:unknown|undecided|unnamed|unspecified|not|never|cannot)\b/iu.test(statement)) return false;
+      const parts = statement.match(/[\p{L}\p{N}]+/gu) ?? [];
+      const words = parts.map(word => forms.get(word.toLowerCase()) ?? word.toLowerCase());
+      const verb = words.indexOf(action);
+      if ((tool || subjectQuestion) && verb < 0) return false;
+      const named = (i: number) => !!parts[i] && /^\p{Lu}/u.test(parts[i])
+        && !ignored.has(words[i]) && !modifiers.has(words[i]) && !forms.has(words[i]);
+      if (tool && named(verb + 1)) return true;
+      if (subjectQuestion && (named(verb - 1) || (words[verb - 1] === auxiliary && named(verb - 2))
+        || (words[verb + 1] === 'by' && named(verb + 2)))) return true;
+      const index = words.indexOf(category);
+      if (index < 0 || (tool && index <= verb) || (subjectQuestion && index > verb)) return false;
+      const qualifier = words[index - 1];
+      return (qualifier && !ignored.has(qualifier) && !modifiers.has(qualifier) && !forms.has(qualifier))
+        || (/^(?:named|called|is|was)$/u.test(words[index + 1]) && named(index + 2));
+    }),
+  };
 }
 
 // Separate the requested fact from the subject. An announcement can match
@@ -441,9 +525,17 @@ function requestedFact(question: string, phrase: string[]) {
     };
   }
   if (/^(?:what|which) (?:is|are|was|were) the names? of\b/iu.test(question)) {
+    const subject = phrase.filter(word => !/^names?$/u.test(word));
+    const size = listCounts.indexOf(subject[0]) + 2;
+    const category = subject.slice(1).join(' ');
+    const enumeration = size >= 2 && category
+      ? new RegExp('^\\s*[:—–,-]\\s*\\p{Lu}[\\p{L}’-]+(?:\\s*(?:,\\s*(?:and\\s+)?|\\s+and\\s+)\\p{Lu}[\\p{L}’-]+){' + (size - 1) + '}', 'u')
+      : undefined;
     return {
-      subject: phrase.filter(word => !/^names?$/u.test(word)),
-      accepts: (text: string) => /\b(?:[Nn]amed|[Cc]alled|[Nn]ames? (?:is|are|was|were))\s+["“‘']?\p{Lu}[\p{L}’-]+/u.test(text),
+      subject,
+      accepts: (text: string) => /\b(?:[Nn]amed|[Cc]alled|[Nn]ames? (?:is|are|was|were))\s+["“‘']?\p{Lu}[\p{L}’-]+/u.test(text)
+        || (!!enumeration && text.toLowerCase().includes(category)
+          && enumeration.test(text.slice(text.toLowerCase().indexOf(category) + category.length))),
     };
   }
   if (/\b(?:who|which)\b/iu.test(question) && phrase.some(word => outcomes.has(word))) {
@@ -476,6 +568,7 @@ function requestedFact(question: string, phrase: string[]) {
       },
     };
   }
+  return measurementOf(question, phrase) ?? requestedEntity(question, phrase);
 }
 
 // Recognise numbered list requests independently of literal quantities in a
@@ -708,7 +801,9 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     ?? input.trim().match(/\s+(?:in|from) the (?:story|tale|account|myth|legend|book|chapter|report|interview) of (\p{Lu}[\p{L}’'-]*(?:\s+\p{Lu}[\p{L}’'-]*){0,3})[?？]?$/u);
   const requestText = attribution ? input.trim().replace(attribution[0], '') : input.trim();
   const question = requestText.replace(/^(what|who|where|when|how|why)['’]s\b/iu, '$1 is')
-    .replace(/['’]re\b/giu, ' are').replace(/['’]s\b/gu, '');
+    .replace(/['’]re\b/giu, ' are').replace(/['’]s\b/gu, '')
+    .replace(/\bwrite down\b/giu, 'write')
+    .replace(/\b(?:don['’]t|can['’]t|do not|can not) (recognise|recognize|identify)\b/giu, 'cannot $1');
   const attribute = question.trim().match(/^(?:in\s+)?(?:what|which)\s+(colou?r|shade|hue|city|town|village|country|province)\b/iu);
   const evidence = attribute && (/^(?:colou?r|shade|hue)$/iu.test(attribute[1]) ? colourValue : placeValue);
   const list = requestedList(question.trim());
@@ -768,9 +863,16 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const place = requestedPlace(question, forms);
   const actor = !fact && actorEvidence(question, forms);
   const condition = conditionalTerms(question, query, forms);
+  const recognition = condition.find(word => /^(?:recognise|recognize|identify)$/u.test(word));
+  if (recognition) {
+    for (const word of ['recognise', 'recognize', 'identify']) forms.set(word, recognition);
+  }
   const actionTerms = condition.length ? query.filter(term => !condition.includes(term)) : [];
   const instruction = actionTerms.length && question.toLowerCase().match(/^(?:what|how|where|when) (?:should|can|do|must) (?:i|we|you|they) (\p{L}+)\b/u)?.[1];
   const verb = instruction && actionTerms.includes(instruction) ? instruction : undefined;
+  if (verb === 'write' || verb === 'record') {
+    for (const word of ['write', 'record', 'mark', 'draw', 'note']) if (!forms.has(word)) forms.set(word, verb);
+  }
   const result = finalResult(question, forms);
   const relation = sourceRelation(question, forms);
   const { counts, weights } = termWeights(query, sources, forms);
@@ -790,8 +892,13 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     text.replace(cueMarks, (cue, time: string) => requestedTimes.has(time) ? cue : ''),
   ) : vocabulary;
   // “What does X mean?” is commonly answered with “X means ...”.
-  const matchTerms = (text: string) => passageTerms(normalise(condition.includes('missing')
-    ? text.replace(/\b(?:fallen|fell|falls?)\s+off\b/giu, 'missing') : text)).map(word => forms.get(word) ?? word);
+  const departure = why && query.includes('leave');
+  const matchTerms = (text: string) => {
+    if (condition.includes('missing')) text = text.replace(/\b(?:fallen|fell|falls?)\s+off\b/giu, 'missing');
+    if (condition.includes('cannot')) text = text.replace(/\b(?:don['’]t|can['’]t|do not|can not)\b/giu, 'cannot');
+    if (departure) text = text.replace(/\b(?:depart(?:s|ed)?|retire[ds]?|go\s+now|go\s+away)\b/giu, 'leave');
+    return passageTerms(normalise(text)).map(word => forms.get(word) ?? word);
+  };
   const ranked: { score: number; citation: Citation }[] = [];
   let related: Citation | undefined;
   let relatedScore = 0;
@@ -944,7 +1051,13 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       // A new name in the second sentence can mark a change of subject.
       // Prefer the named subject followed by its own description.
       const leadIn = joined && !byLine && primaryName && !before.includes(primaryName) ? before.length : 0;
+      // A speaker's own explanation is more direct evidence of motive
+      // than commentary mentioning the same event.
+      const personalReason = why && primaryName && current.includes(primaryName)
+        && /\b(?:said|replied|answered|explained)\b/iu.test(line)
+        && /\b(?:for|because|since)\s+(?:I|we)\b/u.test(line);
       const score = support + (direction === 1 ? support / matched.length : 0)
+        + (personalReason ? support / 2 : 0)
         + (hasDestination ? support : 0)
         + Number(subjectPair) + Number(words.has(query[0])) + repetition * 10
         + Number(containsPhrase) + Number(definition && joined)
@@ -958,6 +1071,19 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         && /\S\s+\b(?:exactly|approximately|nearly|about|around|uses?|contains?|total of)\s*$/u.test(lines[index - 1] || '');
       const quote = byLine ? quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, matched, matchTerms)
         : { excerpt, chunk_lines_from: first.from + 1, chunk_lines_to: index + 1 };
+      // A prompt asking for information is not itself evidence. Preserve
+      // a terse, explicitly attributed volunteer response with its prompt
+      // when the reply cannot stand alone ("I will!").
+      if (questionEnd.test(quote.excerpt) && ((byLine && /^(?:what|who|where|which|when|how|why)\b/iu.test(question)) || fact)) {
+        const next = lines[index + 1] || '';
+        const at = cueTime(line);
+        const then = cueTime(next);
+        if (!byLine || !/^who\b/iu.test(question) || at === undefined || then === undefined || then < at || then - at > 60
+          || !/^\s*\p{Lu}[\p{L}’'-]+(?:\s+\p{Lu}[\p{L}’'-]+){0,3}:\s*I(?: (?:will|can|am)|['’]ll do (?:it|that))[.!]?\s*$/u.test(next.replace(cueStart, ''))) continue;
+        quote.excerpt = content.slice(first.start, span.end + 1 + next.length).trim();
+        quote.chunk_lines_to = index + 2;
+        if (quote.excerpt.length > 1200) continue;
+      }
       if (evidence && !evidence.test(quote.excerpt)) continue;
       if (place && !place.supports(quote.excerpt, content.slice(Math.max(0, first.start - 1000), first.start))) continue;
       if (item.length && !hasCount(quote.excerpt, item, forms)) continue;

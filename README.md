@@ -1,24 +1,31 @@
-# StudyPodLM: Human-Agent Collaborative Study Engine
+# StudyPod
 
 <div align="center">
 
 ![StudyPodLM Banner](public/studypod_banner.png)
 
-StudyPodLM is a next-generation collaborative study environment where humans and autonomous AI agents read, research, and build a shared memory context together.
+Read a book, check an answer against the original passage, or listen to a chapter.
 
-[![Vercel Deployment](https://img.shields.io/badge/deploy-Vercel-blueviolet?style=for-the-badge&logo=vercel)](https://studypod-lm.vercel.app/)
 [![GitHub Stars](https://img.shields.io/github/stars/SantanDon/studypod?style=for-the-badge&logo=github&color=gold)](https://github.com/SantanDon/studypod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-[Explore Deployed App](https://studypod-lm.vercel.app/) • [Set Up Local Development](#1-initialize-the-workspace) • [Report Issue](https://github.com/SantanDon/studypod/issues)
+[Open the Cloudflare preview](https://studypod-preview.don16santos.workers.dev/) • [Run locally](#1-initialize-the-workspace) • [Pair a tool](#2-connect-your-first-cli-agent) • [Report an issue](https://github.com/SantanDon/studypod/issues)
 
 </div>
 
 ---
 
-## 🌟 The Vision: Collaborative Memory Loop
+## Try it with a book
 
-Traditionally, AI assistants operate in transient chat sessions. Once closed, the context is lost. **StudyPodLM** turns human-agent collaboration into a permanent relationship by storing all findings, notes, and agent research inside a shared, semantic knowledge bank.
+The preview has a separate test library. Use sample files and a test account. Keep your own notebooks and recordings on their original site. Guest work stays in this browser on this site, and clearing site data can erase it.
+
+1. Download the **Plain Text UTF-8** edition of [Plato’s Republic](https://www.gutenberg.org/ebooks/1497). Open the preview as a guest and add the file to a notebook.
+2. Once the source is ready, select a passage in chat or ask a question. Open the citation to see the highlighted lines. With no model connected, StudyPod searches the text directly. A related passage is a lead to check.
+3. To listen, follow the [Windows audiobook guide](#listen-to-a-whole-book-offline-on-windows). Keep a separate copy of the audio. Notebook exports do not contain recordings.
+
+For development, [run the app locally](#1-initialize-the-workspace), create a local test account and one test notebook, then [verify a read-only connection](#2-connect-your-first-cli-agent). Pair only with a tool you trust. The demo defaults to the local server.
+
+## How the workspace fits together
 
 ```mermaid
 graph LR
@@ -51,7 +58,7 @@ graph LR
 | **Workspace Sync** | 📚 Read files, capture notes, compile resources | 🤖 Fetch real-time notebook snapshots and read sources |
 | **Audio Overviews** | 🎧 Generate multi-speaker podcasts via Kokoro TTS | 📻 Schedule podcast generation runs asynchronously |
 | **Interactive Study** | 🧩 Take flashcards & quizzes derived from your context | 🧠 Populate notes and study material from agent findings |
-| **Decentralized Auth** | 🔑 Key Pair and Scoped Identity Primitives | 🛰️ Trade pairing PINs for permanent scoped API tokens |
+| **Agent pairing** | Choose which tool to connect | Exchange a one-time code for scoped access |
 
 ---
 
@@ -77,7 +84,7 @@ studylm/
 Install Node.js 22 and npm, then clone the repository.
 
 ```bash
-git clone https://github.com/SantanDon/studypod.git
+git clone --branch codex/studypod-cloudflare-preview https://github.com/SantanDon/studypod.git
 cd studypod
 npm install
 ```
@@ -128,11 +135,11 @@ For browser changes, install Chromium with `npx playwright install chromium`, th
 
 To plug in a custom command-line assistant (e.g., Qwen, Gemini, Llama):
 1. Navigate to **Profile** ➔ **Agent Pairing** inside the web app and click **Generate Pairing Code**.
-2. Use the 6-digit code to verify pairing:
+2. In a second terminal at the repository root, replace `123456` with your six-digit code. Keep it private. For this local check, leave `STUDYPOD_API` unset.
    ```bash
-   node agent_demo_kit/pair_and_test.js <YOUR-6-DIGIT-PIN>
+   node agent_demo_kit/pair_and_test.js 123456
    ```
-3. The script creates a demo key that expires after one hour, verifies identity, and reports the number of accessible notebooks. It keeps the key in memory and makes no notebook changes by default. To create a sample note in a specific test notebook, add `--write-note <NOTEBOOK-ID>`.
+3. With one test notebook you should see `Pairing and identity verified. Accessible notebooks: 1.` The script holds its one-hour key in memory and makes no notebook changes by default. If the code expires, generate a fresh one in the same app. To create a sample note in a specific test notebook, add `--write-note <NOTEBOOK-ID>`.
 
 ---
 

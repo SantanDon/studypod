@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { auditFindings } from "./audit-report.mjs";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, "..");
@@ -116,10 +117,15 @@ let report;
 try {
   report = JSON.parse(audit.stdout);
 } catch {
-  fail("npm audit returned invalid JSON.", [audit.stdout.slice(0, 500)]);
+  fail("npm audit returned invalid JSON.");
 }
 
-const vulnerabilities = Object.values(report.vulnerabilities || {});
+let vulnerabilities;
+try {
+  vulnerabilities = auditFindings(report, audit.status);
+} catch (error) {
+  fail(error.message);
+}
 if (vulnerabilities.length === 0) {
   console.log("[production-audit] PASS no production vulnerabilities found");
   process.exit(0);
@@ -130,7 +136,8 @@ for (const vulnerability of vulnerabilities) {
   if (vulnerability.name === "react-router-dom") {
     const onlyRouterEffect =
       Array.isArray(vulnerability.via) &&
-      vulnerability.via.every((entry) => entry === "react-router");
+      vulnerability.via.every((entry) => entry === "react-router") &&
+      vulnerabilities.some((item) => item.name === "react-router");
     if (onlyRouterEffect) continue;
   }
 
