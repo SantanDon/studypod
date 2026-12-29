@@ -157,6 +157,33 @@ function conditionalTerms(question: string, query: string[], forms: Map<string, 
   return condition;
 }
 
+// An origin question can name the kind of answer it expects. The category
+// itself need not appear, but the passage must link the subject to an origin.
+function requestedOrigin(question: string) {
+  const request = question.match(/^(?:what|which)\b.+?\b(?:does|do|did|can|could)\s+(.+?)\s+(?:\p{L}+ly\s+)?(arise|emerge|originate|stem|result|come|develop|grow|evolve|derive)\s+(?:from|out of)[?？]?$/iu);
+  if (!request) return;
+  const subject = terms(request[1]).filter(word => !modifiers.has(word));
+  const action = request[2].toLowerCase();
+  const forms = inflections([...subject, action]);
+  if (action === 'arise') for (const form of ['arose', 'arisen']) forms.set(form, action);
+  if (!subject.length) return;
+  return {
+    subject: [...subject, action],
+    accepts: (text: string) => text.split(clauseBreak).some(clause => {
+      const words = tokens(clause).map(word => forms.get(word) ?? word);
+      const verb = words.indexOf(action);
+      if (verb < 1 || /^(?:do|does|did|can|could|would|will)$/u.test(words[0])) return false;
+      const before = words.slice(0, verb);
+      while (before.at(-1) !== subject.at(-1) && /^(?:can|could|may|might|will|would|has|have|\p{L}+ly)$/u.test(before.at(-1) ?? '')) before.pop();
+      if (!subject.every((word, i) => word === before[before.length - subject.length + i])) return false;
+      if (before.some(word => /^(?:not|never|cannot|what|which)$/u.test(word))) return false;
+      const after = words.slice(verb + 1);
+      const offset = after[0] === 'from' ? 1 : after[0] === 'out' && after[1] === 'of' ? 2 : 0;
+      return offset > 0 && after.slice(offset).some(word => !ignored.has(word) && !modifiers.has(word));
+    }),
+  };
+}
+
 // Preserve the direction of a transfer. “Parcels from the shops” can also
 // be expressed as “the shops' parcels” or “relieve the shops of their
 // parcels”. A mention of shops and parcels alone leaves the roles unclear.
@@ -640,6 +667,58 @@ function* passageSpans(lines: string[], byLine: boolean): Generator<Span> {
   }
 }
 
+// Direct quotations can contain several sentences. Keep their attribution
+// attached, but never join separate paragraphs or unbounded strings.
+function* speechSpans(spans: Iterable<Span>, text: string): Generator<Span> {
+  let open: { span: Span; closing: string } | undefined;
+  for (const span of spans) {
+    const part = text.slice(span.start, span.end);
+    if (open && (span.from > open.span.to + 1 || span.end - open.span.start > 1200)) open = undefined;
+    if (open) {
+      open.span = { ...open.span, end: span.end, to: span.to };
+      if (!part.includes(open.closing)) continue;
+      yield open.span;
+      open = undefined;
+      continue;
+    }
+    const mark = part.match(/(?:^|\s)(“[^”]*|"[^"]*|‘[^’]*)$/u)?.[1][0];
+    if (mark) open = { span, closing: mark === '“' ? '”' : mark === '‘' ? '’' : '"' };
+    else yield span;
+  }
+}
+
+function requestedSpeech(question: string) {
+  const request = question.match(/^(?:can you |please )?quote (?:the )?([\p{L} -]+)['’]s (?:words?|remarks?) (?:about|on) (.+)/iu)
+    ?? question.match(/^(?:can you |please )?quote what (?:the )?([\p{L} -]+) (?:said|says|wrote) (?:about|on) (.+)/iu);
+  if (!request) return;
+  const speaker = tokens(request[1]).join('\\s+');
+  const topic = terms(request[2].replace(/^being\s+/iu, '')).filter(word => !modifiers.has(word));
+  if (!speaker || !topic.length) return;
+  const forms = inflections(topic);
+  const mentions = (text: string) => {
+    const words = tokens(text).map(word => forms.get(word) ?? word);
+    return topic.every(word => words.includes(word));
+  };
+  // The speaker expression is built only from letter and number tokens.
+  const label = new RegExp('^\\s*' + speaker + '\\s*:\\s*', 'iu');
+  const verb = '(?:say|says|said|ask|asked|replied|answered|exclaimed|cried|shouted|whispered|wrote|added)';
+  const attribution = '(?:\\b' + speaker + '\\s+' + verb + '|\\b' + verb + '\\s+(?:the\\s+)?' + speaker + ')\\b';
+  const before = new RegExp(attribution + '(?:\\s+to\\s+\\p{L}+)?\\s*[:,—-]?\\s*$', 'iu');
+  const after = new RegExp('^\\s*[,—-]?\\s*' + attribution, 'iu');
+  return {
+    subject: [...tokens(request[1]), ...topic],
+    accepts: (text: string) => {
+      const statement = text.replace(cueStart, '');
+      if (label.test(statement)) return mentions(statement.replace(label, ''));
+      for (const quote of statement.matchAll(/“[^”]+”|"[^"]+"|‘[^’]+’/gu)) {
+        if (mentions(quote[0]) && (before.test(statement.slice(0, quote.index))
+          || after.test(statement.slice(quote.index + quote[0].length)))) return true;
+      }
+      return false;
+    },
+  };
+}
+
 // Dialogue sometimes repeats a question for clarification before giving
 // the answer. Preserve all the intervening words and source coordinates.
 function* withDialogue(spans: Iterable<Span>, text: string, role?: string): Generator<Span> {
@@ -829,7 +908,9 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   // actual requests for quantities ("how much", "how many").
   const rawPhrase = terms(normalise(topic || (counted ? counted[1] + ' ' + counted[2] : request))
     .replace(/\b(?:too|so|very)\s+(?:much|many)\b/giu, ' '));
-  const fact = requestedFact(question, rawPhrase);
+  const speech = requestedSpeech(requestText);
+  const direct = speech ?? requestedOrigin(question);
+  const fact = direct ?? requestedFact(question, rawPhrase);
   const meaning = rawPhrase.find(word => ['call', 'mean', 'define', 'label', 'describe'].includes(word));
   const focus = meaning && rawPhrase.filter(word => word !== meaning).at(-1);
   const keywords = (fact?.subject ?? rawPhrase).filter(word => !modifiers.has(word));
@@ -850,7 +931,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const head = !fact && question.match(/^(?:what|which)\s+(?:is|are|was|were)\s+the\s+(.+?)\s+(?:of|for|at|in|on|from|during)\s+\S/iu);
   // A direct request for a property of an object needs both. A broad
   // category question ("what kind of ...") can be answered by an example.
-  const qualifier = !attribute && question.match(/^(?:what|which)\s+(?!kind\b|type\b|sort\b|\p{L}+s\b)(\p{L}+)\s+of\s+(?:the\s+)?(\p{L}+)/iu);
+  const qualifier = !attribute && !direct && question.match(/^(?:what|which)\s+(?!kind\b|type\b|sort\b|\p{L}+s\b)(\p{L}+)\s+of\s+(?:the\s+)?(\p{L}+)/iu);
   const requiredField = qualifier ? terms(qualifier[1] + ' ' + qualifier[2]).filter(term => query.includes(term)) : [];
   const field = head ? terms(head[1]).filter(term => query.includes(term)) : [];
   const why = /^why\b/iu.test(question);
@@ -914,7 +995,9 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
     let previousSpan: Span | undefined;
     let pending: { start: number; citation: Citation; shortReply?: boolean } | undefined;
     const spans = passageSpans(lines, byLine);
-    for (const span of byLine || fact ? spans : withDialogue(spans, content, role)) {
+    const passages = !byLine && speech ? speechSpans(spans, content)
+      : byLine || fact ? spans : withDialogue(spans, content, role);
+    for (const span of passages) {
       const index = span.to;
       const line = content.slice(span.start, span.end);
       const current = matchTerms(line);
@@ -1069,12 +1152,12 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       // Don't attach arbitrary preceding text, headings or entire paragraphs.
       const wrappedCount = counted && source.type === 'pdf' && /^\s*\p{N}/u.test(line)
         && /\S\s+\b(?:exactly|approximately|nearly|about|around|uses?|contains?|total of)\s*$/u.test(lines[index - 1] || '');
-      const quote = byLine ? quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, matched, matchTerms)
+      const quote = byLine && !speech ? quotePassage(lines, joined || wrappedCount ? index - 1 : index, index, matched, matchTerms)
         : { excerpt, chunk_lines_from: first.from + 1, chunk_lines_to: index + 1 };
       // A prompt asking for information is not itself evidence. Preserve
       // a terse, explicitly attributed volunteer response with its prompt
       // when the reply cannot stand alone ("I will!").
-      if (questionEnd.test(quote.excerpt) && ((byLine && /^(?:what|who|where|which|when|how|why)\b/iu.test(question)) || fact)) {
+      if (!direct && questionEnd.test(quote.excerpt) && ((byLine && /^(?:what|who|where|which|when|how|why)\b/iu.test(question)) || fact)) {
         const next = lines[index + 1] || '';
         const at = cueTime(line);
         const then = cueTime(next);
@@ -1092,7 +1175,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       if (list && !hasList(quote.excerpt, list)) continue;
       const citation = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type, ...quote };
-      if (!byLine || (why && quote.chunk_lines_to === index + 1)) {
+      if (!direct && (!byLine || (why && quote.chunk_lines_to === index + 1))) {
         pending = { citation, start: byLine ? content.indexOf(quote.excerpt, first.start) : first.start };
       }
       ranked.push({ score, citation });

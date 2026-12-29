@@ -28,7 +28,10 @@ describe('YouTube URL dialog', () => {
     expect(screen.queryByText('Only have a link?')).toBeNull();
     fireEvent.change(words, { target: { value: '' } });
     expect(screen.getByText('Only have a link?')).toBeVisible();
+    fireEvent.change(screen.getByLabelText(/Clip start in video/), { target: { value: '3:65' } });
+    expect(screen.queryByText('Only have a link?')).toBeNull();
     fireEvent.click(find);
+    expect(screen.queryByLabelText(/Clip start in video/)).toBeNull();
     expect(find).toHaveAttribute('aria-pressed', 'true');
     expect(submit).not.toHaveBeenCalled();
     expect(limits.canExtract).not.toHaveBeenCalled();
@@ -196,7 +199,27 @@ it('previews a transcript file before saving and rejects another video', async (
   await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:08] Right'));
 });
 
-it.each(['new', 'saved'])('keeps a %s video recording on device, discards stopped jobs and requires review before saving', async mode => {
+it('blocks malformed offsets only for the recording, without changing pasted times', async () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  const url = 'https://youtu.be/OQ0OOzOwsJY';
+  render(<YouTubeUrlInput open onOpenChange={vi.fn()} onSubmit={submit} />);
+  fireEvent.change(screen.getByLabelText('YouTube video URL'), { target: { value: url } });
+  const start = screen.getByLabelText(/Clip start in video/);
+  fireEvent.change(start, { target: { value: '1:60' } });
+  expect(start).toHaveAttribute('aria-invalid', 'true');
+  expect(start).toHaveAccessibleDescription(/minutes:seconds/);
+  expect(screen.getByLabelText(/Transcribe a recording/)).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Video transcript'), { target: { value: '[0:05] Original words' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Source' }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:05] Original words'));
+});
+
+it.each([
+  { mode: 'new', start: '', expected: '[0:03] Speech', jump: 3, excerpt: '' },
+  { mode: 'saved', start: '0:00', expected: '[0:03] Speech', jump: 3, excerpt: '0:00–30:00' },
+  { mode: 'new', start: '7:58', expected: '[8:01] Speech', jump: 481, excerpt: '7:58–37:58' },
+  { mode: 'saved', start: '1:02:59', expected: '[1:03:02] Speech', jump: 3782, excerpt: '1:02:59–1:32:59' },
+])('keeps a $mode recording at "$start" local, discards stopped jobs and reviews aligned cues before saving', async ({ mode, start, expected, jump, excerpt }) => {
   const terminate = vi.fn();
   const submit = vi.fn().mockResolvedValue(true);
   let complete: () => void = () => {};
@@ -240,6 +263,10 @@ it.each(['new', 'saved'])('keeps a %s video recording on device, discards stoppe
     await screen.findByText(/Choose a recording up to 30 minutes/);
     expect(revoke).toHaveBeenCalledWith('blob:test');
     duration = 1800;
+    fireEvent.change(screen.getByLabelText(/Clip start in video/), { target: { value: '16:39:55' } });
+    choose();
+    await screen.findByText(/Choose a clip that ends by/);
+    fireEvent.change(screen.getByLabelText(/Clip start in video/), { target: { value: start } });
     choose();
     await screen.findByText(/Preparing local/);
     fireEvent.click(screen.getByText('Stop transcription'));
@@ -250,9 +277,14 @@ it.each(['new', 'saved'])('keeps a %s video recording on device, discards stoppe
     await screen.findByText(/Preparing local/);
     await act(async () => complete());
     expect(screen.getByRole('status')).toHaveTextContent('Machine transcript');
+    if (excerpt) expect(screen.getByRole('status')).toHaveTextContent('Excerpt ' + excerpt);
+    else expect(screen.getByRole('status')).not.toHaveTextContent('Excerpt');
+    expect(screen.getByLabelText('Video transcript')).toHaveValue(expected);
+    expect(screen.getByRole('link', { name: /Check first timestamp/ }))
+      .toHaveAttribute('href', 'https://www.youtube.com/watch?v=OQ0OOzOwsJY&t=' + jump + 's');
     expect(submit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: savedVideo ? 'Save transcript' : 'Add Source' }));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', '[0:03] Speech', true));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(url, 'en', expected, true));
   } finally { vi.unstubAllGlobals(); }
 });
 

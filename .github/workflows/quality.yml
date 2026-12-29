@@ -116,7 +116,7 @@ jobs:
 
       - name: Production dependency audit
         run: |
-          node --test scripts/audit-report.test.mjs
+          node --test scripts/check-audit-report.mjs
           npm audit --omit=dev --audit-level=critical
           npm --prefix backend audit --omit=dev --audit-level=critical
 

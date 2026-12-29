@@ -1,6 +1,7 @@
 import { useAuth } from '@/hooks/useAuth';
 
 import { pastedCaptions, subtitlePreview, transcriptVideoId } from '@/lib/extraction/pastedCaptions';
+import { alignRecordingCaptions, clipEndLimit, clipStartSeconds, clipTime } from '@/lib/extraction/recordingClip';
 import React, { useState } from 'react';
 import {
   Dialog,
@@ -59,7 +60,9 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const worker = React.useRef<Worker | null>(null);
   const generation = React.useRef(0);
   const [progress, setProgress] = useState('');
-  const [localSpeech, setLocalSpeech] = useState(false);
+  const [recording, setRecording] = useState<{ excerpt?: string } | null>(null);
+  const [clipStart, setClipStart] = useState('');
+  const startSeconds = clipStartSeconds(clipStart);
   const stopSpeech = React.useCallback(() => {
     generation.current++;
     worker.current?.terminate();
@@ -73,7 +76,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   }, [open]);
   const [importIssue, setIssue] = useState('');
   React.useEffect(() => {
-    if (!open) { setNeedsHelp(false); setResetNotice(false); setExpanded(false); setReading(false); setProgress(''); setLocalSpeech(false); setText(''); setIssue(''); setManual(true); setUrl(''); }
+    if (!open) { setNeedsHelp(false); setResetNotice(false); setExpanded(false); setReading(false); setProgress(''); setRecording(null); setClipStart(''); setText(''); setIssue(''); setManual(true); setUrl(''); }
   }, [open]);
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
@@ -118,7 +121,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
   const issue = importIssue || preview?.error;
 
   const transcribe = async (file: File) => {
-    if (!videoId || progress || text.trim()) return;
+    if (!videoId || progress || text.trim() || startSeconds === null) return;
     reader.current?.abort();
     setIssue('');
     if (!file.size || file.size > 100_000_000 || !/^(audio|video)\//.test(file.type)) {
@@ -140,6 +143,11 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
         setIssue('Choose a recording up to 30 minutes or import a transcript for longer videos.');
         return;
       }
+      if (startSeconds + duration > clipEndLimit) {
+        stopSpeech();
+        setIssue('Choose a clip that ends by 16:40:00.');
+        return;
+      }
       const context = new OfflineAudioContext(1, 1, 16000);
       const audio = await context.decodeAudioData(await file.arrayBuffer());
       if (run !== generation.current) return;
@@ -159,9 +167,14 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
         if (!data.words) return fail();
         stopSpeech();
         try {
-          pastedCaptions(data.words, videoId);
-          setLocalSpeech(true);
-          setText(data.words);
+          const words = alignRecordingCaptions(data.words, startSeconds);
+          pastedCaptions(words, videoId);
+          const excerpt = clipStart.trim()
+            ? clipTime(startSeconds) + '–' + clipTime(startSeconds + Math.ceil(duration))
+            : undefined;
+          setRecording({ excerpt });
+          setClipStart('');
+          setText(words);
         } catch (error) { setIssue((error as Error).message); }
       };
       job.postMessage(samples, [samples.buffer]);
@@ -180,7 +193,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
     setIsLoading(true);
     try {
       const success = manual
-        ? localSpeech ? await onSubmit(url.trim(), language, text, true) : await onSubmit(url.trim(), language, text)
+        ? recording ? await onSubmit(url.trim(), language, text, true) : await onSubmit(url.trim(), language, text)
         : await onSubmit(url.trim(), language.trim() || 'en');
       if (!manual) await refreshStatus();
       if (success === 'needs-transcript') {
@@ -200,7 +213,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
 
   const isLimitReached = !manual && status ? status.remaining <= 0 : false;
   const suggestCaptionCheck = manual && isValidYoutubeUrl && !savedVideo && !needsHelp && !text.trim()
-    && !issue && !reading && !progress && (!status || status.remaining > 0);
+    && !clipStart.trim() && !issue && !reading && !progress && (!status || status.remaining > 0);
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!savedVideo || !isLoading) onOpenChange(next); }}>
@@ -244,7 +257,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
               placeholder="https://www.youtube.com/watch?v=..."
               value={url}
               disabled={isLoading || !!progress}
-              onChange={(e) => { reader.current?.abort(); setLocalSpeech(false); setNeedsHelp(false); setUrl(e.target.value); setText(''); setIssue(''); }}
+              onChange={(e) => { reader.current?.abort(); setRecording(null); setClipStart(''); setNeedsHelp(false); setUrl(e.target.value); setText(''); setIssue(''); }}
               className="bg-background border-input h-12 text-base"
               required
             />
@@ -278,16 +291,28 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
                   <p role="status">{progress}</p>
                   <Button type="button" variant="outline" size="sm" onClick={stopSpeech}>Stop transcription</Button>
                 </> : <>
-                  <Label className="block cursor-pointer underline focus-within:ring-2 rounded-sm">
+                  {videoId && <>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="youtube-clip-start" className="leading-snug">Clip start in video (optional)</Label>
+                      <Input id="youtube-clip-start" className="w-28 shrink-0 tabular-nums" placeholder="0:00"
+                        value={clipStart} disabled={isLoading} autoComplete="off" spellCheck={false}
+                        aria-invalid={startSeconds === null} aria-describedby="youtube-clip-help"
+                        onChange={event => { setClipStart(event.target.value); setIssue(''); }} />
+                    </div>
+                    <p id="youtube-clip-help" className={startSeconds === null ? 'text-destructive' : 'text-muted-foreground'}>
+                      {startSeconds === null ? 'Use minutes:seconds or hours:minutes:seconds before 16:40:00.' : 'Leave blank for a full recording, or enter a time like 4:25 or 1:04:25.'}
+                    </p>
+                  </>}
+                  <Label className="block cursor-pointer underline focus-within:ring-2 rounded-sm has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
                     Transcribe a recording on this device
-                    <input type="file" accept="audio/*,video/*" className="sr-only" disabled={isLoading || !videoId}
+                    <input type="file" accept="audio/*,video/*" className="sr-only" disabled={isLoading || !videoId || startSeconds === null}
                       onChange={event => {
                         const file = event.target.files?.[0];
                         event.target.value = '';
                         if (file) void transcribe(file);
                       }} />
                   </Label>
-                  <p className="text-muted-foreground">Choose the full recording from 0:00, up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. {savedVideo ? 'Saving updates this video in place.' : 'Add Source saves the link and transcript.'}</p>
+                  <p className="text-muted-foreground">Up to 30 minutes and 100 MB. The first use downloads Whisper. Audio stays on this device. {savedVideo ? 'Saving updates this video in place.' : 'Add Source saves the link and transcript.'}</p>
                 </>}
               </div>}
               <div className={expanded ? "flex items-center justify-between gap-2 [@media(max-height:360px)]:pr-8" : "flex items-center justify-between gap-2"}>
@@ -312,7 +337,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
               <textarea id="youtube-words" aria-describedby={issue ? "youtube-review" : preview ? "youtube-timing" : expanded || text.trim() ? undefined : "youtube-hint"} aria-invalid={!!issue}
                 data-expanded={expanded} className="w-full rounded-md border border-input bg-background px-3 py-2 text-base data-[expanded=true]:flex-1 data-[expanded=true]:min-h-20 scroll-pb-4 data-[expanded=true]:resize-none"
                 rows={3} placeholder="0:12 The first idea…" value={text} required disabled={isLoading || !!progress}
-                onChange={e => { reader.current?.abort(); if (allowUpload) setResetNotice(true); if (!e.target.value.trim()) setLocalSpeech(false); setText(e.target.value); setIssue(''); }} />
+                onChange={e => { reader.current?.abort(); if (allowUpload) setResetNotice(true); if (!e.target.value.trim()) setRecording(null); setClipStart(''); setText(e.target.value); setIssue(''); }} />
               <Label data-expanded={expanded} className="data-[expanded=true]:hidden block text-sm underline cursor-pointer focus-within:ring-2 rounded-sm">
                 Import a transcript file (.txt, .srt, .vtt)
                 <input type="file" accept=".txt,.srt,.vtt,text/plain,text/vtt" className="sr-only" disabled={isLoading || !!progress || !isValidYoutubeUrl}
@@ -336,7 +361,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
                       try {
                         const words = /\.txt$/i.test(file.name) ? raw : subtitlePreview(raw);
                         pastedCaptions(words, extractVideoId(url.trim())!);
-                        setLocalSpeech(false); setText(words);
+                        setRecording(null); setClipStart(''); setText(words);
                       } catch (error) { setIssue((error as Error).message); }
                     };
                     next.readAsText(file);
@@ -377,7 +402,7 @@ const YouTubeUrlInput = ({ open, onOpenChange, onSubmit, savedVideo }: YouTubeUr
           </div>
 
           {manual && !issue && text.trim() && videoId && <p id="youtube-review" role="status" className="text-sm text-muted-foreground">
-            {localSpeech ? 'Machine transcript. Check the words and timing against your video before saving.' : suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
+            {recording ? <>Machine transcript. {recording.excerpt && <strong>Excerpt {recording.excerpt}. </strong>}Check the words and timing against your video before saving.</> : suppliedId === videoId ? 'Video ID matches the link.' : suppliedId
               ? 'Video ID mismatch. Check the link before saving.'
               : 'Unverified transcript. Check that the words match this video.'}
           </p>}

@@ -10,6 +10,38 @@ function searchTranscript(question: string, content: string) {
   return findGuestPassage(question, [{ id: 'video', title: 'Transcript', type: 'youtube', content }]);
 }
 
+it('requires the requested subject to arise from the stated source', () => {
+  const question = 'What type of damage can corrosion arise from?';
+  const mention = 'The type of damage includes corrosion. Cracks can arise from fatigue.';
+  expect(search(question, mention)).toBeUndefined();
+  expect(search(question, 'Fatigue can arise from corrosion.')).toBeUndefined();
+  expect(search(question, 'Corrosion does not arise from wear.')).toBeUndefined();
+  expect(search(question, 'Does corrosion arise from wear?')).toBeUndefined();
+  const answer = 'Corrosion can arise out of surface damage.';
+  expect(search(question, mention + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+});
+
+it('keeps a speaker attached to a multi-sentence quotation', () => {
+  const question = 'Quote the captain’s words about being lost.';
+  const mention = 'The captain listened while Mia said, “We are lost!”';
+  const answer = 'The captain cried, “Wait!\nStop! We are lost!”';
+  expect(search(question, mention)).toBeUndefined();
+  expect(search(question, 'The lost captain said, “We are ready!”')).toBeUndefined();
+  expect(search(question, mention + '\n\n' + answer)).toMatchObject({
+    excerpt: answer, chunk_lines_from: 3, chunk_lines_to: 4,
+  });
+});
+
+it('requires the requested speaker’s own cue when another speaker mentions them', () => {
+  const question = 'Can you quote what Jonah said about safe travel?';
+  const mention = '[00:02] Mia: Jonah knows all about safe travel.';
+  const answer = '[00:09] Jonah: Hello. Safe travel requires planning.';
+  expect(searchTranscript(question, mention)).toBeUndefined();
+  expect(searchTranscript(question, mention + '\n' + answer)).toMatchObject({
+    excerpt: answer, chunk_lines_from: 2, chunk_lines_to: 2,
+  });
+});
+
 it.each([
   [
     'Which app will the team use to map the trail?',
