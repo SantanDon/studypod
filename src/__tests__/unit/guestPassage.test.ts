@@ -919,6 +919,61 @@ it('prefers the topic over intensity words and keeps an adjacent justification',
   expect(search('How much does a ticket for the market tour cost?', 'The market tour starts at noon.')).toBeUndefined();
 });
 
+it('keeps a relative clause when the requested quotation describes a relationship', () => {
+  const question = 'Quote the sentence describing basalt as a volcanic rock.';
+  const answer = 'We collected basalt, which is a volcanic rock, near the shore.';
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+  expect(search(question, answer.replace('is a', 'is not a'))).toBeUndefined();
+});
+
+it('requires the requested action and additional evidence for a passive question', () => {
+  const question = 'What was painted on the silver panel?';
+  const answer = 'A red kite was painted on the silver panel.';
+  for (const unrelated of ['We cleaned the silver panel.', 'Nothing was painted on the silver panel.', 'The silver panel was painted.']) {
+    expect(search(question, unrelated)).toBeUndefined();
+  }
+  expect(search(question, 'We cleaned the silver panel.\n\n' + answer)).toMatchObject({
+    excerpt: answer, chunk_lines_from: 3, chunk_lines_to: 3,
+  });
+});
+
+it('prefers an explicit plan for the requested topic over common names and background', () => {
+  const opening = 'Dana described her new workshop. Dana planned a workshop for the team.';
+  const question = 'What does Dana propose for lighting in her new workshop?';
+  const answer = 'For lighting we shall install a skylight above the door.';
+  expect(search(question, opening + '\n\n' + answer)).toMatchObject({ excerpt: answer });
+  expect(search(question, opening)).toBeUndefined();
+  expect(search(question, 'Ravi described his workshop.\n\n' + answer)).toBeUndefined();
+  expect(search(question, opening + '\n\nFor lighting we shall not install a skylight.')).toBeUndefined();
+});
+
+it('uses the explicit count and category only with a complete enumeration', () => {
+  const question = 'Which three tools does the mechanic use in the demonstration?';
+  const answer = 'These are the three tools—a wrench, a mallet, and a file.';
+  expect(search(question, answer)).toMatchObject({ excerpt: answer });
+  expect(search(question, 'These are the three tools—a wrench and a file.')).toBeUndefined();
+  expect(search(question, 'These are the three colours—red, green, and blue.')).toBeUndefined();
+});
+
+it('preserves a speaker’s reason across a short sequence of statements', () => {
+  const question = 'Why does the guide believe the trail is unsafe?';
+  const turn = 'said the guide. “The bridge looks solid, but the supports are broken! Look! It is unsafe.”';
+  expect(search(question, '“Be careful!” ' + turn + ' The group left.')).toMatchObject({ excerpt: turn });
+});
+
+it('excludes publisher markers and treats a single passage as partial evidence for a comparison', () => {
+  const marker = '*** END OF THE EBOOK FOREST TRAILS ***';
+  expect(search('Forest trails', marker)).toBeUndefined();
+  const sources = [
+    { id: '1', title: 'Forest Trails', type: 'text', content: 'Hikers stop at the lodge.\n\n' + marker },
+    { id: '2', title: 'The Mountain Pass', type: 'text', content: 'Hikers stop at the summit.' },
+  ];
+  const question = 'In Forest Trails and The Mountain Pass, where do hikers stop?';
+  expect(findGuestMatch(question, sources)).toMatchObject({ kind: 'related' });
+  expect(findGuestPassage(question, sources)).toBeUndefined();
+  expect(findGuestPassage('Where do hikers stop in both books?', sources)).toBeUndefined();
+});
+
 it('keeps complete PDF sentences with exact original line breaks', () => {
   const text = "Test notes. The Cedar experiment uses\r\nexactly 17 blue trays. Each tray\r\ncontains three seedlings. More text.";
   const match = search('How many blue trays does the Cedar experiment use?', text);

@@ -299,7 +299,7 @@ function requestedRelation(question: string) {
   const value = pair?.[1].toLowerCase() === 'metal' ? metalValue : colourValue;
   const link = '(?:(?:is |was |are |were )?(?:associated|linked|paired|connected) with|to be|for|made of|is|was) (?:the |an? )?';
   const statement = definition
-    ? '\\b' + topic + ' (?:(?:is|was|are|were|means?) (?:nothing (?:else )?than )?|(?:is |was )?defined as )' + meaning + '\\b'
+    ? '\\b' + topic + ' (?:(?:which|that|who) )?(?:(?:is|was|are|were|means?) (?:nothing (?:else )?than )?|(?:is |was )?defined as )' + meaning + '\\b'
     : '(?:' + value.source + ') ' + link + topic + '\\b|\\b' + topic + ' ' + link + '(?:' + value.source + ')';
   const pattern = new RegExp(statement, 'iu');
   return {
@@ -717,23 +717,23 @@ function requestedFact(question: string, phrase: string[]) {
 // source. A list can name its members without repeating the category or count.
 const listCounts = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 function requestedList(question: string) {
-  const request = question.toLowerCase().match(/^(?:what|which|name|list)\s+(\w+)\s+\p{L}+\b.*\b(?:for|as|during|at|in|on|under)\s+(.+)$/u);
+  const request = question.toLowerCase().match(/^(?:what|which|name|list)\s+(\w+)\s+(\p{L}+)\b.*\b(?:for|as|during|at|in|on|under)\s+(.+)$/u);
   if (!request) return;
   const size = /^[2-9]$/u.test(request[1]) ? Number(request[1]) : listCounts.indexOf(request[1]) + 2;
-  const context = terms(request[2]);
-  if (size >= 2 && context.length) return { size, context };
+  const context = terms(request[3]);
+  if (size >= 2 && context.length) return { size, context, label: [request[1], request[2]] };
 }
 
-function hasList(excerpt: string, list: NonNullable<ReturnType<typeof requestedList>>) {
+function hasList(excerpt: string, size: number, context: string[]) {
   const words = [...excerpt.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)].filter(match => !ignored.has(match[0]));
-  const at = words.findIndex((_, i) => list.context.every((word, offset) => words[i + offset]?.[0] === word));
+  const at = words.findIndex((_, i) => context.every((word, offset) => words[i + offset]?.[0] === word));
   if (at === -1) return false;
-  const last = words[at + list.context.length - 1];
+  const last = words[at + context.length - 1];
   const tail = excerpt.slice(last.index + last[0].length).toLowerCase();
   const clause = tail.replace(/^\s*[:–—-]?\s*/u, '').split(/[;:.!?]/u, 1)[0];
   if (!/\band\b/u.test(clause)) return false;
   const items = clause.split(/\s*,\s*(?:and\s+)?|\s+and\s+/u);
-  return items.length === list.size && items.every((item, i) => {
+  return items.length === size && items.every((item, i) => {
     const length = tokens(item).length;
     return length > 0 && length <= (i === 0 ? 8 : 5);
   });
@@ -754,7 +754,7 @@ function* passageSpans(lines: string[], byLine: boolean): Generator<Span> {
     if (byLine) {
       yield { from: index, to: index, start: offset, end };
     } else {
-      if (!line.trim()) {
+      if (!line.trim() || /^\s*\*{3,}\s*(?:start|end)\s+of\b.*\*{3,}\s*$/iu.test(line)) {
         start = end + 1;
         from = index + 1;
       } else {
@@ -854,10 +854,27 @@ function* withDialogue(spans: Iterable<Span>, text: string, role?: string, promp
   let previous: Span | undefined;
   let question: Span | undefined;
   let exchange: Span | undefined;
+  let attribution: Span | undefined;
   for (const span of spans) {
     const line = text.slice(span.start, span.end);
     const prior = previous;
     previous = span;
+    // In printed dialogue an attribution can precede several short sentences.
+    // Keep the whole turn when the reason and the claim are separated.
+    if (prompt === 'why' && prior) {
+      if (span.from > prior.to + 1) attribution = undefined;
+      else if (/^\s*["“]/u.test(line) && /^\s*(?:said|replied|answered|explained)\b/iu.test(text.slice(prior.start, prior.end))) {
+        attribution = prior;
+      }
+      if (attribution && span.end - attribution.start > 1200) attribution = undefined;
+      if (attribution && /[”"]\s*$/u.test(line)) {
+        const turn = text.slice(attribution.start, span.end);
+        if (causalLink.test(turn) || /\b(?:but|yet|however)\b/iu.test(turn)) {
+          yield { ...span, start: attribution.start, from: attribution.from, response: true };
+        }
+        attribution = undefined;
+      }
+    }
     if (questionEnd.test(line)) {
       exchange = undefined;
       if (prior && span.from - prior.to <= 2 && clarification.test(line)) {
@@ -996,6 +1013,45 @@ function quotePassage(lines: string[], start: number, end: number, matched: stri
 
 type PassageSource = { id: string; title: string; type: string; content?: string | null };
 
+// A single citation can illustrate a comparison, but cannot verify both sides.
+function asksAcrossSources(question: string, sources: ReadonlyArray<PassageSource>) {
+  if (/\b(?:both|each|two|all) (?:the )?(?:books|sources|documents|texts|articles|videos)\b/iu.test(question)) return true;
+  if (sources.length < 2 || !/\b(?:and|each|both|compare|versus|vs)\b/iu.test(question)) return false;
+  const words = ' ' + tokens(question).join(' ') + ' ';
+  const titles = sources.map(source => tokens(source.title).join(' ').replace(/^the /u, ''));
+  return new Set(titles.filter(title => title && words.includes(' ' + title + ' '))).size > 1;
+}
+
+// A speaker's name can be common throughout a book. When a proposal is
+// stated in the first person, look for its distinctive topic and a concrete
+// continuation. A reference to the person elsewhere is insufficient.
+function requestedProposal(question: string, counts: Map<string, number>) {
+  const request = question.toLowerCase().match(/^what (?:did|does|do) (.+?) (?:suggest|recommend|propose|plan) (for|about|as) (?:an? |the )?(\p{L}+)\b/u);
+  if (!request) return;
+  const [, actor, prep, topic] = request;
+  if (!counts.has(topic)) return;
+  const speaker = terms(actor).filter(word => !modifiers.has(word));
+  const statement = new RegExp('\\b' + prep + '\\s+(?:an?\\s+|the\\s+)?' + topic
+    + '\\s+(?:we|i)\\s+(?:will|shall|would|suggest|recommend|propose)\\s+(?!not\\b|never\\b)\\p{L}+\\s+\\p{L}+', 'iu');
+  return { topic, speaker, statement };
+}
+
+// A passive question needs the action and its recipient together. Keep a
+// relative clause in the search terms, but outside the recipient phrase.
+function requestedPassive(question: string, forms: Map<string, string>) {
+  const request = question.toLowerCase().match(/^what (?:was|were|is|are) (\p{L}{3,}ed) (?:in|into|on|onto|to|with|from) (.+)/u);
+  if (!request || !forms.has(request[1])) return;
+  const action = request[1];
+  // Older prose also uses the productive verbal prefix be-.
+  forms.set('be' + action, action);
+  const recipient = terms(request[2].split(/\b(?:that|which|who|when|during|after|before)\b/u, 1)[0])
+    .filter(term => forms.has(term));
+  return (line: string, current: string[]) => current.includes(action) && !questionEnd.test(line)
+    && !/\b(?:not|never|nothing|wasn['’]t|weren['’]t)\s+(?:(?:was|were|is|are)\s+)?\w*ed\b/iu.test(line)
+    && recipient.every(term => current.includes(term))
+    && current.some(term => !modifiers.has(term) && !forms.has(term));
+}
+
 export type GuestMatch = { kind: 'match' | 'related'; citation: Citation } | { kind: 'absent'; citation?: undefined };
 
 export function findGuestMatch(question: string, sources: ReadonlyArray<PassageSource>): GuestMatch {
@@ -1022,7 +1078,10 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   // their own answer, especially in transcripts and printed dialogue.
   const attribution = input.trim().match(/^according to ([^,?]+),\s*|,?\s+according to ([^,?]+)[?？]?$/iu)
     ?? input.trim().match(/\s+(?:in|from) the (?:story|tale|account|myth|legend|book|chapter|report|interview) of (\p{Lu}[\p{L}’'-]*(?:\s+\p{Lu}[\p{L}’'-]*){0,3})[?？]?$/u);
-  const requestText = attribution ? input.trim().replace(attribution[0], '') : input.trim();
+  const acrossSources = asksAcrossSources(input, sources);
+  // In a comparison use the question itself, not a list of titles before it.
+  const requestText = acrossSources ? input.trim().replace(/^.+?,\s*(?=(?:what|where|which|why|when|who|how)\b)/iu, '')
+    .replace(/\beach\s+/giu, '') : attribution ? input.trim().replace(attribution[0], '') : input.trim();
   const question = requestText.replace(/^(what|who|where|when|how|why)['’]s\b/iu, '$1 is')
     .replace(/['’]re\b/giu, ' are').replace(/['’]s\b/gu, '')
     .replace(/\bwrite down\b/giu, 'write')
@@ -1066,7 +1125,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const phrase = fact || identity || keywords.length >= (attribute ? 1 : 2) ? keywords : rawPhrase;
   const speaker = topic ? terms(question.split(/\b(?:say|says|said|write|writes|wrote) about /iu)[0])
     : attribution ? terms(attribution[1] || attribution[2]) : [];
-  const query = [...new Set(phrase)];
+  const query = [...new Set(list && enumerated ? [...list.label, ...phrase] : phrase)];
   if (!query.length) return { supported: [] };
   // A property query must establish the property, even when the subject is
   // described in detail. Passive action queries can omit the category.
@@ -1089,6 +1148,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const focusClause = question.match(/,\s*(?:what|where|which|why|when|who|how)\b(.+)/iu);
   const focusTerms = focusClause ? terms(focusClause[1]).filter(term => query.includes(term)) : [];
   const forms = inflections(query);
+  const passive = requestedPassive(question, forms);
   if (object) for (const form of object.variants) if (!forms.has(form)) forms.set(form, object.verb);
   const place = requestedPlace(question, forms);
   const actor = !fact && actorEvidence(question, forms);
@@ -1109,6 +1169,8 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const names = new Set((question.match(/\b\p{Lu}[\p{Ll}’-]+/gu) || []).map(name => name.toLowerCase()).filter(name => counts.get(name)));
   const primaryName = [...names].sort((a, b) => counts.get(a)! - counts.get(b)!)[0];
   const uniqueListContext = list?.context.some(term => counts.get(term) === 1);
+  const proposal = requestedProposal(question, counts);
+  const distinctive = query.filter(word => counts.get(word) && weights.get(word)! >= 9);
   // One shared word cannot establish a two-word topic. Never substitute a
   // different year, page, or date when the learner gave a number.
   const requiredMatches = Math.min(query.length, Math.max(2, Math.ceil(query.length / 2)));
@@ -1136,6 +1198,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   let relatedScore = 0;
   for (const source of sources) {
     const content = source.content || '';
+    const speakerPresent = !proposal || proposal.speaker.every(word => new RegExp('\\b' + word + '\\b', 'iu').test(content));
     const lines = content.split('\n');
     const byLine = !!counted || source.type === 'youtube' || content.search(cueMarks) >= 0;
     // Standalone chapter headings distinguish the main text from a table
@@ -1240,9 +1303,12 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       if (requiredField.some(term => !words.has(term))) continue;
       if (field.length >= 2 && !field.every(term => words.has(term))) continue;
       if (numbers.some(number => !words.has(number))) continue;
-      // Relax the overlap threshold only for a unique list context. If the
-      // topic repeats, require other evidence to disambiguate the lists.
-      if (list && !list.context.every(term => words.has(term))) continue;
+      if (passive && !passive(line, current)) continue;
+      if (proposal && (!speakerPresent || !current.includes(proposal.topic))) continue;
+      const labeledList = list && list.label.every(term => current.includes(term)) && hasList(line, list.size, list.label);
+      if (list && !labeledList && !list.context.every(term => words.has(term))) continue;
+      const explicit = labeledList || uniqueListContext || (proposal && counts.get(proposal.topic) === 1
+        && proposal.statement.test(line) && !questionEnd.test(line));
       // A rare subject with a second matching term is often stronger evidence
       // than several generic action words. Keep stricter checks for fact slots.
       const flexible = !fact && !list && !property && !/^how many\b/iu.test(question) && !attribute && matched.length >= 2;
@@ -1250,10 +1316,11 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
         ? repeatedMatch(phrase, tokens(line).map(word => forms.get(word) ?? word), matched) : 0;
       if (nominal && !repetition && matched.length !== query.length) continue;
       const hasDestination = route && destination.test(line);
-      const anchored = flexible && (hasDestination || repetition > 0 || matched.some(term => term === primaryName || (weights.get(term) || 0) >= 9));
-      if (!uniqueListContext && !anchored && matched.length < requiredMatches) continue;
+      const anchored = flexible && (hasDestination || repetition > 0 || (distinctive.length
+        ? distinctive.some(term => words.has(term)) : matched.includes(primaryName)));
+      if (!explicit && !anchored && matched.length < requiredMatches) continue;
       // A name plus a generic verb isn't evidence for a missing topic.
-      if (!uniqueListContext && matched.length < query.length && matched.filter(word => !weakVerbs.has(word)).length < 2) continue;
+      if (!explicit && matched.length < query.length && matched.filter(word => !weakVerbs.has(word)).length < 2) continue;
       if (subject.length && !lineTerms.some((word, start) =>
         word === subject[0] && subject.every((term, offset) => lineTerms[start + offset] === term))) continue;
       const phraseStart = lineTerms.findIndex((word, start) =>
@@ -1326,7 +1393,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
       if (fact && !fact.accepts(quote.excerpt, content.slice(Math.max(0, first.start - 1000), first.start))) continue;
       if (actor && !actor(quote.excerpt)) continue;
       if (object && !object.accepts(quote.excerpt)) continue;
-      if (list && !hasList(quote.excerpt, list)) continue;
+      if (list && !hasList(quote.excerpt, list.size, labeledList ? list.label : list.context)) continue;
       const citation = { citation_id: 1, source_id: source.id, source_title: source.title,
         source_type: source.type, ...quote };
       if (!direct && !span.response && (!byLine || (why && quote.chunk_lines_to === index + 1))) {
@@ -1342,6 +1409,7 @@ function rankPassages(input: string, sources: ReadonlyArray<PassageSource>, limi
   const ongoing = why && /\b(?:is|are|was|were)\b.*\b\p{L}+ing\b/iu.test(question);
   const candidates = ongoing ? ranked.filter(({ citation }) => matchTerms(citation.excerpt ?? '')
     .some(term => !modifiers.has(term) && !query.includes(term))) : ranked;
+  if (acrossSources) return { supported: [], related: candidates[0]?.citation ?? related };
   return {
     supported: candidates.map(({ citation }, index) => ({ ...citation, citation_id: index + 1 })),
     related: candidates.length ? related : ranked[0]?.citation ?? related,

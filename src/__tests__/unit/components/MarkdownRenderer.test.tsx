@@ -5,6 +5,22 @@ import MarkdownRenderer, { normalizeAssistantMarkdown } from '@/components/chat/
 import { Citation } from '@/types/message';
 
 describe('MarkdownRenderer answer readability', () => {
+  it('keeps the two excerpts tied to their own citation and treats embedded Markdown as text', () => {
+    const citations = [
+      { citation_id: 2, source_id: 'east', source_title: 'East', source_type: 'text', excerpt: 'East has 12 trays.' },
+      { citation_id: 1, source_id: 'west', source_title: 'West', source_type: 'text', excerpt: 'West has 17 trays. ![image](https://example.org)' },
+    ];
+    const text = 'Matching passage [2]\n\nEast has 12 trays.\n\nMatching passage [1]\n\nWest has 17 trays. \\!\\[image\\]\\(https://example.org\\)';
+    const open = vi.fn();
+    const { container, rerender } = render(<MarkdownRenderer content={{ segments: [{ text }], citations }} onCitationClick={open} />);
+    expect(screen.getByRole('list', { name: 'Passages from both sources' }).children).toHaveLength(2);
+    expect(container.querySelector('img')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Citation 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Citation 2' }));
+    expect(open.mock.calls.map(([citation]) => citation.source_id)).toEqual(['west', 'east']);
+    rerender(<MarkdownRenderer content={{ segments: [{ text: text.replace('East has', 'East had') }], citations }} />);
+    expect(screen.queryByRole('list', { name: 'Passages from both sources' })).toBeNull();
+  });
   it('keeps weak matches explicitly unconfirmed while preserving the exact evidence link', () => {
     const excerpt = 'The party brought a garland to the city.';
     const citation = { citation_id: 1, source_id: 'book', source_title: 'Book', source_type: 'text', excerpt } as Citation;

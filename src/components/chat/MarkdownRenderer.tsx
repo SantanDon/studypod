@@ -113,6 +113,32 @@ const MarkdownRenderer = ({ content, question, className = '', onCitationClick, 
   };
 
   if (typeof content === 'object' && 'segments' in content) {
+    // Only render a pair when both saved quotations match their citations.
+    // Source text is plain text, including anything resembling an image or link.
+    if (!isUserMessage && Array.isArray(content.citations) && content.citations.length === 2 &&
+        content.citations.every(item => typeof item?.excerpt === 'string' && item.excerpt.length <= 1200 &&
+          item.excerpt.trim() && typeof item.source_id === 'string' && item.source_id && /^[1-9]\d*$/.test(String(item.citation_id)))) {
+      const [first, second] = content.citations;
+      const expected = content.citations.map(item =>
+        "Matching passage [" + item.citation_id + "]\n\n" + passageForStorage(item.excerpt || "")
+      ).join("\n\n");
+      if (first.source_id !== second.source_id &&
+          String(first.citation_id) !== String(second.citation_id) &&
+          content.segments.map(part => part.text).join('') === expected) {
+        return (
+          <ol className="divide-y divide-border" aria-label="Passages from both sources">
+            {content.citations.map(item => (
+              <li key={item.source_id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                <LiquidCitation index={Number(item.citation_id)} citation={item} onCitationClick={onCitationClick} showSource />
+                <p className="text-base leading-7 text-foreground [overflow-wrap:anywhere]">
+                  <PassageText text={item.excerpt!} sourceType={item.source_type} />
+                </p>
+              </li>
+            ))}
+          </ol>
+        );
+      }
+    }
     // Only shorten a stored extractive response when the full text agrees
     // with its one citation. Never rewrite generated answers or saved rows.
     const citation = content.citations?.length === 1 ? content.citations[0] : undefined;

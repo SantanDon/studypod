@@ -16,6 +16,7 @@ import { ApiService } from "@/services/apiService";
 import { generateAIResponse } from "@/services/chatAiService";
 import { validateCitations, validateAIResponse } from "@/lib/extraction/contentValidator";
 import { findGuestMatch, passageForStorage } from "@/lib/chat/guestPassage";
+import { findSourceComparison } from "@/lib/chat/sourceComparison";
 import { mapPersistedMessage } from "@/lib/chat/persistedMessage";
 import { buildLocalConversation, isObviouslyIncompleteLocalAnswer, isPracticeContext, localLearningSystemPrompt } from "@/lib/chat/localLearningGuidance";
 import { getPersonalProviderConnection } from "@/lib/ai/personalProviderContext";
@@ -49,6 +50,25 @@ async function isServerChatDisabled(token: string): Promise<boolean> {
 }
 
 class NoMatchingPassage extends Error {}
+
+const incompleteComparison = "I couldn’t verify a passage in both sources. Try naming each source or asking about one at a time.";
+
+// Keep a pair atomic. Signed-in citation IDs must match the server's source
+// order even if the question mentioned the books in the opposite order.
+function passageReply(question: string, sources: Parameters<typeof findGuestMatch>[1], signedIn: boolean) {
+  const pair = findSourceComparison(question, sources);
+  const single = pair === undefined ? findGuestMatch(question, sources) : undefined;
+  const matches = pair ?? (single?.citation ? [single.citation] : []);
+  const citations = matches.map((item, index) => ({
+    ...item,
+    citation_id: signedIn ? sources.findIndex(source => source.id === item.source_id) + 1 : index + 1,
+  }));
+  const label = single?.kind === "related" ? "Related" : "Matching";
+  const answer = citations.map(({ citation_id, excerpt = "" }) =>
+    label + " passage [" + citation_id + "]\n\n" + (signedIn || pair ? passageForStorage(excerpt) : excerpt)
+  ).join("\n\n");
+  return { answer, citations, incomplete: pair?.length === 0 };
+}
 
 export type ChatMessageRequest = {
   localPassageOnly?: boolean;
@@ -537,20 +557,20 @@ ${evidence}` },
           );
           if (!context || context.notebookId !== messageData.notebookId || context.sectionScope?.matched === false) throw error;
           const sources = context.sources.filter(source => !messageData.sourceIds || messageData.sourceIds.includes(source.id));
-          const { citation, kind } = findGuestMatch(messageData.content, sources);
-          const excerpt = citation?.excerpt;
-          if (!citation || !excerpt || excerpt.length > 1200 || /\[\d+\]|\bsource:\s*\w+/i.test(excerpt)) throw error;
+          const { answer, citations, incomplete } = passageReply(messageData.content, sources, true);
+          if (incomplete) throw new NoMatchingPassage(incompleteComparison);
+          if (!citations.length) throw error;
           const sourceIds = sources.map(source => source.id);
-          const citationId = sourceIds.indexOf(citation.source_id) + 1;
-          if (!citationId) throw error;
-          // Keep raw source text in the verified citation, never interpret its Markdown as instructions or media.
-          const quote = passageForStorage(excerpt);
+          const citationMap = citations.map(({ citation_id, source_id, excerpt }) => {
+            if (!citation_id || !excerpt || excerpt.length > 1200 || /\[\d+\]|\bsource:\s*\w+/i.test(excerpt)) throw error;
+            return { citationId: citation_id, sourceId: source_id, excerpt };
+          });
           const payload = {
             turnId: globalThis.crypto.randomUUID(),
             question: messageData.content,
-            answer: (kind === 'related' ? 'Related' : 'Matching') + ' passage [' + citationId + ']\n\n' + quote,
+            answer,
             sourceIds,
-            citationMap: [{ citationId, sourceId: citation.source_id, excerpt }],
+            citationMap,
           };
           pendingLocalTurn.current = { key: turnKey, payload };
           await ApiService.saveLocalChatTurn(messageData.notebookId, payload, session.access_token);
@@ -610,12 +630,12 @@ ${evidence}` },
       };
       const searchOnly = !isOllamaEnabled() && !isCompatibleLocalModelSelected() && !getPersonalProviderConnection();
       if (searchOnly || /^find (?:a )?passage:/i.test(messageData.content) || selected.some(source => source.metadata?.revisionPlanner === true)) {
-        const { citation, kind } = findGuestMatch(messageData.content.replace(/^find (?:a )?passage:/i, ''), selected);
+        const { answer, citations, incomplete } = passageReply(messageData.content.replace(/^find (?:a )?passage:/i, ''), selected, false);
         const conversationPair = localStorageService.createChatMessage({
           notebook_id: messageData.notebookId, message: messageData.content,
           questionScope,
-          response: citation ? (kind === 'related' ? 'Related' : 'Matching') + ' passage [1]\n\n' + citation.excerpt : "I couldn't find a matching passage. Try a phrase from your source.",
-          citations: { version: 1, citations: citation ? [citation] : [] },
+          response: answer || (incomplete ? incompleteComparison : "I couldn't find a matching passage. Try a phrase from your source."),
+          citations: { version: 1, citations },
         });
         return { conversationPair, notebookId: messageData.notebookId };
       }

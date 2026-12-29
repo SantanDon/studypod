@@ -102,6 +102,38 @@ describe('signed-in passage search without a model', () => {
   const source = { id: 'owned-source', title: 'Cedar', type: 'pdf', content: excerpt };
   const other = { ...source, id: 'other', content: 'The Cedar experiment uses 95 blue trays.' };
 
+  const pair = [
+    { ...other, title: 'The Crossing', content: 'Jo wakes up beside a lake.' },
+    { ...source, title: 'Mira’s Journey.pdf', content: 'Mira wakes up on a hillside.' },
+  ];
+  const comparison = { ...draft, sourceIds: pair.map(s => s.id),
+    content: "At the ends of Mira's Journey and the Crossing, where do Mira and Jo each wake up?" };
+
+  it('preserves the server source numbers even when comparing in reverse order', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(health));
+    mocks.localContext.mockResolvedValue({ notebookId: draft.notebookId, sources: pair });
+    const view = setup();
+    await act(async () => { await view.result.current.sendMessageAsync(comparison); });
+    expect(mocks.saveLocalTurn).toHaveBeenCalledWith(draft.notebookId, expect.objectContaining({
+      answer: 'Matching passage [2]\n\n' + pair[1].content + '\n\nMatching passage [1]\n\n' + pair[0].content,
+      citationMap: [
+        { citationId: 2, sourceId: source.id, excerpt: pair[1].content },
+        { citationId: 1, sourceId: other.id, excerpt: pair[0].content },
+      ],
+    }), 'test-session');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('does not save a one-sided comparison', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(health));
+    mocks.localContext.mockResolvedValue({ notebookId: draft.notebookId,
+      sources: [{ ...pair[0], content: 'It was a rainy day.' }, pair[1]] });
+    const view = setup();
+    await act(async () => { await expect(view.result.current.sendMessageAsync(comparison)).rejects.toThrow('both sources'); });
+    expect(mocks.saveLocalTurn).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('goes directly to authenticated, scoped context and saves the exact passage without a failing chat call', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(health));
     mocks.localContext.mockResolvedValue({ notebookId: draft.notebookId, sources: [other, source] });
